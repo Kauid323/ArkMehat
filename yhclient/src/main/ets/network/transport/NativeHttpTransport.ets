@@ -24,6 +24,7 @@ export class NativeHttpTransport implements HttpTransport {
     request.cancelToken.onCancel(cancelListener);
     try {
       const options: http.HttpRequestOptions = {
+        usingCache: false,
         method: this.mapMethod(request.method),
         header: request.headers,
         connectTimeout: request.timeoutMs,
@@ -53,7 +54,7 @@ export class NativeHttpTransport implements HttpTransport {
       if (message.toLowerCase().indexOf('timeout') >= 0) {
         throw new ApiError(ApiErrorKind.Timeout, '请求超时');
       }
-      throw new ApiError(ApiErrorKind.Network, `网络请求失败：${message}`);
+      throw new ApiError(ApiErrorKind.Network, '网络请求失败，请检查网络连接');
     } finally {
       request.cancelToken.offCancel(cancelListener);
       destroyClient();

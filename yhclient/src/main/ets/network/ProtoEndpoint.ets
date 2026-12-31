@@ -28,6 +28,6 @@ export abstract class ProtoEndpoint<Req, Res> implements ResponseDecoder<Res> {
       const message = error instanceof Error ? error.message : String(error);
       throw new ApiError(ApiErrorKind.Encode, `请求编码失败：${message}`);
     }
-    return this.client.sendProto(this.path, this.method, body, this.auth, this);
+    return this.client.send<Res>(this.path, this.method, body, this.auth, 'application/x-protobuf', this);
   }
 }

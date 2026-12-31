@@ -1,95 +1,201 @@
-import { SessionFactory } from 'yhclient';
+import { util } from '@kit.ArkTS';
+import { preferences } from '@kit.ArkData';
+import { ApiError, SessionFactory } from 'yhclient';
 import type { Conversation, SessionScope } from 'yhclient';
 import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
 
 @Entry
 @Component
 struct Index {
-  @State token: string = '';
-  @State conversations: Conversation[] = [];
-  @State message: string = '使用云湖账号令牌连接';
+  @State email: string = '';
+  @State password: string = '';
+  @State tokenMode: boolean = false;
+  @State signedIn: boolean = false;
   @State loading: boolean = false;
+  @State message: string = '';
+  @State conversations: Conversation[] = [];
+  @State hasMore: boolean = false;
   private viewModel: ConversationViewModel = new ConversationViewModel();
   private factory: SessionFactory = new SessionFactory();
-  private currentSession: SessionScope | undefined = undefined;
+  private generation: number = 0;
 
   aboutToDisappear(): void {
-    this.currentSession = undefined;
+    this.signOut();
+  }
+
+  private deviceId(): string {
+    const context = this.getUIContext().getHostContext();
+    if (!context) {
+      throw new Error('无法获取应用上下文');
+    }
+    const store = preferences.getPreferencesSync(context, { name: 'installation' });
+    const existing = store.getSync('deviceId', '');
+    if (typeof existing === 'string' && existing.length > 0) {
+      return existing;
+    }
+    const id = util.generateRandomUUID();
+    store.putSync('deviceId', id);
+    store.flush();
+    return id;
+  }
+
+  private signOut(reason: string = ''): void {
+    this.generation++;
     this.viewModel.detach();
+    this.signedIn = false;
+    this.conversations = [];
+    this.hasMore = false;
+    this.password = '';
+    this.message = reason;
+    this.loading = false;
   }
 
   private async connect(): Promise<void> {
-    const token = this.token.trim();
-    if (token.length === 0) {
-      this.message = '请先输入云湖 API token';
+    if (this.loading) {
       return;
     }
-    this.currentSession = undefined;
-    this.viewModel.detach();
-    let session: SessionScope | undefined = undefined;
-    try {
-      session = this.factory.create('local', token);
-    } catch (error) {
-      this.message = error instanceof Error ? error.message : '凭据无效';
-      return;
-    }
-    if (session === undefined) {
-      return;
-    }
-    this.currentSession = session;
-    this.viewModel.attach(session);
+    const generation = ++this.generation;
+    this.message = '';
     this.loading = true;
-    this.message = '正在连接云湖…';
-    await this.viewModel.load();
-    if (this.currentSession !== session) {
+    try {
+      const session: SessionScope = this.tokenMode ? this.factory.create('local', this.password) :
+        await this.factory.loginWithEmail(this.email, this.password, this.deviceId());
+      if (generation !== this.generation) {
+        session.dispose();
+        return;
+      }
+      this.password = '';
+      this.viewModel.attach(session);
+      this.signedIn = true;
+      this.loading = false;
+      await this.load();
+    } catch (error) {
+      if (generation === this.generation) {
+        this.signOut(error instanceof ApiError ? error.message : '登录失败，请稍后重试');
+      }
+    }
+  }
+
+  private async load(append: boolean = false): Promise<void> {
+    if (this.loading) {
       return;
     }
-    this.loading = this.viewModel.isLoading();
-    this.conversations = this.viewModel.getConversations();
-    this.message = this.viewModel.getMessage();
+    const generation = this.generation;
+    this.loading = true;
+    this.message = '';
+    await this.viewModel.load(append);
+    if (generation !== this.generation) {
+      return;
+    }
+    if (this.viewModel.expired) {
+      this.signOut('登录已失效，请重新登录');
+      return;
+    }
+    this.conversations = this.viewModel.conversations;
+    this.hasMore = this.viewModel.hasMore;
+    this.message = this.viewModel.message;
+    this.loading = false;
+  }
+
+  @Builder
+  loginPage() {
+    Scroll() {
+      Column({ space: 16 }) {
+        Image($r('app.media.app_icon')).width(72).height(72).borderRadius(18)
+        Text('ArkMehat').fontSize(32).fontWeight(FontWeight.Bold).fontColor('#18243B')
+        Text(this.tokenMode ? '使用云湖令牌登录' : '登录云湖账号').fontSize(16).fontColor('#667085')
+          .margin({ bottom: 16 })
+        if (!this.tokenMode) {
+          TextInput({ placeholder: '邮箱地址', text: this.email })
+            .type(InputType.Email).enabled(!this.loading).height(52).backgroundColor('#FFFFFF').borderRadius(14)
+            .onChange((value: string) => { this.email = value; })
+        }
+        TextInput({ placeholder: this.tokenMode ? '云湖 API Token' : '密码', text: this.password })
+          .type(InputType.Password).enabled(!this.loading).height(52).backgroundColor('#FFFFFF').borderRadius(14)
+          .onChange((value: string) => { this.password = value; })
+        if (this.message.length > 0) {
+          Text(this.message).fontColor('#B42318').fontSize(14).width('100%')
+        }
+        Button(this.loading ? '正在登录…' : '登录').width('100%').height(50).backgroundColor('#3458DB')
+          .enabled(!this.loading && this.password.length > 0 && (this.tokenMode || this.email.trim().length > 0))
+          .onClick(() => { this.connect(); })
+        Button(this.tokenMode ? '改用邮箱登录' : '使用令牌登录').backgroundColor(Color.Transparent).fontColor('#3458DB')
+          .enabled(!this.loading).onClick(() => {
+            this.tokenMode = !this.tokenMode;
+            this.password = '';
+            this.message = '';
+          })
+      }.width('100%').constraintSize({ maxWidth: 420 }).padding({ top: 40, bottom: 32 })
+    }.layoutWeight(1).width('100%')
+  }
+
+  @Builder
+  mainPage() {
+    Row({ space: 12 }) {
+      Text('会话').fontSize(28).fontWeight(FontWeight.Bold).fontColor('#18243B')
+      Blank()
+      Button('刷新').fontSize(14).backgroundColor('#3458DB').enabled(!this.loading)
+        .onClick(() => { this.load(); })
+      Button('退出').fontSize(14).backgroundColor('#E9EDFF').fontColor('#3458DB')
+        .onClick(() => { this.signOut(); })
+    }.width('100%').margin({ bottom: 16 })
+    if (this.message.length > 0) {
+      Text(this.message).fontSize(14).fontColor('#B42318').margin({ bottom: 12 })
+    }
+    if (this.conversations.length === 0) {
+      Column({ space: 12 }) {
+        if (this.loading) {
+          LoadingProgress().width(34).height(34).color('#3458DB')
+          Text('正在加载会话…').fontColor('#667085')
+        } else if (this.message.length > 0) {
+          Button('重新加载').onClick(() => { this.load(); })
+        } else {
+          Text('暂无会话').fontSize(18).fontColor('#667085')
+        }
+      }.layoutWeight(1).justifyContent(FlexAlign.Center)
+    } else {
+      List({ space: 10 }) {
+        ForEach(this.conversations, (chat: Conversation) => {
+          ListItem() {
+            Row({ space: 12 }) {
+              if (chat.avatarUrl.startsWith('https://')) {
+                Image(chat.avatarUrl).width(48).height(48).borderRadius(24).alt($r('app.media.app_icon'))
+              } else {
+                Text(chat.name.slice(0, 1)).fontSize(20).fontColor('#3458DB')
+                  .width(48).height(48).textAlign(TextAlign.Center).backgroundColor('#E9EDFF').borderRadius(24)
+              }
+              Column({ space: 6 }) {
+                Text(chat.name).fontSize(16).fontWeight(FontWeight.Medium).fontColor('#18243B')
+                  .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                Text((chat.isAt ? '[有人@我] ' : '') + (chat.content || '暂无消息')).fontSize(13).fontColor('#667085')
+                  .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+              }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+              if (chat.unreadCount > 0) {
+                Text(chat.unreadCount > 99 ? '99+' : String(chat.unreadCount)).fontSize(12).fontColor('#FFFFFF')
+                  .padding({ left: 7, right: 7, top: 3, bottom: 3 }).borderRadius(12)
+                  .backgroundColor(chat.noNotify ? '#98A2B3' : '#D92D20')
+              }
+            }.width('100%').padding(14).backgroundColor('#FFFFFF').borderRadius(16)
+          }
+        }, (chat: Conversation) => `${chat.chatType}:${chat.chatId}`)
+        if (this.hasMore || this.loading) {
+          ListItem() {
+            Button(this.loading ? '正在加载…' : '加载更多').width('100%').enabled(!this.loading)
+              .fontColor('#3458DB').backgroundColor('#E9EDFF').onClick(() => { this.load(true); })
+          }
+        }
+      }.width('100%').layoutWeight(1)
+    }
   }
 
   build() {
-    Column({ space: 16 }) {
-      Row() {
-        Text('Ark').fontSize(28).fontWeight(FontWeight.Bold).fontColor('#3458DB')
-        Text('Mehat').fontSize(28).fontWeight(FontWeight.Bold).fontColor('#18243B')
-        Blank()
-        Text('云湖聊天').fontSize(13).fontColor('#667085')
-      }.width('100%')
-
-      TextInput({ placeholder: '粘贴云湖 API token', text: this.token })
-        .type(InputType.Password).onChange((value: string) => { this.token = value; })
-        .backgroundColor('#FFFFFF').borderRadius(12).height(52).padding({ left: 14, right: 14 })
-      Button(this.loading ? '正在连接…' : '连接并加载会话')
-        .width('100%').height(48).backgroundColor('#3458DB').enabled(!this.loading)
-        .onClick(() => { this.connect(); })
-      Text(this.message).fontSize(13).fontColor('#667085').width('100%')
-      Text('会话').fontSize(20).fontWeight(FontWeight.Bold).fontColor('#18243B').width('100%')
-
-      if (this.conversations.length === 0) {
-        Column({ space: 8 }) {
-          Text('还没有会话').fontSize(16).fontColor('#344054')
-          Text('连接账号后，将在这里显示你的云湖对话。').fontSize(13).fontColor('#98A2B3')
-        }.width('100%').padding(20).backgroundColor('#FFFFFF').borderRadius(14).alignItems(HorizontalAlign.Start)
+    Column() {
+      if (this.signedIn) {
+        this.mainPage()
       } else {
-        List({ space: 10 }) {
-          ForEach(this.conversations, (chat: Conversation) => {
-            ListItem() {
-              Row({ space: 12 }) {
-                Text(chat.name.slice(0, 1)).fontSize(20).fontColor('#3458DB')
-                  .width(44).height(44).textAlign(TextAlign.Center).backgroundColor('#E9EDFF').borderRadius(22)
-                Column({ space: 5 }) {
-                  Text(chat.name).fontSize(16).fontWeight(FontWeight.Medium).fontColor('#18243B')
-                  Text(chat.content || `会话 ID：${chat.chatId}`).fontSize(12).fontColor('#98A2B3').maxLines(1)
-                }.alignItems(HorizontalAlign.Start)
-              }.width('100%').padding(14).backgroundColor('#FFFFFF').borderRadius(14)
-            }
-          }, (chat: Conversation) => chat.chatId)
-        }.width('100%').layoutWeight(1)
+        this.loginPage()
       }
-    }
-    .width('100%').height('100%').padding({ left: 20, right: 20, top: 28, bottom: 16 })
+    }.width('100%').height('100%').padding({ left: 20, right: 20, top: 36, bottom: 20 })
     .backgroundColor('#F6F7FB')
   }
 }

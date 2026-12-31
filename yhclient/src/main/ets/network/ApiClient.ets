@@ -18,8 +18,8 @@ export class ApiClient {
     this.timeoutMs = timeoutMs;
   }
 
-  async sendProto<Res>(path: string, method: HttpMethod, body: Uint8Array, auth: AuthPolicy,
-    decoder: ResponseDecoder<Res>): Promise<Res> {
+  async send<Res>(path: string, method: HttpMethod, body: Uint8Array, auth: AuthPolicy,
+    contentType: string, decoder: ResponseDecoder<Res>): Promise<Res> {
     if (this.disposed) {
       throw new ApiError(ApiErrorKind.Cancelled, '会话已释放');
     }
@@ -28,7 +28,7 @@ export class ApiClient {
     const context = new RequestContext(path, method, auth, cancelToken);
     try {
       const headers: Record<string, string> = {};
-      headers['Content-Type'] = 'application/x-protobuf';
+      headers['Content-Type'] = contentType;
       if (context.auth === AuthPolicy.Required) {
         if (this.token.length === 0) {
           throw new ApiError(ApiErrorKind.Auth, '缺少认证凭据');
@@ -47,6 +47,9 @@ export class ApiClient {
       if (this.disposed || cancelToken.isCancelled()) {
         throw new ApiError(ApiErrorKind.Cancelled, '请求已取消');
       }
+      if (response.statusCode === 401) {
+        throw new ApiError(ApiErrorKind.Auth, '登录已失效，请重新登录', 401);
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw new ApiError(ApiErrorKind.Http, `HTTP ${response.statusCode}`, response.statusCode);
       }
@@ -56,8 +59,7 @@ export class ApiClient {
         if (error instanceof ApiError) {
           throw error;
         }
-        const message = error instanceof Error ? error.message : String(error);
-        throw new ApiError(ApiErrorKind.Decode, `响应解析失败：${message}`);
+        throw new ApiError(ApiErrorKind.Decode, '响应格式不正确');
       }
     } finally {
       const index = this.activeRequests.indexOf(cancelToken);
@@ -78,7 +80,7 @@ export class ApiClient {
       if (message.toLowerCase().indexOf('timeout') >= 0) {
         throw new ApiError(ApiErrorKind.Timeout, '请求超时');
       }
-      throw new ApiError(ApiErrorKind.Network, `网络请求失败：${message}`);
+      throw new ApiError(ApiErrorKind.Network, '网络请求失败，请检查网络连接');
     }
   }
 

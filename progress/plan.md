@@ -1,6 +1,6 @@
 # ArkMehat 开发计划
 
-> 状态：设计已定，尚待实现。本文是执行与验收依据，不表示下列能力已经完成。
+> 状态：会话首屏、邮箱登录和公开构建已接入；真机联调待验证。
 > 应用名：ArkMehat；包名：`ark.third.yhchat`；平台：HarmonyOS 原生 ArkTS。
 > 仓库：`Kauid323/ArkMehat`（公开）；许可证：GPL-3.0；上游参考：[NextE](https://github.com/erosTeam/NextE/tree/main)。
 
@@ -10,7 +10,7 @@
 
 做一个可登录云湖账号、查看会话、收发消息、离线查看历史、断线后恢复同步的原生聊天客户端。应用和可复用的云湖客户端 SDK 同仓维护，但版本、构建产物和依赖方向独立。
 
-### 1.2 当前真实状态
+### 1.2 实施前基线（历史记录）
 
 - 根目录只有 `entry` 一个模块，`build-profile.json5` 尚未注册 `yhclient`。
 - `entry/src/main/ets/services/ChatApi.ets` 直接使用 NetworkKit，以 JSON 请求 `/v1/conversation/list`，并持有可变 `token`。
@@ -315,20 +315,22 @@ WebSocket 事件
 
 ### P0 · 独立 SDK 与会话首屏（先做）
 
-- [ ] 新增 `yhclient/oh-package.json5`、`build-profile.json5`、`hvigorfile.ts`、`src/main/module.json5`，类型为 `har`。
-- [ ] 根 `build-profile.json5` 注册 `yhclient`；`entry/oh-package.json5` 添加 `file:../yhclient`。
-- [ ] 新增 `yhclient/src/main/ets/index.ets`，只导出公共 API。
-- [ ] 新增 `network/ApiClient.ets`、`ApiError.ets`、`RequestContext.ets`、`transport/NativeHttpTransport.ets`、`protocol/ProtoReader.ets`、`ProtoWriter.ets`。
-- [ ] 新增 `api/v1/conversation/List.ets`、`ConversationApi.ets`、`api/YunhuApi.ets`。
-- [ ] 新增 `session/AccountSession.ets`、`SessionFactory.ets`、`SessionScope.ets`，实现账号隔离和释放。
-- [ ] 新增 `entry/src/main/module.json5` 的 `ohos.permission.INTERNET`。
-- [ ] 删除 `entry/src/main/ets/services/ChatApi.ets`，迁移 `Index.ets` 到 SDK。
-- [ ] 用离线样本验证：空列表、中文名称、未知字段、截断 Protobuf、`code=1`、`code=2`、HTTP 500、超时、并发账号隔离。
+- [x] 新增 `yhclient/oh-package.json5`、`build-profile.json5`、`hvigorfile.ts`、`src/main/module.json5`，类型为 `har`。
+- [x] 根 `build-profile.json5` 注册 `yhclient`；`entry/oh-package.json5` 添加 `file:../yhclient`。
+- [x] 新增 `yhclient/src/main/ets/index.ets`，只导出公共 API。
+- [x] 新增 `network/ApiClient.ets`、`ApiError.ets`、`RequestContext.ets`、`transport/NativeHttpTransport.ets`、`protocol/ProtoReader.ets`、`ProtoWriter.ets`。
+- [x] 新增 `api/v1/conversation/List.ets`、`ConversationApi.ets`、`api/YunhuApi.ets`。
+- [x] 新增 `session/AccountSession.ets`、`SessionFactory.ets`、`SessionScope.ets`，实现账号隔离和释放。
+- [x] 新增 `entry/src/main/module.json5` 的 `ohos.permission.INTERNET`。
+- [x] 删除 `entry/src/main/ets/services/ChatApi.ets`，迁移 `Index.ets` 到 SDK。
+- [x] 用离线样本验证：空列表、中文名称、未知字段、截断 Protobuf、`code=1`、`code=2`、HTTP 500、超时、并发账号隔离。
 - [ ] 在 HarmonyOS 环境构建 `yhclient` HAR 与 `entry` HAP；真机用授权账号验证首屏、分页、失效凭据、退出后迟到响应。
 
 **P0 完成标准**：应用不再直接创建 HTTP 客户端；会话首屏通过 `session.api.conversation.list.execute()` 获得类型安全结果；离线测试和原生构建均有记录。
 
 ### P1 · 登录、错误与本地缓存
+
+已接入邮箱密码登录和会话列表、刷新、分页、本地退出。当前仅持久化安装标识，不保存密码或令牌；安全存储和恢复会话仍待实现。
 
 - [ ] 将手动输入凭据升级为登录流程；凭据进入安全存储，只在 `SessionFactory` 内使用。
 - [ ] 补齐 `JsonEndpoint` 与统一错误映射；为 `AuthError` 设计重新登录入口。
@@ -346,9 +348,9 @@ WebSocket 事件
 
 ### P3 · 公开构建与交付
 
-- [ ] 参考 NextE 的 `.github/workflows/build.yml` 和 `scripts/`，适配 ArkMehat 的 SDK/HAP 构建；不照搬无关的漫画、云同步检查。
-- [ ] 工作流至少执行依赖安装、SDK/HAP 构建、产物上传和敏感信息检查；公开仓库不存放签名文件、Token、本机路径。
-- [ ] README 写明项目定位、构建方式、云湖 API 来源、NextE 致谢、GPL-3.0 许可证和复用代码的 MIT 声明。
+- [x] 参考 NextE 的 `.github/workflows/build.yml` 和 `scripts/`，适配 ArkMehat 的 SDK/HAP 构建；不照搬无关的漫画、云同步检查。
+- [x] 工作流至少执行依赖安装、SDK/HAP 构建、产物上传和敏感信息检查；公开仓库不存放签名文件、Token、本机路径。
+- [x] README 写明项目定位、构建方式、云湖 API 来源、NextE 致谢、GPL-3.0 许可证和复用代码的 MIT 声明。
 - [ ] 在公开仓库触发 GitHub Actions，检查 HAR、未签名 HAP 产物和日志；记录实际结果。
 
 ## 8. 测试与验收矩阵

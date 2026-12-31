@@ -9,6 +9,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === 'yhclient') {
+      return { url: pathToFileURL(path.join(root, 'yhclient/src/main/ets/index.ets')).href, shortCircuit: true };
+    }
     if (specifier === '@kit.NetworkKit') {
       return { url: 'yh-stub:networkkit', shortCircuit: true };
     }
@@ -392,4 +395,86 @@ test('T09 应用层不接触底层网络与协议', () => {
   assert.equal(profileContent.includes('"name": "yhclient"'), true);
   const moduleContent = fs.readFileSync(path.join(root, 'entry/src/main/module.json5'), 'utf8');
   assert.equal(moduleContent.includes('ohos.permission.INTERNET'), true);
+});
+
+// libprotoc 34.0-rc1, yh-Tpdev/yhchatAPI@cbcb607 src/full.proto, independent of ProtoWriter.
+const wire = Buffer.from('0a0c08ffffffffffffffff7f100112380a0334323110021a0ae4ba91e6b996f09f8c8a2206e4bda0e5a5bd30036080cae2d006720808021a04746573747a09e6b58be8af95e7bea418012203616263', 'hex');
+const json = (data) => ok(Buffer.from(JSON.stringify(data)));
+const { ConversationViewModel } = await import('../entry/src/main/ets/viewmodel/ConversationViewModel.ets');
+
+test('protoc 样本：分页与 hash、64 位 track_id、嵌套字段与 emoji', async () => {
+  const transport = new FakeTransport(async () => ok(wire));
+  const session = createSession(transport);
+  const result = await session.api.conversation.list.execute({ page: 2, size: 30, hash: 'abc' });
+  assert.equal(Buffer.from(transport.requests[0].body).toString('hex'), '1204081e10021a03616263');
+  assert.equal(result.conversations[0].name, '云湖🌊');
+  assert.equal(result.conversations[0].chatName, '测试群');
+  assert.equal(result.conversations[0].msgTime, 1780000000);
+  assert.equal(result.hash, 'abc');
+  session.dispose();
+});
+
+test('拒绝第十个字节溢出的 varint，即使字段未知', async () => {
+  const bytes = Buffer.concat([wire, Buffer.from('28ffffffffffffffffff02', 'hex')]);
+  const session = createSession(new FakeTransport(async () => ok(bytes)));
+  await assert.rejects(session.api.conversation.list.execute({}), { kind: 'Decode' });
+  session.dispose();
+});
+
+test('邮箱登录 → 会话主界面 → 加载更多 → 本地退出', async () => {
+  const signIn = new FakeTransport(async () => json({ code: 1, data: { token: 'mock-a', userId: '42' } }));
+  const list = new FakeTransport(async (request) => {
+    const page = request.body[5];
+    return ok(response({ items: [conversationItem({ chatId: String(page), chatName: '会话' + page })], total: 2 }));
+  });
+  const factory = new sdk.SessionFactory(new FakeProvider([signIn, list]));
+  const session = await factory.loginWithEmail(' me@example.org ', ' a密 🔑 ', 'install-id');
+  assert.equal(session.accountId, '42');
+  const req = signIn.requests[0];
+  assert.equal(req.url, 'https://chat-go.jwzhd.com/v1/user/email-login');
+  assert.equal(req.method, 'POST');
+  assert.equal(req.headers.token, undefined);
+  assert.equal(req.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(Buffer.from(req.body).toString()), {
+    email: 'me@example.org', password: ' a密 🔑 ', platform: 'harmonyos', deviceId: 'install-id'
+  });
+  const vm = new ConversationViewModel();
+  vm.attach(session);
+  await vm.load();
+  assert.equal(list.requests[0].headers.token, 'mock-a');
+  assert.equal(vm.conversations[0].name, '会话1');
+  assert.equal(vm.hasMore, true);
+  await vm.load(true);
+  assert.deepEqual(vm.conversations.map(c => c.name), ['会话1', '会话2']);
+  assert.equal(vm.hasMore, false);
+  vm.detach();
+  assert.equal(session.isActive(), false);
+  assert.deepEqual(vm.conversations, []);
+});
+
+test('错误密码、无凭据与畸形登录响应均拒绝进入主界面', async () => {
+  for (const [reply, kind] of [[json({ code: -2, msg: '密码错误' }), 'Auth'],
+    [json({ code: 1, data: { token: ' ' } }), 'Decode'], [ok(Buffer.from('{bad')), 'Decode']]) {
+    const transport = new FakeTransport(async () => reply);
+    const factory = new sdk.SessionFactory(new FakeProvider([transport]));
+    await assert.rejects(factory.loginWithEmail('me@example.org', 'test', 'device'), { kind });
+    assert.equal(transport.requests.length, 1);
+  }
+});
+
+test('切换账号时清除旧列表，JSON 失效响应要求重新登录', async () => {
+  const vm = new ConversationViewModel();
+  vm.attach(createSession(new FakeTransport(async () => ok(wire))));
+  await vm.load();
+  assert.equal(vm.conversations.length, 1);
+  const login = new FakeTransport(async () => json({ code: 1, data: { token: 'mock-b' } }));
+  const list = new FakeTransport(async () => json({ code: -101, msg: '未登录' }));
+  const factory = new sdk.SessionFactory(new FakeProvider([login, list]));
+  const session = await factory.loginWithEmail('b@example.org', 'test', 'device');
+  assert.equal(session.accountId, 'b@example.org');
+  vm.attach(session);
+  await vm.load();
+  assert.equal(vm.expired, true);
+  assert.deepEqual(vm.conversations, []);
+  vm.detach();
 });

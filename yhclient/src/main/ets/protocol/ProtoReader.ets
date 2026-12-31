@@ -20,7 +20,7 @@ export class ProtoReader {
 
   readTag(): ProtoTag {
     const tag = this.readVarint();
-    if (tag <= 0) {
+    if (tag <= 0 || tag > 0xFFFFFFFF) {
       throw new ApiError(ApiErrorKind.Decode, '无效的 Protobuf tag');
     }
     const fieldNumber = Math.floor(tag / 8);
@@ -44,6 +44,9 @@ export class ProtoReader {
       }
       const byte = this.bytes[this.offset];
       this.offset++;
+      if (count === 9 && byte > 1) {
+        throw new ApiError(ApiErrorKind.Decode, 'Protobuf varint 超出 64 位');
+      }
       result += (byte & 0x7F) * multiplier;
       if ((byte & 0x80) === 0) {
         return result;
@@ -99,7 +102,7 @@ export class ProtoReader {
       return;
     }
     if (wireType === 2) {
-      this.readBytes();
+      this.skipBytes(this.readVarint());
       return;
     }
     if (wireType === 5) {

@@ -2,6 +2,7 @@ import type { Conversation } from 'yhclient';
 
 @ComponentV2
 export struct ConversationList {
+  @Param endOffset: number = 0;
   @Require @Param conversations: Conversation[];
 
   private timeLabel(timestamp: number): string {
@@ -49,6 +50,7 @@ export struct ConversationList {
         })
         .key((item: Conversation) => `${item.chatType}:${item.chatId}`)
         .virtualScroll()
-    }.width('100%').divider({ strokeWidth: 0.5, startMargin: 62, color: $r('sys.color.ohos_id_color_list_separator') })
+    }.width('100%').contentEndOffset(this.endOffset)
+    .divider({ strokeWidth: 0.5, startMargin: 62, color: $r('sys.color.ohos_id_color_list_separator') })
   }
 }

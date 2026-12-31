@@ -1,84 +1,104 @@
-import type { Conversation } from 'yhclient';
-import { ConversationList } from '../components/ConversationList';
+import { preferences } from '@kit.ArkData';
+import { HdsTabs, hdsMaterial } from '@kit.UIDesignKit';
+import { ConversationTab } from '../components/ConversationTab';
+import { ProfileTab } from '../components/ProfileTab';
 import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
+
+const BAR_HEIGHT: number = 56;
+const FLOATING_MARGIN: number = 12;
 
 @ComponentV2
 export struct MainPage {
   @Require @Param viewModel: ConversationViewModel;
+  @Require @Param accountId: string;
   @Event onSignOut: (reason: string) => void = () => {};
-  @Local conversations: Conversation[] = [];
-  @Local loading: boolean = false;
-  @Local message: string = '';
-
-  private active: boolean = false;
-
-  aboutToDisappear(): void {
-    this.active = false;
-  }
+  @Local floating: boolean = false;
+  @Local saveError: boolean = false;
+  private settings: preferences.Preferences | undefined = undefined;
 
   aboutToAppear(): void {
-    this.active = true;
-    this.refresh();
+    try {
+      const context = this.getUIContext().getHostContext();
+      if (context) {
+        this.settings = preferences.getPreferencesSync(context, { name: 'appearance' });
+        this.floating = this.settings.getSync('floatingTabBar', false) === true;
+      }
+    } catch (error) {
+      this.settings = undefined;
+    }
   }
 
-  private async refresh(): Promise<void> {
-    if (this.loading) {
-      return;
+  private async setFloating(value: boolean): Promise<void> {
+    this.floating = value;
+    this.saveError = !this.settings;
+    if (this.settings) {
+      try {
+        this.settings.putSync('floatingTabBar', value);
+        await this.settings.flush();
+      } catch (error) {
+        this.saveError = true;
+      }
     }
-    this.loading = true;
-    this.message = '';
-    await this.viewModel.load((items: Conversation[]) => {
-      this.conversations = items;
-    });
-    if (!this.active) {
-      return;
-    }
-    this.loading = false;
-    if (this.viewModel.expired) {
-      this.onSignOut('登录已失效，请重新登录');
-      return;
-    }
-    this.message = this.viewModel.message;
+  }
+
+  @Computed
+  get endOffset(): number {
+    return this.floating ? BAR_HEIGHT + FLOATING_MARGIN * 2 : 0;
   }
 
   @Builder
-  titleActions() {
-    Row() {
-      if (this.loading) {
-        LoadingProgress().width(18).height(18).margin({ right: 12 })
-      } else {
-        Button('刷新').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(14)
-          .onClick(() => { this.refresh(); })
-      }
-      Button('退出').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(14)
-        .onClick(() => { this.onSignOut(''); })
+  pendingTab(title: string, icon: Resource) {
+    Navigation() {
+      Column({ space: 12 }) {
+        Image(icon).width(40).height(40).fillColor($r('sys.color.ohos_id_color_text_secondary'))
+        Text(`${title}功能暂未开放`).fontSize(14).opacity(0.65)
+      }.width('100%').height('100%').justifyContent(FlexAlign.Center).padding({ bottom: this.endOffset })
     }
+    .mode(NavigationMode.Stack)
+    .title(title, { backgroundColor: $r('app.color.start_window_background') })
+    .titleMode(NavigationTitleMode.Free)
+    .backgroundColor($r('app.color.start_window_background'))
   }
 
   build() {
-    Navigation() {
-      Column() {
-        if (this.message.length > 0) {
-          Text(this.message).fontColor($r('sys.color.ohos_id_color_warning')).fontSize(13)
-            .padding({ left: 14, right: 14, top: 4, bottom: 4 })
-        }
-        if (this.conversations.length > 0) {
-          ConversationList({ conversations: this.conversations }).layoutWeight(1)
-        } else {
-          Column() {
-            if (this.message.length > 0) {
-              Button('重新加载').onClick(() => { this.refresh(); })
-            } else {
-              Text(this.loading ? '正在加载会话…' : '暂无会话').fontSize(14).opacity(0.6)
-            }
-          }.layoutWeight(1).justifyContent(FlexAlign.Center)
-        }
-      }.width('100%').height('100%')
+    HdsTabs() {
+      TabContent() {
+        ConversationTab({ viewModel: this.viewModel, endOffset: this.endOffset, onSignOut: this.onSignOut })
+      }.tabBar(BottomTabBarStyle.of($r('app.media.tab_chats'), '会话'))
+      TabContent() {
+        this.pendingTab('联系人', $r('app.media.tab_contacts'))
+      }.tabBar(BottomTabBarStyle.of($r('app.media.tab_contacts'), '联系人'))
+      TabContent() {
+        this.pendingTab('社区', $r('app.media.tab_community'))
+      }.tabBar(BottomTabBarStyle.of($r('app.media.tab_community'), '社区'))
+      TabContent() {
+        this.pendingTab('湖畔', $r('app.media.tab_lake'))
+      }.tabBar(BottomTabBarStyle.of($r('app.media.tab_lake'), '湖畔'))
+      TabContent() {
+        ProfileTab({
+          accountId: this.accountId,
+          floating: this.floating,
+          endOffset: this.endOffset,
+          saveError: this.saveError,
+          onStyleChange: (value: boolean) => { this.setFloating(value); },
+          onSignOut: this.onSignOut
+        })
+      }.tabBar(BottomTabBarStyle.of($r('app.media.tab_profile'), '我的'))
     }
-    .mode(NavigationMode.Stack)
-    .title('会话', { backgroundColor: $r('app.color.start_window_background') })
-    .titleMode(NavigationTitleMode.Free)
-    .menus(this.titleActions)
-    .backgroundColor($r('app.color.start_window_background'))
+    .barPosition(BarPosition.End)
+    .vertical(false)
+    .barMode(BarMode.Fixed)
+    .barHeight(BAR_HEIGHT)
+    .scrollable(false)
+    .animationDuration(240)
+    .barOverlap(this.floating)
+    .barFloatingStyle(this.floating ? {
+      barBottomMargin: FLOATING_MARGIN,
+      systemMaterialEffect: {
+        materialType: hdsMaterial.MaterialType.ADAPTIVE,
+        materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
+      }
+    } : undefined)
+    .width('100%').height('100%')
   }
 }

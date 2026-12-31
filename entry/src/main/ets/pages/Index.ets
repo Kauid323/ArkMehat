@@ -9,6 +9,7 @@ struct Index {
   private paths: NavPathStack = new NavPathStack();
   private conversations: ConversationViewModel = new ConversationViewModel();
   private loginMessage: string = '';
+  private accountId: string = '';
 
   aboutToAppear(): void {
     this.paths.pushPath({ name: 'Login' });
@@ -26,6 +27,7 @@ struct Index {
         LoginPage({
           initialMessage: this.loginMessage,
           onLogin: (session: SessionScope) => {
+            this.accountId = session.accountId;
             this.conversations.attach(session);
             this.paths.replacePath({ name: 'Main' });
           }
@@ -33,8 +35,10 @@ struct Index {
       } else if (name === 'Main') {
         MainPage({
           viewModel: this.conversations,
+          accountId: this.accountId,
           onSignOut: (reason: string) => {
             this.conversations.detach();
+            this.accountId = '';
             this.loginMessage = reason;
             this.paths.replacePath({ name: 'Login' });
           }

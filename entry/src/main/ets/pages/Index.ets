@@ -1,5 +1,8 @@
+import { ChatPage } from './ChatPage';
+import { ChatViewModel } from '../viewmodel/ChatViewModel';
+import { AvatarStore } from '../store/AvatarStore';
 import { SessionFactory } from 'yhclient';
-import type { SessionScope } from 'yhclient';
+import type { Conversation, SessionScope } from 'yhclient';
 import { LoginPage } from './LoginPage';
 import { MainPage } from './MainPage';
 import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
@@ -7,6 +10,8 @@ import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
 @Entry
 @ComponentV2
 struct Index {
+  @Provider() avatars: AvatarStore = new AvatarStore();
+  private chats: Map<string, ChatViewModel> = new Map();
   private paths: NavPathStack = new NavPathStack();
   private conversations: ConversationViewModel = new ConversationViewModel();
   private loginMessage: string = '';
@@ -33,6 +38,7 @@ struct Index {
     }
     if (session) {
       this.session = session;
+      this.avatars.attach(session);
       this.conversations.attach(session);
     }
     this.paths.pushPath({ name: session ? 'Main' : 'Login' });
@@ -56,6 +62,10 @@ struct Index {
     if (this.active) {
       this.conversations.detach();
       this.session = undefined;
+      this.chats.clear();
+      if (this.paths.size() > 1) {
+        this.paths.popToIndex(0, false);
+      }
       this.loginMessage = reason;
       this.paths.replacePath({ name: 'Login' });
     }
@@ -63,33 +73,55 @@ struct Index {
 
   aboutToDisappear(): void {
     this.active = false;
+    this.chats.clear();
     this.conversations.detach();
     this.session = undefined;
   }
 
-  @Builder
-  destination(name: string) {
-    // The route owns the native transition; each page owns its large Navigation title.
-    NavDestination() {
-      if (name === 'Login') {
-        LoginPage({
-          initialMessage: this.loginMessage,
-          onLogin: (session: SessionScope) => {
-            this.session = session;
-            this.conversations.attach(session);
-            this.paths.replacePath({ name: 'Main' });
-          }
-        })
-      } else if (name === 'Main' && this.session) {
-        MainPage({
-          viewModel: this.conversations,
-          session: this.session,
-          onSignOut: (reason: string) => { this.signOut(reason); }
-        })
-      }
+  private openChat(chat: Conversation): void {
+    const session = this.session;
+    if (!session || !session.isActive() || this.signingOut || this.paths.size() !== 1) {
+      return;
     }
-    .hideTitleBar(true)
-    .backgroundColor($r('app.color.start_window_background'))
+    const key = `${chat.chatType}:${chat.chatId}`;
+    if (!this.chats.has(key)) {
+      this.chats.set(key, new ChatViewModel(session, chat, () => {
+        if (this.session === session) {
+          this.signOut('登录已失效，请重新登录');
+        }
+      }, (text: string) => { this.conversations.sent(chat, text); }));
+    }
+    this.paths.pushPath({ name: 'Chat', param: key });
+  }
+
+  @Builder
+  destination(name: string, param: Object) {
+    if (name === 'Chat' && this.chats.has(param as string)) {
+      ChatPage({ model: this.chats.get(param as string) as ChatViewModel })
+    } else {
+      NavDestination() {
+        if (name === 'Login') {
+          LoginPage({
+            initialMessage: this.loginMessage,
+            onLogin: (session: SessionScope) => {
+              this.session = session;
+              this.avatars.attach(session);
+              this.conversations.attach(session);
+              this.paths.replacePath({ name: 'Main' });
+            }
+          })
+        } else if (name === 'Main' && this.session) {
+          MainPage({
+            viewModel: this.conversations,
+            session: this.session,
+            onOpen: (chat: Conversation) => { this.openChat(chat); },
+            onSignOut: (reason: string) => { this.signOut(reason); }
+          })
+        }
+      }
+      .hideTitleBar(true)
+      .backgroundColor($r('app.color.start_window_background'))
+    }
   }
 
   build() {

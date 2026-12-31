@@ -1,0 +1,83 @@
+import { util } from '@kit.ArkTS';
+import { ApiError, ApiErrorKind } from 'yhclient';
+import type { Conversation, SessionScope } from 'yhclient';
+import { Delivery, MessageStore } from './MessageStore';
+
+export class MessageSender {
+  private readonly session: SessionScope;
+  private readonly chat: Conversation;
+  private readonly store: MessageStore;
+
+  constructor(session: SessionScope, chat: Conversation, store: MessageStore) {
+    this.session = session;
+    this.chat = chat;
+    this.store = store;
+  }
+
+  private async lookup(): Promise<boolean> {
+    const msgId = this.store.outgoingId;
+    try {
+      const result = await this.session.api.msg.listMessageByMidSeq.execute({
+        chatId: this.chat.chatId, chatType: this.chat.chatType, msgId: msgId
+      });
+      return result.messages.some(item => item.msgId === msgId);
+    } catch (error) {
+      if (error instanceof ApiError && error.kind === ApiErrorKind.Auth) {
+        throw error;
+      }
+      return false;
+    }
+  }
+
+  async send(): Promise<void> {
+    const state = this.store;
+    if (!this.session.isActive() || !state.draft.trim() || state.delivery === Delivery.Sending) {
+      return;
+    }
+    const retry = state.delivery === Delivery.Uncertain;
+    if (!state.outgoingId || state.draft !== state.outgoingText) {
+      state.outgoingText = state.draft;
+      state.outgoingId = util.generateRandomUUID().replace(/-/g, '');
+      state.delivery = Delivery.Pending;
+    }
+    state.delivery = Delivery.Sending;
+    state.sendError = '';
+    // Even an explicit retry rechecks the original id first and keeps it on resubmission.
+    if (retry && await this.lookup()) {
+      if (this.session.isActive()) {
+        state.confirm();
+      }
+      return;
+    }
+    if (!this.session.isActive()) {
+      return;
+    }
+    try {
+      await this.session.api.msg.sendMessage.execute({
+        chatId: this.chat.chatId, chatType: this.chat.chatType, msgId: state.outgoingId, text: state.outgoingText
+      });
+    } catch (error) {
+      if (!this.session.isActive()) {
+        return;
+      }
+      if (error instanceof ApiError && error.kind === ApiErrorKind.Auth) {
+        throw error;
+      }
+      if (error instanceof ApiError && (error.kind === ApiErrorKind.Business || error.kind === ApiErrorKind.Encode)) {
+        state.delivery = Delivery.Failed;
+        state.sendError = error.message || '发送失败';
+        return;
+      }
+      if (!await this.lookup()) {
+        if (this.session.isActive()) {
+          state.delivery = Delivery.Uncertain;
+          state.sendError = '发送结果未知，可刷新确认或手动重试';
+        }
+        return;
+      }
+    }
+    if (this.session.isActive()) {
+      state.confirm();
+    }
+  }
+}

@@ -1,11 +1,12 @@
 import { ApiError, ApiErrorKind } from 'yhclient';
 import type { Conversation, SessionScope } from 'yhclient';
 
+@ObservedV2
 export class ConversationViewModel {
   private session: SessionScope | undefined = undefined;
   private readonly pageSize: number = 30;
   private loading: boolean = false;
-  conversations: Conversation[] = [];
+  @Trace conversations: Conversation[] = [];
   message: string = '';
   expired: boolean = false;
 
@@ -21,6 +22,19 @@ export class ConversationViewModel {
     this.message = '';
     this.expired = false;
     this.loading = false;
+  }
+
+  sent(chat: Conversation, text: string): void {
+    const current = this.conversations.find(item => item.chatId === chat.chatId && item.chatType === chat.chatType);
+    if (current) {
+      const updated: Conversation = {
+        chatId: current.chatId, chatType: current.chatType, name: current.name, content: text,
+        unreadCount: current.unreadCount, isAt: current.isAt, avatarUrl: current.avatarUrl,
+        updateTime: current.updateTime, msgTime: Date.now(), noNotify: current.noNotify,
+        isVip: current.isVip, chatName: current.chatName, certificationLevel: current.certificationLevel
+      };
+      this.conversations = this.conversations.map(item => item === current ? updated : item);
+    }
   }
 
   async load(onPage?: (items: Conversation[]) => void): Promise<void> {

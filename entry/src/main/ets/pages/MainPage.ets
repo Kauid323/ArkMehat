@@ -1,5 +1,4 @@
-import { AvatarStore } from '../store/AvatarStore';
-import type { SessionScope } from 'yhclient';
+import type { Conversation, SessionScope } from 'yhclient';
 import { preferences } from '@kit.ArkData';
 import { HdsTabs, hdsMaterial } from '@kit.UIDesignKit';
 import { ConversationTab } from '../components/ConversationTab';
@@ -14,13 +13,12 @@ export struct MainPage {
   @Require @Param viewModel: ConversationViewModel;
   @Require @Param session: SessionScope;
   @Event onSignOut: (reason: string) => void = () => {};
-  @Provider() avatars: AvatarStore = new AvatarStore();
+  @Event onOpen: (item: Conversation) => void = () => {};
   @Local floating: boolean = false;
   @Local saveError: boolean = false;
   private settings: preferences.Preferences | undefined = undefined;
 
   aboutToAppear(): void {
-    this.avatars.attach(this.session);
     try {
       const context = this.getUIContext().getHostContext();
       if (context) {
@@ -67,7 +65,7 @@ export struct MainPage {
   build() {
     HdsTabs() {
       TabContent() {
-        ConversationTab({ viewModel: this.viewModel, endOffset: this.endOffset, onSignOut: this.onSignOut })
+        ConversationTab({ viewModel: this.viewModel, endOffset: this.endOffset, onSignOut: this.onSignOut, onOpen: this.onOpen })
       }
       .expandSafeArea([SafeAreaType.SYSTEM], this.floating ? [SafeAreaEdge.BOTTOM] : [])
       .tabBar(BottomTabBarStyle.of($r('app.media.tab_chats'), '会话'))

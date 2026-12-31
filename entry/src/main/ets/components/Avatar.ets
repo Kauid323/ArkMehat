@@ -7,6 +7,7 @@ export struct Avatar {
   @Param avatarSize: number = 38;
   @Consumer() avatars: AvatarStore = new AvatarStore();
   @Local uri: string = '';
+  @Local decoded: boolean = false;
   private generation: number = 0;
 
   aboutToAppear(): void {
@@ -25,6 +26,7 @@ export struct Avatar {
   private async load(): Promise<void> {
     const current = ++this.generation;
     const context = this.getUIContext().getHostContext();
+    this.decoded = false;
     this.uri = '';
     if (context && this.url) {
       try {
@@ -40,10 +42,19 @@ export struct Avatar {
 
   build() {
     Stack() {
-      Text(Array.from(this.name)[0] || '#').fontSize(this.avatarSize * 0.42).fontColor('#3458DB')
       if (this.uri) {
         Image(this.uri).width(this.avatarSize).height(this.avatarSize).objectFit(ImageFit.Cover)
+          .onComplete((event) => {
+            if (event?.loadingStatus === 1) {
+              this.decoded = true;
+            }
+          })
+          .onError(() => { this.decoded = false; })
       }
-    }.width(this.avatarSize).height(this.avatarSize).backgroundColor('#E9EDFF').borderRadius(this.avatarSize / 2).clip(true)
+      if (!this.decoded) {
+        Text(Array.from(this.name)[0] || '#').fontSize(this.avatarSize * 0.42).fontColor('#3458DB')
+          .width('100%').height('100%').textAlign(TextAlign.Center).backgroundColor('#E9EDFF')
+      }
+    }.width(this.avatarSize).height(this.avatarSize).borderRadius(this.avatarSize / 2).clip(true)
   }
 }

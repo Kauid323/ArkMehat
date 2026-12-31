@@ -3,6 +3,7 @@ import type { Conversation } from 'yhclient';
 
 @ComponentV2
 export struct ConversationList {
+  @Event onOpen: (item: Conversation) => void = () => {};
   @Param endOffset: number = 0;
   @Require @Param conversations: Conversation[];
 
@@ -42,7 +43,7 @@ export struct ConversationList {
                 }.width('100%')
               }.layoutWeight(1)
             }.width('100%').constraintSize({ minHeight: 54 }).padding({ left: 14, right: 14, top: 6, bottom: 6 })
-          }
+          }.onClick(() => { this.onOpen(row.item); })
         })
         .key((item: Conversation) => `${item.chatType}:${item.chatId}`)
         .virtualScroll()

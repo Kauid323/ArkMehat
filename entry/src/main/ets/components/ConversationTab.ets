@@ -7,7 +7,7 @@ export struct ConversationTab {
   @Param endOffset: number = 0;
   @Require @Param viewModel: ConversationViewModel;
   @Event onSignOut: (reason: string) => void = () => {};
-  @Local conversations: Conversation[] = [];
+  @Event onOpen: (item: Conversation) => void = () => {};
   @Local loading: boolean = false;
   @Local message: string = '';
 
@@ -28,9 +28,7 @@ export struct ConversationTab {
     }
     this.loading = true;
     this.message = '';
-    await this.viewModel.load((items: Conversation[]) => {
-      this.conversations = items;
-    });
+    await this.viewModel.load();
     if (!this.active) {
       return;
     }
@@ -61,8 +59,8 @@ export struct ConversationTab {
           Text(this.message).fontColor($r('sys.color.ohos_id_color_warning')).fontSize(13)
             .padding({ left: 14, right: 14, top: 4, bottom: 4 })
         }
-        if (this.conversations.length > 0) {
-          ConversationList({ conversations: this.conversations, endOffset: this.endOffset }).layoutWeight(1)
+        if (this.viewModel.conversations.length > 0) {
+          ConversationList({ conversations: this.viewModel.conversations, endOffset: this.endOffset, onOpen: this.onOpen }).layoutWeight(1)
         } else {
           Column() {
             if (this.message.length > 0) {

@@ -9,7 +9,8 @@ ArkMehat 是第三方云湖客户端，使用 HarmonyOS 原生 ArkTS 和 ArkUI�
 - 输入云湖邮箱和密码，或切换到令牌登录。邮箱登录成功后进入会话页，先显示首批会话，再自动取完其余页。可以查看头像、时间、未读数和消息摘要，手动刷新或退出。凭据失效时返回登录页。
 - 邮箱或令牌登录后，账号标识和 Token 作为同一条关键资产保存在系统安全存储，重启时恢复。退出或鉴权失效时清除本机凭据；不保存密码。设备偏好保存安装标识和底栏样式。
 - 「我的」读取云湖个人信息，手机号、邮箱默认打码，点击各自的眼睛图标查看。头像请求附带云湖 Referer，在每个账号的应用缓存目录中按 URL 文件名复用。
-- 仍需真机验证登录恢复、个人信息和页面布局。消息详情、收发、会话离线缓存和实时同步尚未实现。进度见 [开发计划](progress/plan.md)。
+- 点击会话进入独立聊天页，上翻可查看历史。支持发送文本、手动刷新、引用摘要、编辑和撤回提示；图片、文件、语音等显示类型摘要。头像解码成功后移除占位字及背景。
+- 仍需真机验证登录恢复、个人信息、聊天和页面布局。会话离线缓存和实时同步尚未实现。进度见 [开发计划](progress/plan.md)。
 
 ## 界面结构
 
@@ -33,5 +34,6 @@ hvigorw assembleHap --mode module -p module=entry@default -p product=default -p 
 ## 协议与致谢
 
 - [云湖 API 文档](https://yh-api.yyyyt.top/api/v1/)：[邮箱登录](https://github.com/yh-Tpdev/yhchatAPI/blob/cbcb607509aa9eeb620a55fbb18e1bd20f8231bd/src/api/v1/user.md) 使用 JSON；[会话列表协议](https://github.com/yh-Tpdev/yhchatAPI/blob/cbcb607509aa9eeb620a55fbb18e1bd20f8231bd/src/full.proto) 与本人信息接口 `GET /v1/user/info` 使用 Protobuf。
+- [消息协议](https://yh-api.yyyyt.top/api/v1/msg.html)：历史使用 `previous_msg_id` 前翻，消息按 `sequence` 排序，左右优先使用服务端的 `position`。发送结果不明确时按原消息 ID 查询，未确认时保留输入，允许手动重试。
 - 参考了 [Yunhu-MyGO](https://github.com/Kauid323/Yunhu-MyGO/blob/HEAD/internal/yh/api.go) 的登录流程。其列表请求将字段 2 用作摘要；本项目按上方 `full.proto` 使用字段 2 传分页、字段 3 传摘要。
 - 构建配置及工作流参考 [NextE](https://github.com/erosTeam/NextE)，感谢 erosTeam。相关部分适用 [MIT 声明](LICENSES/NextE-MIT.txt)。ArkMehat 按 [GPL-3.0](LICENSE) 授权。

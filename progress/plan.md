@@ -342,8 +342,10 @@ WebSocket 事件
 
 ### P2 · 消息收发与同步
 
-- [ ] 新增 `api/v1/msg/` 端点：`ListMessage`、`SendMessage`、`RecallMsg`、`ListMessageBySeq`、`ListMessageByMidSeq`。
-- [ ] 新增 `MessageStore`、`MessageSender` 和发送状态机；失败/未知状态可重试且不重复。
+- [x] 新增独立路由 `ChatPage.ets`，按账号和 chatType/chatId 隔离消息与草稿。优先按 position 放置气泡，撤回与提示居中，上翻前插时保留可见位置。
+- [x] 按[消息文档](https://yh-api.yyyyt.top/api/v1/msg.html)注册 `api/v1/msg/` 的 ListMessage、SendMessage（文本）、ListMessageByMidSeq。按 previous_msg_id 查更早消息；按 ID/序列去重，按 sequence 排序，缺失时用发送时间。
+- [x] MessageStore / MessageSender 接入内存状态和文本发送；超时先按 ID 查询，结果未知保留草稿，仅手动重试。
+- [ ] 新增 RecallMsg、ListMessageBySeq 和多媒体收发；真机确认重试去重。
 - [ ] 新增账号级 WebSocket 与 `Sync`，处理心跳、重连、补拉、去重、乱序、撤回和编辑。
 - [ ] 验证离线发送、超时、服务端已写入但客户端超时、断网重连、重复事件、乱序事件。
 - [ ] 验证消息、会话摘要、未读数和系统通知一致。

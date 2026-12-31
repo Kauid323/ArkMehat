@@ -12,3 +12,7 @@ export type { UserInfo } from './api/v1/user/Info';
 export { UserApi } from './api/v1/user/UserApi';
 export { MediaApi } from './api/media/MediaApi';
 export type { AvatarRequest, AvatarResult } from './api/media/Avatar';
+export { MsgApi } from './api/v1/msg/MsgApi';
+export type { ChatMessage, ListMessageRequest, ListMessageResult } from './api/v1/msg/ListMessage';
+export type { MessageLookupRequest } from './api/v1/msg/ListMessageByMidSeq';
+export type { SendMessageRequest, SendMessageResult } from './api/v1/msg/SendMessage';

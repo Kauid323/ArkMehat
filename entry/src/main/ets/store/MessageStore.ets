@@ -46,8 +46,11 @@ export class MessageStore {
       edited: item.edited, recalled: item.recalled
     };
     copy.text = (item.text === '[暂不支持的消息]' ? '' : item.text) + delta;
-    this.items[this.items.indexOf(item)] = copy;
-    this.onLive?.();
+    const index = this.items.indexOf(item);
+    this.items[index] = copy;
+    if (index === this.items.length - 1) {
+      this.onLive?.();
+    }
   }
 
   push(item: ChatMessage, command: string): void {
@@ -72,6 +75,7 @@ export class MessageStore {
       item.sendTime = old.sendTime;
       if (command === 'edit_message') {
         item.edited = true;
+        item.updateTime = item.updateTime || old.updateTime;
         item.quote = item.quote || old.quote;
       }
     } else if (command !== 'push_message' || item.recalled || !item.sendTime || !item.senderId) {
@@ -145,7 +149,9 @@ export class MessageStore {
     if (this.delivery !== Delivery.Sending && this.outgoingId && byId.has(`id:${this.outgoingId}`)) {
       this.confirm();
     }
-    if (live && previous !== merged[merged.length - 1]) {
+    const latest = merged[merged.length - 1];
+    if (live && latest && (!previous || (messageKey(previous) !== messageKey(latest) &&
+      compareMessages(previous, latest) < 0))) {
       this.onLive?.();
     }
   }

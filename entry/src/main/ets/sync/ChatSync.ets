@@ -13,9 +13,12 @@ export class ChatSync {
   private cursor?: ChatMessage;
   private timer: number = -1;
   private running: boolean = false;
+  private streamPending: boolean = false;
   private pending: boolean = false;
   private changes: Set<string> = new Set();
-  private version: number = 0;
+  private readonly arrivedDuringPull: Set<string> = new Set();
+  private reading: boolean = false;
+  private pendingRead: string = '';
   private lastRead: string = '';
   private retries: number = 0;
 
@@ -31,12 +34,25 @@ export class ChatSync {
     this.store.onLive = undefined;
   }
 
-  markRead(): void {
+  async markRead(): Promise<void> {
     const items = this.store.items;
     const last = items[items.length - 1];
-    if (last && last.msgId && last.msgId !== this.lastRead) {
+    if (!last || !last.msgId || last.msgId === this.lastRead || !this.session.isActive()) {
+      return;
+    }
+    if (this.reading) {
+      this.pendingRead = last.msgId;
+      return;
+    }
+    this.reading = true;
+    if (await this.conversations.read(this.chat)) {
       this.lastRead = last.msgId;
-      this.conversations.read(this.chat);
+    }
+    this.reading = false;
+    const pending = this.pendingRead;
+    this.pendingRead = '';
+    if (pending && pending !== last.msgId && pending === this.store.items[this.store.items.length - 1]?.msgId) {
+      this.markRead();
     }
   }
 
@@ -45,8 +61,11 @@ export class ChatSync {
   }
 
   receive(event: LiveEvent): void {
-    this.version++;
+    if (this.running && event.msgId && this.store.find(event.msgId)) {
+      this.arrivedDuringPull.add(event.msgId);
+    }
     if (event.command === 'stream_message') {
+      this.streamPending = true;
       this.store.appendStream(event.msgId, event.delta);
       // A stream starts with push_message. Do not refetch on every token.
       this.schedule(1200, true);
@@ -68,6 +87,10 @@ export class ChatSync {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = -1;
+      if (this.streamPending) {
+        this.streamPending = false;
+        this.conversations.invalidate(this.chat.chatId);
+      }
       this.reconcile();
     }, delay);
   }
@@ -111,7 +134,7 @@ export class ChatSync {
       return;
     }
     this.running = true;
-    const version = this.version;
+    this.arrivedDuringPull.clear();
     try {
       const anchor = this.cursor;
       const visited = new Set<string>();
@@ -154,17 +177,19 @@ export class ChatSync {
             batch.push(row);
           }
         }
-        if (this.version === version) {
+        if (!this.arrivedDuringPull.has(id)) {
           this.changes.delete(id);
         }
       }
       if (batch.length) {
-        this.store.merge(batch, false, live);
+        // Do not overwrite a delta or partial edit that arrived after this HTTP snapshot.
+        this.store.merge(batch.filter(row => row.recalled || !this.arrivedDuringPull.has(row.msgId)), false, live);
         if (newest && (!anchor || compareMessages(newest, anchor) > 0)) {
           this.cursor = newest;
         }
       }
     } finally {
+      this.arrivedDuringPull.clear();
       this.running = false;
       if (this.pending) {
         this.pending = false;

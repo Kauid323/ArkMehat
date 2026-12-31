@@ -74,17 +74,27 @@ export class Sync implements LiveListener {
     } else if (sender === this.userId && type === 1 && (!id || id === this.userId)) {
       id = event.recvId;
     }
+    const message = event.message;
+    if (message && sender && !message.position && this.userId) {
+      message.position = sender === this.userId && message.senderType !== 3 ? 'right' : 'left';
+    }
     let target = this.chats.get(`${type}:${id}`);
     if (event.msgId && (event.command !== 'push_message' || !type || event.message?.recalled)) {
       // Edits, recalls and stream fragments may have no sender or chat type.
-      const known = Array.from(this.chats.values()).find(chat => !!chat.store.find(event.msgId));
-      if (known) {
-        target = known;
-        id = known.chat.chatId;
+      if (!target) {
+        const chats = Array.from(this.chats.values());
+        const matches = chats.filter(chat => !!chat.store.find(event.msgId));
+        const candidates = matches.length ? matches : chats.filter(chat => chat.chat.chatId === id);
+        if (candidates.length === 1) {
+          target = candidates[0];
+          id = target.chat.chatId;
+        }
       }
     }
     target?.receive(event);
-    this.conversations.invalidate(id);
+    if (event.command !== 'stream_message' || !target) {
+      this.conversations.invalidate(id);
+    }
   }
 
   dispose(): void {

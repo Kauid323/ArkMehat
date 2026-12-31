@@ -13,7 +13,6 @@ export class ConversationStore {
   @Trace reconnecting: boolean = false;
   private readonly session: SessionScope;
   private readonly expired: () => void;
-  private readonly readPending: Set<string> = new Set();
   private readonly dirty: Set<string> = new Set();
   private full: boolean = false;
   private complete: boolean = false;
@@ -45,25 +44,23 @@ export class ConversationStore {
     }
   }
 
-  async read(chat: Conversation): Promise<void> {
-    const key = chatKey(chat);
-    if (!this.session.isActive() || this.readPending.has(key)) {
-      return;
+  async read(chat: Conversation): Promise<boolean> {
+    if (!this.session.isActive()) {
+      return false;
     }
-    this.readPending.add(key);
     try {
       await this.session.api.conversation.dismissNotification.execute({ chatId: chat.chatId });
       if (this.session.isActive()) {
         this.revision++;
         this.invalidate(chat.chatId);
+        return true;
       }
     } catch (error) {
       if (this.session.isActive() && error instanceof ApiError && error.kind === ApiErrorKind.Auth) {
         this.expired();
       }
-    } finally {
-      this.readPending.delete(key);
     }
+    return false;
   }
 
   async refresh(all: boolean = true): Promise<void> {

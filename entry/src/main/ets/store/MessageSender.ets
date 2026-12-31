@@ -43,7 +43,7 @@ export class MessageSender {
     state.delivery = Delivery.Sending;
     state.sendError = '';
     // Even an explicit retry rechecks the original id first and keeps it on resubmission.
-    if (retry && await this.lookup()) {
+    if (retry && (await this.lookup() || state.find(state.outgoingId))) {
       if (this.session.isActive()) {
         state.confirm();
       }
@@ -63,15 +63,19 @@ export class MessageSender {
       if (error instanceof ApiError && error.kind === ApiErrorKind.Auth) {
         throw error;
       }
+      if (state.find(state.outgoingId)) {
+        state.confirm();
+        return;
+      }
       if (error instanceof ApiError && (error.kind === ApiErrorKind.Business || error.kind === ApiErrorKind.Encode)) {
         state.delivery = Delivery.Failed;
         state.sendError = error.message || '发送失败';
         return;
       }
-      if (!await this.lookup()) {
+      if (!await this.lookup() && !state.find(state.outgoingId)) {
         if (this.session.isActive()) {
           state.delivery = Delivery.Uncertain;
-          state.sendError = '发送结果未知，可刷新确认或手动重试';
+          state.sendError = '发送结果未知，可同步确认或手动重试';
         }
         return;
       }

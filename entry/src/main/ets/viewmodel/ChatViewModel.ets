@@ -43,7 +43,7 @@ export class ChatViewModel {
         return false;
       }
       // Some email logins only supply an address, which is not a sender ID.
-      if (this.selfId.includes('@') && this.store.items.some(item => !item.position)) {
+      if (this.selfId.includes('@') && this.store.items.some(item => !item.position && !!item.senderId)) {
         this.resolveSelf();
       }
       return true;

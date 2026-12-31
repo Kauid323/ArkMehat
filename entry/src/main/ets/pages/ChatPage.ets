@@ -40,7 +40,8 @@ export struct ChatPage {
     if (this.readTimer < 0) {
       this.readTimer = setTimeout(() => {
         this.readTimer = -1;
-        if (this.active && this.visible && this.mounted && !this.awayFromEnd && this.model.store.items.length && this.scroller.isAtEnd()) {
+        if (this.active && this.visible && this.mounted && !this.awayFromEnd &&
+          !this.model.loading && !this.model.error && this.model.store.items.length && this.scroller.isAtEnd()) {
           this.model.sync.markRead();
         }
       }, 250);
@@ -60,8 +61,12 @@ export struct ChatPage {
     }
     this.retryEarlier = earlier;
     const hadMessages = this.model.store.items.length > 0;
-    if (await this.model.load(earlier) && !earlier && hadMessages) {
-      this.bottom();
+    if (await this.model.load(earlier) && !this.awayFromEnd) {
+      if (!earlier && hadMessages) {
+        this.bottom();
+      } else if (this.active && this.visible && this.mounted && this.scroller.isAtEnd()) {
+        this.reachedEnd();
+      }
     }
   }
 
@@ -94,9 +99,15 @@ export struct ChatPage {
       }.width('100%').height('100%').stackFromEnd(true).maintainVisibleContentPosition(true)
       .contentEndOffset(4).contentStartOffset(4)
       .onAppear(() => { this.mounted = true; })
-      .onDisappear(() => { this.mounted = false; })
+      .onDisAppear(() => { this.mounted = false; })
       .onReachEnd(() => { this.reachedEnd(); })
-      .onDidScroll(() => { this.awayFromEnd = !this.scroller.isAtEnd(); })
+      .onDidScroll(() => {
+        if (!this.scroller.isAtEnd()) {
+          this.awayFromEnd = true;
+        } else if (this.awayFromEnd) {
+          this.reachedEnd();
+        }
+      })
       .onScrollIndex((first: number) => {
         if (first <= 2 && !this.model.error && this.model.store.hasEarlier) {
           this.load(true);

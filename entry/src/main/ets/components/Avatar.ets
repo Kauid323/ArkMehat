@@ -4,7 +4,7 @@ import { AvatarStore } from '../store/AvatarStore';
 export struct Avatar {
   @Require @Param url: string;
   @Require @Param name: string;
-  @Param size: number = 38;
+  @Param avatarSize: number = 38;
   @Consumer() avatars: AvatarStore = new AvatarStore();
   @Local uri: string = '';
   private generation: number = 0;
@@ -40,10 +40,10 @@ export struct Avatar {
 
   build() {
     Stack() {
-      Text(Array.from(this.name)[0] || '#').fontSize(this.size * 0.42).fontColor('#3458DB')
+      Text(Array.from(this.name)[0] || '#').fontSize(this.avatarSize * 0.42).fontColor('#3458DB')
       if (this.uri) {
-        Image(this.uri).width(this.size).height(this.size).objectFit(ImageFit.Cover)
+        Image(this.uri).width(this.avatarSize).height(this.avatarSize).objectFit(ImageFit.Cover)
       }
-    }.width(this.size).height(this.size).backgroundColor('#E9EDFF').borderRadius(this.size / 2).clip(true)
+    }.width(this.avatarSize).height(this.avatarSize).backgroundColor('#E9EDFF').borderRadius(this.avatarSize / 2).clip(true)
   }
 }

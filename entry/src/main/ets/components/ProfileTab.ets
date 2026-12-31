@@ -74,7 +74,7 @@ export struct ProfileTab {
   @Builder
   details(user: UserInfo) {
     Row({ space: 14 }) {
-      Avatar({ name: user.nickname || user.userId, url: user.avatarUrl, size: 64 })
+      Avatar({ name: user.nickname || user.userId, url: user.avatarUrl, avatarSize: 64 })
       Column({ space: 6 }) {
         Row({ space: 8 }) {
           Text(user.nickname || '云湖用户').fontSize(21).fontWeight(FontWeight.Bold)

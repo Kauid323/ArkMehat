@@ -20,7 +20,11 @@ export async function saveLogin(accountId: string, token: string): Promise<void>
   record.set(asset.Tag.SECRET, encodeUtf8(JSON.stringify(login)));
   record.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_UNLOCKED);
   record.set(asset.Tag.CONFLICT_RESOLUTION, asset.ConflictResolution.OVERWRITE);
-  await asset.add(record);
+  try {
+    await asset.add(record);
+  } catch (error) {
+    throw new Error('未能保存本机登录信息');
+  }
 }
 
 export async function readLogin(): Promise<SavedLogin | undefined> {

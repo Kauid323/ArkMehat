@@ -18,25 +18,34 @@ struct Index {
   private viewModel: ConversationViewModel = new ConversationViewModel();
   private factory: SessionFactory = new SessionFactory();
   private generation: number = 0;
+  private installationId: string = '';
 
   aboutToDisappear(): void {
     this.signOut();
   }
 
-  private deviceId(): string {
-    const context = this.getUIContext().getHostContext();
-    if (!context) {
-      throw new Error('无法获取应用上下文');
+  private async deviceId(): Promise<string> {
+    if (this.installationId.length > 0) {
+      return this.installationId;
     }
-    const store = preferences.getPreferencesSync(context, { name: 'installation' });
-    const existing = store.getSync('deviceId', '');
-    if (typeof existing === 'string' && existing.length > 0) {
-      return existing;
+    const fallback = util.generateRandomUUID();
+    try {
+      const context = this.getUIContext().getHostContext();
+      if (context) {
+        const store = preferences.getPreferencesSync(context, { name: 'installation' });
+        const existing = store.getSync('deviceId', '');
+        if (typeof existing === 'string' && existing.length > 0) {
+          this.installationId = existing;
+          return existing;
+        }
+        store.putSync('deviceId', fallback);
+        await store.flush();
+      }
+    } catch (error) {
+      console.warn('ArkMehat: installation preferences unavailable');
     }
-    const id = util.generateRandomUUID();
-    store.putSync('deviceId', id);
-    store.flush();
-    return id;
+    this.installationId = fallback;
+    return fallback;
   }
 
   private signOut(reason: string = ''): void {
@@ -58,8 +67,12 @@ struct Index {
     this.message = '';
     this.loading = true;
     try {
+      const id = this.tokenMode ? '' : await this.deviceId();
+      if (generation !== this.generation) {
+        return;
+      }
       const session: SessionScope = this.tokenMode ? this.factory.create('local', this.password) :
-        await this.factory.loginWithEmail(this.email, this.password, this.deviceId());
+        await this.factory.loginWithEmail(this.email, this.password, id);
       if (generation !== this.generation) {
         session.dispose();
         return;

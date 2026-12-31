@@ -356,7 +356,7 @@ WebSocket 事件
 ### 构建与测试记录
 
 - 2026-12-31：[首次公开构建 6a23862](https://github.com/Kauid323/ArkMehat/actions/runs/52991677812) 通过，9 项离线测试通过，上传了 `yhclient.har` 和 `entry-default-unsigned.hap`。HAP 清单：最低 API 23，目标 API 26。
-- 2026-12-31：邮箱登录与会话页在 Node 24 下通过 14 项离线测试，含独立 protoc 样本。待真机核对登录、列表分页参数、无效凭据和退出期间的网络响应。
+- 2026-12-31：[邮箱登录与会话页构建 a193738](https://github.com/Kauid323/ArkMehat/actions/runs/52992328332) 通过，Node 24 下 14 项离线测试通过，含独立 protoc 样本。已下载核对 HAR 的邮箱登录入口和兼容版本，以及 HAP 的包名、网络权限和 API 版本。待真机核对登录、列表分页参数、无效凭据和退出期间的网络响应。
 
 ## 8. 测试与验收矩阵
 

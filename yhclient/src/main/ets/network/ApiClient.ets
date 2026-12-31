@@ -1,0 +1,97 @@
+import { ApiError, ApiErrorKind } from './ApiError';
+import { AuthPolicy, CancelToken, HttpMethod, RequestContext } from './RequestContext';
+import type { ResponseDecoder } from './RequestContext';
+import type { HttpTransport, TransportRequest, TransportResponse } from './transport/HttpTransport';
+
+export class ApiClient {
+  private readonly baseUrl: string;
+  private readonly transport: HttpTransport;
+  private readonly timeoutMs: number;
+  private readonly activeRequests: Array<CancelToken> = [];
+  private token: string;
+  private disposed: boolean = false;
+
+  constructor(baseUrl: string, token: string, transport: HttpTransport, timeoutMs: number = 15000) {
+    this.baseUrl = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
+    this.token = token.trim();
+    this.transport = transport;
+    this.timeoutMs = timeoutMs;
+  }
+
+  async sendProto<Res>(path: string, method: HttpMethod, body: Uint8Array, auth: AuthPolicy,
+    decoder: ResponseDecoder<Res>): Promise<Res> {
+    if (this.disposed) {
+      throw new ApiError(ApiErrorKind.Cancelled, '会话已释放');
+    }
+    const cancelToken = new CancelToken();
+    this.activeRequests.push(cancelToken);
+    const context = new RequestContext(path, method, auth, cancelToken);
+    try {
+      const headers: Record<string, string> = {};
+      headers['Content-Type'] = 'application/x-protobuf';
+      if (context.auth === AuthPolicy.Required) {
+        if (this.token.length === 0) {
+          throw new ApiError(ApiErrorKind.Auth, '缺少认证凭据');
+        }
+        headers['token'] = this.token;
+      }
+      const request: TransportRequest = {
+        url: this.baseUrl + context.path,
+        method: context.method,
+        headers: headers,
+        body: body,
+        timeoutMs: this.timeoutMs,
+        cancelToken: cancelToken
+      };
+      const response = await this.sendTransport(request);
+      if (this.disposed || cancelToken.isCancelled()) {
+        throw new ApiError(ApiErrorKind.Cancelled, '请求已取消');
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw new ApiError(ApiErrorKind.Http, `HTTP ${response.statusCode}`, response.statusCode);
+      }
+      try {
+        return decoder.decode(response.body);
+      } catch (error) {
+        if (error instanceof ApiError) {
+          throw error;
+        }
+        const message = error instanceof Error ? error.message : String(error);
+        throw new ApiError(ApiErrorKind.Decode, `响应解析失败：${message}`);
+      }
+    } finally {
+      const index = this.activeRequests.indexOf(cancelToken);
+      if (index >= 0) {
+        this.activeRequests.splice(index, 1);
+      }
+    }
+  }
+
+  private async sendTransport(request: TransportRequest): Promise<TransportResponse> {
+    try {
+      return await this.transport.send(request);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.toLowerCase().indexOf('timeout') >= 0) {
+        throw new ApiError(ApiErrorKind.Timeout, '请求超时');
+      }
+      throw new ApiError(ApiErrorKind.Network, `网络请求失败：${message}`);
+    }
+  }
+
+  dispose(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.disposed = true;
+    this.token = '';
+    const pending = this.activeRequests.slice();
+    this.activeRequests.splice(0, this.activeRequests.length);
+    for (let i = 0; i < pending.length; i++) {
+      pending[i].cancel();
+    }
+  }
+}

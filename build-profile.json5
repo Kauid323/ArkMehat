@@ -1,7 +1,35 @@
 {
   "app": {
-    "products": [{ "name": "default", "targetSdkVersion": "6.0.0(20)", "compatibleSdkVersion": "6.0.0(20)" }],
-    "buildModeSet": [{ "name": "debug" }, { "name": "release" }]
+    "products": [
+      {
+        "name": "default",
+        "targetSdkVersion": "26.0.0",
+        "compatibleSdkVersion": "6.1.0(23)",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "useNormalizedOHMUrl": true
+          }
+        }
+      }
+    ],
+    "buildModeSet": [
+      {
+        "name": "debug"
+      },
+      {
+        "name": "release"
+      }
+    ]
   },
-  "modules": [{ "name": "entry", "srcPath": "./entry", "targets": [{ "name": "default" }] }]
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry"
+    },
+    {
+      "name": "yhclient",
+      "srcPath": "./yhclient"
+    }
+  ]
 }

@@ -1,0 +1,395 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === '@kit.NetworkKit') {
+      return { url: 'yh-stub:networkkit', shortCircuit: true };
+    }
+    if (specifier.startsWith('.') && path.extname(specifier) === '') {
+      const parentPath = context.parentURL ? fileURLToPath(context.parentURL) : path.join(root, 'index.js');
+      const candidate = path.resolve(path.dirname(parentPath), `${specifier}.ets`);
+      if (fs.existsSync(candidate)) {
+        return { url: pathToFileURL(candidate).href, shortCircuit: true };
+      }
+    }
+    return nextResolve(specifier, context);
+  },
+  load(url, context, nextLoad) {
+    if (url === 'yh-stub:networkkit') {
+      return {
+        format: 'module',
+        source: `export const http = { createHttp() { throw new Error('测试不应直接调用 NetworkKit'); } };`,
+        shortCircuit: true
+      };
+    }
+    if (url.endsWith('.ets')) {
+      const source = fs.readFileSync(new URL(url), 'utf8');
+      return {
+        format: 'module',
+        source: stripTypeScriptTypes(source, { mode: 'transform' }),
+        shortCircuit: true
+      };
+    }
+    return nextLoad(url, context);
+  }
+});
+
+const sdk = await import(pathToFileURL(path.join(root, 'yhclient/src/main/ets/index.ets')).href);
+
+const { ProtoWriter } = await import('../yhclient/src/main/ets/protocol/ProtoWriter.ets');
+const { HttpMethod } = await import('../yhclient/src/main/ets/network/RequestContext.ets');
+
+class FakeTransport {
+  constructor(handler) {
+    this.handler = handler;
+    this.requests = [];
+  }
+
+  async send(request) {
+    this.requests.push(request);
+    return this.handler(request);
+  }
+}
+
+class FakeProvider {
+  constructor(transports) {
+    this.transports = transports;
+    this.index = 0;
+  }
+
+  create() {
+    const transport = this.transports[this.index];
+    this.index += 1;
+    return transport;
+  }
+}
+
+function header(code, message = '') {
+  const writer = new ProtoWriter();
+  writer.writeInt32(2, code);
+  if (message.length > 0) {
+    writer.writeString(3, message);
+  }
+  return writer.toBytes();
+}
+
+function conversationItem(fields) {
+  const writer = new ProtoWriter();
+  if (fields.chatId !== undefined) writer.writeString(1, fields.chatId);
+  if (fields.chatType !== undefined) writer.writeInt32(2, fields.chatType);
+  if (fields.conversationName !== undefined) writer.writeString(3, fields.conversationName);
+  if (fields.content !== undefined) writer.writeString(4, fields.content);
+  if (fields.unreadCount !== undefined) writer.writeInt64(6, fields.unreadCount);
+  if (fields.isAt !== undefined) writer.writeInt64(7, fields.isAt);
+  if (fields.avatarUrl !== undefined) writer.writeString(9, fields.avatarUrl);
+  if (fields.updateTime !== undefined) writer.writeInt64(10, fields.updateTime);
+  if (fields.noNotify !== undefined) writer.writeInt64(11, fields.noNotify);
+  if (fields.msgTime !== undefined) writer.writeInt64(12, fields.msgTime);
+  if (fields.isVip !== undefined) writer.writeInt64(13, fields.isVip);
+  if (fields.chatName !== undefined) writer.writeString(15, fields.chatName);
+  if (fields.certificationLevel !== undefined) writer.writeInt64(16, fields.certificationLevel);
+  return writer.toBytes();
+}
+
+function response(options = {}) {
+  const code = options.code === undefined ? 1 : options.code;
+  const message = options.message === undefined ? '' : options.message;
+  const items = options.items === undefined ? [] : options.items;
+  const total = options.total === undefined ? 0 : options.total;
+  const hash = options.hash === undefined ? '' : options.hash;
+  const writer = new ProtoWriter();
+  writer.writeMessage(1, header(code, message));
+  for (const item of items) {
+    writer.writeMessage(2, item);
+  }
+  writer.writeInt64(3, total);
+  if (hash.length > 0) {
+    writer.writeString(4, hash);
+  }
+  return writer.toBytes();
+}
+
+function ok(body) {
+  return { statusCode: 200, body: body };
+}
+
+function createSession(transport, accountId = 'account-1', token = 'token-1') {
+  const factory = new sdk.SessionFactory(new FakeProvider([transport]));
+  return factory.create(accountId, token);
+}
+
+function listFiles(dir) {
+  const result = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      result.push(...listFiles(full));
+    } else if (entry.isFile() && entry.name.endsWith('.ets')) {
+      result.push(full);
+    }
+  }
+  return result;
+}
+
+test('T01 空会话列表', async () => {
+  const transport = new FakeTransport(async () => ok(response({ code: 1, items: [], total: 0 })));
+  const session = createSession(transport);
+  const result = await session.api.conversation.list.execute({ page: 1, size: 30 });
+  assert.deepEqual(result.conversations, []);
+  assert.equal(result.total, 0);
+  assert.equal(result.hash, '');
+  session.dispose();
+});
+
+test('T02 中文、未知字段与名称回退', async () => {
+  const item = new ProtoWriter();
+  item.writeString(1, '100');
+  item.writeInt32(2, 2);
+  item.writeString(3, '测试群');
+  item.writeString(4, '你好');
+  item.writeInt64(6, 3);
+  item.writeInt64(7, 1);
+  item.writeString(9, 'https://example.com/a.png');
+  item.writeInt64(10, 123);
+  item.writeInt64(11, 1);
+  item.writeInt64(12, 456);
+  item.writeInt64(13, 1);
+  item.writeString(15, '真实名称');
+  item.writeInt64(16, 2);
+  item.writeString(99, '未知字段');
+  item.writeInt32(100, 42);
+
+  const fallback = conversationItem({ chatId: '101', conversationName: '', chatName: '真实名称' });
+  const idOnly = conversationItem({ chatId: '102' });
+  const transport = new FakeTransport(async () => ok(response({
+    code: 1,
+    items: [item.toBytes(), fallback, idOnly],
+    total: 3,
+    hash: 'abc'
+  })));
+  const session = createSession(transport);
+  const result = await session.api.conversation.list.execute({ page: 1, size: 30 });
+  assert.equal(result.conversations.length, 3);
+  assert.equal(result.total, 3);
+  assert.equal(result.hash, 'abc');
+  const first = result.conversations[0];
+  assert.equal(first.chatId, '100');
+  assert.equal(first.chatType, 2);
+  assert.equal(first.name, '测试群');
+  assert.equal(first.content, '你好');
+  assert.equal(first.unreadCount, 3);
+  assert.equal(first.isAt, true);
+  assert.equal(first.avatarUrl, 'https://example.com/a.png');
+  assert.equal(first.updateTime, 123);
+  assert.equal(first.msgTime, 456);
+  assert.equal(first.noNotify, true);
+  assert.equal(first.isVip, true);
+  assert.equal(first.chatName, '真实名称');
+  assert.equal(first.certificationLevel, 2);
+  assert.equal(result.conversations[1].name, '真实名称');
+  assert.equal(result.conversations[2].name, '102');
+  session.dispose();
+});
+
+test('T03 损坏 Protobuf 返回 Decode 错误', async () => {
+  const valid = response({
+    code: 1,
+    items: [conversationItem({ chatId: '1', conversationName: '测试' })],
+    total: 1
+  });
+  const truncated = valid.slice(0, valid.length - 1);
+  const transport = new FakeTransport(async () => ok(truncated));
+  const session = createSession(transport);
+  await assert.rejects(
+    () => session.api.conversation.list.execute({}),
+    (error) => {
+      assert.ok(error instanceof sdk.ApiError);
+      assert.equal(error.kind, sdk.ApiErrorKind.Decode);
+      return true;
+    }
+  );
+  session.dispose();
+
+  const badVarintTransport = new FakeTransport(async () => ok(new Uint8Array([0x08, 0x80])));
+  const badSession = createSession(badVarintTransport);
+  await assert.rejects(
+    () => badSession.api.conversation.list.execute({}),
+    (error) => {
+      assert.ok(error instanceof sdk.ApiError);
+      assert.equal(error.kind, sdk.ApiErrorKind.Decode);
+      return true;
+    }
+  );
+  badSession.dispose();
+});
+
+test('T04 云湖业务错误与登录失效', async () => {
+  const authTransport = new FakeTransport(async () => ok(response({ code: 2, message: '登录失效' })));
+  const authSession = createSession(authTransport);
+  await assert.rejects(
+    () => authSession.api.conversation.list.execute({}),
+    (error) => {
+      assert.ok(error instanceof sdk.ApiError);
+      assert.equal(error.kind, sdk.ApiErrorKind.Auth);
+      assert.equal(error.businessCode, 2);
+      assert.equal(error.message, '登录失效');
+      return true;
+    }
+  );
+  authSession.dispose();
+
+  const businessTransport = new FakeTransport(async () => ok(response({ code: 1100, message: '参数错误' })));
+  const businessSession = createSession(businessTransport);
+  await assert.rejects(
+    () => businessSession.api.conversation.list.execute({}),
+    (error) => {
+      assert.ok(error instanceof sdk.ApiError);
+      assert.equal(error.kind, sdk.ApiErrorKind.Business);
+      assert.equal(error.businessCode, 1100);
+      assert.equal(error.message, '参数错误');
+      return true;
+    }
+  );
+  businessSession.dispose();
+});
+
+test('T05 HTTP 错误、超时与网络错误', async () => {
+  const httpTransport = new FakeTransport(async () => ({ statusCode: 500, body: new Uint8Array() }));
+  const httpSession = createSession(httpTransport);
+  await assert.rejects(
+    () => httpSession.api.conversation.list.execute({}),
+    (error) => {
+      assert.ok(error instanceof sdk.ApiError);
+      assert.equal(error.kind, sdk.ApiErrorKind.Http);
+      assert.equal(error.statusCode, 500);
+      return true;
+    }
+  );
+  httpSession.dispose();
+
+  const timeoutTransport = new FakeTransport(async () => {
+    throw new sdk.ApiError(sdk.ApiErrorKind.Timeout, '请求超时');
+  });
+  const timeoutSession = createSession(timeoutTransport);
+  await assert.rejects(
+    () => timeoutSession.api.conversation.list.execute({}),
+    (error) => {
+      assert.ok(error instanceof sdk.ApiError);
+      assert.equal(error.kind, sdk.ApiErrorKind.Timeout);
+      return true;
+    }
+  );
+  timeoutSession.dispose();
+
+  const networkTransport = new FakeTransport(async () => {
+    throw new Error('socket closed');
+  });
+  const networkSession = createSession(networkTransport);
+  await assert.rejects(
+    () => networkSession.api.conversation.list.execute({}),
+    (error) => {
+      assert.ok(error instanceof sdk.ApiError);
+      assert.equal(error.kind, sdk.ApiErrorKind.Network);
+      return true;
+    }
+  );
+  networkSession.dispose();
+});
+
+test('T06 分页编码、路径与认证头', async () => {
+  const transport = new FakeTransport(async () => ok(response({ code: 1 })));
+  const session = createSession(transport, 'account-1', 'token-1');
+  await session.api.conversation.list.execute({ page: 2, size: 30 });
+  assert.equal(transport.requests.length, 1);
+  const request = transport.requests[0];
+  assert.equal(request.url, 'https://chat-go.jwzhd.com/v1/conversation/list');
+  assert.equal(request.method, HttpMethod.POST);
+  assert.equal(request.headers['token'], 'token-1');
+  assert.equal(request.headers['Content-Type'], 'application/x-protobuf');
+  assert.deepEqual(Array.from(request.body), [0x12, 0x04, 0x08, 0x1E, 0x10, 0x02]);
+  session.dispose();
+});
+
+test('T07 账号隔离与退出后的迟到响应', async () => {
+  let resolveA;
+  const pendingA = new Promise((resolve) => {
+    resolveA = resolve;
+  });
+  const transportA = new FakeTransport(() => pendingA);
+  const transportB = new FakeTransport(async () => ok(response({
+    code: 1,
+    items: [conversationItem({ chatId: '200', conversationName: 'B 会话' })],
+    total: 1
+  })));
+  const factory = new sdk.SessionFactory(new FakeProvider([transportA, transportB]));
+  const sessionA = factory.create('account-a', 'token-a');
+  const sessionB = factory.create('account-b', 'token-b');
+  const requestA = sessionA.api.conversation.list.execute({ page: 1, size: 30 }).then(
+    () => 'resolved',
+    (error) => error
+  );
+  sessionA.dispose();
+  const resultB = await sessionB.api.conversation.list.execute({ page: 1, size: 30 });
+  assert.equal(resultB.conversations[0].name, 'B 会话');
+  assert.equal(sessionA.isActive(), false);
+  assert.equal(sessionB.isActive(), true);
+  assert.notEqual(sessionA.generation(), sessionB.generation());
+  assert.equal(Object.prototype.hasOwnProperty.call(sessionA, 'token'), false);
+  assert.equal(transportA.requests[0].headers['token'], 'token-a');
+  assert.equal(transportB.requests[0].headers['token'], 'token-b');
+  resolveA(ok(response({
+    code: 1,
+    items: [conversationItem({ chatId: '100', conversationName: 'A 会话' })],
+    total: 1
+  })));
+  const errorA = await requestA;
+  assert.ok(errorA instanceof sdk.ApiError);
+  assert.equal(errorA.kind, sdk.ApiErrorKind.Cancelled);
+  sessionB.dispose();
+});
+
+test('T08 退出释放与无效凭据', async () => {
+  const transport = new FakeTransport(async () => ok(response({ code: 1 })));
+  const session = createSession(transport);
+  session.dispose();
+  assert.equal(session.isActive(), false);
+  await assert.rejects(
+    () => session.api.conversation.list.execute({}),
+    (error) => {
+      assert.ok(error instanceof sdk.ApiError);
+      assert.equal(error.kind, sdk.ApiErrorKind.Cancelled);
+      return true;
+    }
+  );
+  assert.equal(transport.requests.length, 0);
+
+  const factory = new sdk.SessionFactory(new FakeProvider([transport]));
+  assert.throws(() => factory.create('account-1', '   '), /认证凭据不能为空/);
+  assert.throws(() => factory.create('   ', 'token-1'), /账号 ID 不能为空/);
+});
+
+test('T09 应用层不接触底层网络与协议', () => {
+  const files = listFiles(path.join(root, 'entry/src/main/ets'));
+  const forbidden = ['http.createHttp', 'setToken', 'ChatApi', 'application/json', 'ProtoReader', 'ProtoWriter'];
+  for (const file of files) {
+    const content = fs.readFileSync(file, 'utf8');
+    for (const token of forbidden) {
+      assert.equal(content.includes(token), false, `${path.relative(root, file)} 不应包含 ${token}`);
+    }
+  }
+  const indexContent = fs.readFileSync(path.join(root, 'entry/src/main/ets/pages/Index.ets'), 'utf8');
+  assert.equal(indexContent.includes('from \'yhclient\''), true);
+  const packageContent = fs.readFileSync(path.join(root, 'entry/oh-package.json5'), 'utf8');
+  assert.equal(packageContent.includes('"yhclient": "file:../yhclient"'), true);
+  const profileContent = fs.readFileSync(path.join(root, 'build-profile.json5'), 'utf8');
+  assert.equal(profileContent.includes('"name": "yhclient"'), true);
+  const moduleContent = fs.readFileSync(path.join(root, 'entry/src/main/module.json5'), 'utf8');
+  assert.equal(moduleContent.includes('ohos.permission.INTERNET'), true);
+});

@@ -1,2 +1,17 @@
 .choccy/
 .orbit/
+.hvigor/
+.idea/
+.ohos/
+**/build/
+oh_modules/
+node_modules/
+local.properties
+*.p12
+*.p7b
+*.cer
+*.jks
+*.pem
+*.key
+.env*
+.tmp_*

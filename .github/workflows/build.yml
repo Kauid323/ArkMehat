@@ -1,0 +1,72 @@
+name: Build ArkMehat
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: arkmehat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: python3 scripts/check_build.py
+      - run: node --test scripts/yhclient.test.mjs
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/honjow/harmonyos-build-env:26.0-api26
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install OHPM dependencies
+        run: ohpm install --all
+      - name: Compile SDK and unsigned app
+        run: |
+          set -o pipefail
+          flags=(--mode module -p product=default -p buildMode=debug --no-daemon --no-incremental)
+          hvigorw assembleHar -p module=yhclient@default "${flags[@]}" 2>&1 | tee har.log
+          hvigorw assembleHap -p module=entry@default "${flags[@]}" 2>&1 | tee hap.log
+          if grep -F 'API is supported since SDK version' har.log hap.log; then
+            echo '::error::API usage exceeds the compatible SDK'
+            exit 1
+          fi
+      - name: Check packages and SDK versions
+        run: python3 scripts/check_build.py yhclient/build/default/outputs/default/*.har entry/build/default/outputs/default/*-unsigned.hap
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yhclient-har
+          path: yhclient/build/default/outputs/default/*.har
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArkMehat-unsigned
+          path: entry/build/default/outputs/default/*-unsigned.hap
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,8 @@
+{
+  "modelVersion": "6.1.1",
+  "name": "yhclient",
+  "version": "0.1.0",
+  "description": "Yunhu API client SDK for ArkMehat",
+  "main": "src/main/ets/index.ets",
+  "dependencies": {}
+}

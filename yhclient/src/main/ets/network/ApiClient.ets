@@ -1,5 +1,6 @@
+import { HostConfig } from './HostConfig';
 import { ApiError, ApiErrorKind } from './ApiError';
-import { AuthPolicy, CancelToken, HttpMethod, RequestContext } from './RequestContext';
+import { AuthPolicy, CancelToken, HttpMethod, RequestContext, RequestTarget } from './RequestContext';
 import type { ResponseDecoder } from './RequestContext';
 import type { HttpTransport, TransportRequest, TransportResponse } from './transport/HttpTransport';
 
@@ -19,7 +20,7 @@ export class ApiClient {
   }
 
   async send<Res>(path: string, method: HttpMethod, body: Uint8Array, auth: AuthPolicy,
-    contentType: string, decoder: ResponseDecoder<Res>): Promise<Res> {
+    contentType: string, decoder: ResponseDecoder<Res>, target: RequestTarget = RequestTarget.Chat): Promise<Res> {
     if (this.disposed) {
       throw new ApiError(ApiErrorKind.Cancelled, '会话已释放');
     }
@@ -28,15 +29,20 @@ export class ApiClient {
     const context = new RequestContext(path, method, auth, cancelToken);
     try {
       const headers: Record<string, string> = {};
-      headers['Content-Type'] = contentType;
-      if (context.auth === AuthPolicy.Required) {
+      const isAvatar = target === RequestTarget.Avatar;
+      if (isAvatar) {
+        headers['Referer'] = HostConfig.AVATAR_REFERER;
+      } else {
+        headers['Content-Type'] = contentType;
+      }
+      if (!isAvatar && context.auth === AuthPolicy.Required) {
         if (this.token.length === 0) {
           throw new ApiError(ApiErrorKind.Auth, '缺少认证凭据');
         }
         headers['token'] = this.token;
       }
       const request: TransportRequest = {
-        url: this.baseUrl + context.path,
+        url: isAvatar ? HostConfig.avatarUrl(context.path) : this.baseUrl + context.path,
         method: context.method,
         headers: headers,
         body: body,
@@ -47,7 +53,7 @@ export class ApiClient {
       if (this.disposed || cancelToken.isCancelled()) {
         throw new ApiError(ApiErrorKind.Cancelled, '请求已取消');
       }
-      if (response.statusCode === 401) {
+      if (!isAvatar && response.statusCode === 401) {
         throw new ApiError(ApiErrorKind.Auth, '登录已失效，请重新登录', 401);
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {

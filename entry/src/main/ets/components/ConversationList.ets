@@ -1,3 +1,4 @@
+import { Avatar } from './Avatar';
 import type { Conversation } from 'yhclient';
 
 @ComponentV2
@@ -23,12 +24,7 @@ export struct ConversationList {
         .each((row: RepeatItem<Conversation>) => {
           ListItem() {
             Row({ space: 10 }) {
-              if (row.item.avatarUrl.startsWith('https://')) {
-                Image(row.item.avatarUrl).width(38).height(38).borderRadius(19).alt($r('app.media.app_icon'))
-              } else {
-                Text(Array.from(row.item.name)[0] || '#').fontSize(16).fontColor('#3458DB')
-                  .width(38).height(38).textAlign(TextAlign.Center).backgroundColor('#E9EDFF').borderRadius(19)
-              }
+              Avatar({ url: row.item.avatarUrl, name: row.item.name })
               Column({ space: 3 }) {
                 Row({ space: 8 }) {
                   Text(row.item.name).fontSize(15).fontWeight(FontWeight.Medium).layoutWeight(1)
@@ -51,6 +47,7 @@ export struct ConversationList {
         .key((item: Conversation) => `${item.chatType}:${item.chatId}`)
         .virtualScroll()
     }.width('100%').contentEndOffset(this.endOffset)
+    .expandSafeArea([SafeAreaType.SYSTEM], this.endOffset > 0 ? [SafeAreaEdge.BOTTOM] : [])
     .divider({ strokeWidth: 0.5, startMargin: 62, color: $r('sys.color.ohos_id_color_list_separator') })
   }
 }

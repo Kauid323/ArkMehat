@@ -1,6 +1,6 @@
 # ArkMehat 开发计划
 
-> 状态：会话首屏、邮箱登录和公开构建已接入；真机联调待验证。
+> 状态：已接入会话列表、登录恢复、个人信息、头像缓存与公开构建；真机联调待验证。
 > 应用名：ArkMehat；包名：`ark.third.yhchat`；平台：HarmonyOS 原生 ArkTS。
 > 仓库：`Kauid323/ArkMehat`（公开）；许可证：GPL-3.0；上游参考：[NextE](https://github.com/erosTeam/NextE/tree/main)。
 
@@ -330,10 +330,12 @@ WebSocket 事件
 
 ### P1 · 登录、错误与本地缓存
 
-已将登录页 `LoginPage.ets` 和主界面 `MainPage.ets` 拆成独立路由，主界面组合 `ConversationList.ets`，使用边到边布局和紧凑列表。会话首批返回即显示，后续页自动获取并去重，支持刷新、本地退出。当前仅持久化安装标识，不保存密码或令牌；安全存储和恢复会话仍待实现。
+已将登录页 `LoginPage.ets` 和主界面 `MainPage.ets` 拆成独立路由，主界面组合 `ConversationList.ets`，使用边到边布局和紧凑列表。会话首批返回即显示，后续页自动获取并去重，支持刷新、本地退出。邮箱、令牌登录均由 SessionFactory 通过 Asset Store Kit 保存账号标识与令牌，启动时恢复，退出或失效时清除。
 
-- [ ] 将手动输入凭据升级为登录流程；凭据进入安全存储，只在 `SessionFactory` 内使用。
-- [ ] 补齐 `JsonEndpoint` 与统一错误映射；为 `AuthError` 设计重新登录入口。
+个人信息由 ProfileViewModel 调用 `session.api.user.info.execute()`（GET /v1/user/info），协议见 `protocol/user/UserInfoProto.ets`。头像由 AvatarStore 调用 `session.api.media.avatar.execute({ url })`；ApiClient 对 CDN 请求仅设置 Referer，不发送 Token。缓存按账号分目录、按文件名复用。
+
+- [x] 将手动输入凭据升级为登录流程；凭据进入安全存储，只在 `SessionFactory` 内使用。
+- [x] 补齐 `JsonEndpoint` 与统一错误映射；为 `AuthError` 设计重新登录入口。
 - [ ] 建立按账号隔离的 RDB 数据库与 `ConversationStore` 缓存。
 - [ ] 冷启动先读缓存再刷新；验证账号 A/B 切换不串数据、退出后无残留订阅。
 - [ ] 增加 `ConversationApi` 的 `dismissNotification`、`sortChange` 等已核对端点，按“一文件一端点”注册。
@@ -375,7 +377,7 @@ WebSocket 事件
 | T11 | 重连补拉 | 断网期间产生消息 | 重连后补齐、去重、未读数正确 | P2 |
 | T12 | 公开构建 | push/手动触发 Actions | HAR/HAP 产物存在，日志无凭据 | P3 |
 
-离线测试入口：`node --test scripts/yhclient.test.mjs`（Node 24）。测试用假 transport 替换 NetworkKit，不发送真实请求，不依赖真实账号。
+当前验收以真机为准。Actions 直接编译 HAR/HAP 并检查产物；待真机确认冷启动、退出与登录失效、头像复用、隐私切换以及悬浮底栏末行显示。
 
 鸿蒙环境命令：
 
@@ -390,7 +392,7 @@ hvigorw assembleHap --mode module -p module=entry@default
 | 风险 | 影响 | 处理 |
 |---|---|---|
 | 云湖文档与线上版本不一致 | 字段或路由变化 | 实现前核对文档；样本驱动测试；未知字段兼容；错误不吞掉 |
-| 本机无 HarmonyOS 工具链 | 无法本地编译 | 先做离线逻辑测试，再用 GitHub Actions/真机验证，不把离线测试冒充原生编译 |
+| 本机无 HarmonyOS 工具链 | 无法本地编译 | GitHub Actions 编译，连接真机实测 |
 | Protobuf 在 ArkTS 的运行时限制 | 编解码不可用 | 首版用最小 ProtoReader/Writer，避免依赖未验证的 JS 库；在 CI 验证 |
 | 发送超时导致重复消息 | 用户看到重复消息 | `UNCERTAIN` 状态 + 服务端查询确认，禁止盲目重试 |
 | 账号切换竞态 | 串号、串数据 | 会话代次校验、取消令牌、按账号分库、退出销毁 |
@@ -401,7 +403,7 @@ hvigorw assembleHap --mode module -p module=entry@default
 只有同时满足以下条件，阶段才能标记完成：
 
 1. 代码已接入真实调用路径，不是只有目录或未使用类。
-2. 相关离线测试通过；涉及原生能力时，HAR/HAP 构建通过。
+2. HAR/HAP 构建通过；交互与真实服务结果以真机为准。
 3. 真机/联调项有实际记录；未验证项明确列出，不用“应该可以”代替。
 4. 没有把 Token、Proto、DAO 暴露给 ViewModel。
 5. 新增端点符合“一文件一端点、一路由前缀一目录”，并已注册到分组。

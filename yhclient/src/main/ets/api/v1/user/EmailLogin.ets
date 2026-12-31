@@ -1,8 +1,6 @@
-import { ApiClient } from '../../../network/ApiClient';
+import { JsonEndpoint } from '../../../network/JsonEndpoint';
 import { ApiError, ApiErrorKind } from '../../../network/ApiError';
 import { AuthPolicy, HttpMethod } from '../../../network/RequestContext';
-import type { ResponseDecoder } from '../../../network/RequestContext';
-import { decodeUtf8, encodeUtf8 } from '../../../protocol/Utf8';
 
 interface EmailLoginRequest {
   email: string;
@@ -23,21 +21,12 @@ interface LoginResponse {
   data?: LoginData;
 }
 
-export class EmailLogin implements ResponseDecoder<LoginData> {
-  private readonly client: ApiClient;
+export class EmailLogin extends JsonEndpoint<EmailLoginRequest, LoginResponse, LoginData> {
+  readonly path: string = '/v1/user/email-login';
+  readonly method: HttpMethod = HttpMethod.POST;
+  readonly auth: AuthPolicy = AuthPolicy.None;
 
-  constructor(client: ApiClient) {
-    this.client = client;
-  }
-
-  execute(email: string, password: string, deviceId: string): Promise<LoginData> {
-    const request: EmailLoginRequest = { email: email, password: password, deviceId: deviceId, platform: 'harmonyos' };
-    return this.client.send<LoginData>('/v1/user/email-login', HttpMethod.POST,
-      encodeUtf8(JSON.stringify(request)), AuthPolicy.None, 'application/json', this);
-  }
-
-  decode(bytes: Uint8Array): LoginData {
-    const response = JSON.parse(decodeUtf8(bytes)) as LoginResponse;
+  mapResponse(response: LoginResponse): LoginData {
     if (typeof response.code !== 'number') {
       throw new ApiError(ApiErrorKind.Decode, '无法识别登录响应');
     }

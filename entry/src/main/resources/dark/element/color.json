@@ -1,1 +1,12 @@
-{ "color": [{ "name": "start_window_background", "value": "#121212" }] }
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#121212"
+    },
+    {
+      "name": "profile_card",
+      "value": "#232326"
+    }
+  ]
+}

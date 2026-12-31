@@ -12,7 +12,7 @@ registerHooks({
     if (specifier === 'yhclient') {
       return { url: pathToFileURL(path.join(root, 'yhclient/src/main/ets/index.ets')).href, shortCircuit: true };
     }
-    if (specifier === '@kit.NetworkKit') {
+    if (specifier === '@kit.NetworkKit' || specifier === '@kit.AssetStoreKit') {
       return { url: 'yh-stub:networkkit', shortCircuit: true };
     }
     if (specifier.startsWith('.') && path.extname(specifier) === '') {
@@ -28,7 +28,7 @@ registerHooks({
     if (url === 'yh-stub:networkkit') {
       return {
         format: 'module',
-        source: `export const http = { createHttp() { throw new Error('测试不应直接调用 NetworkKit'); } };`,
+        source: `export const asset = {}; export const http = { createHttp() { throw new Error('测试不应直接调用 NetworkKit'); } };`,
         shortCircuit: true
       };
     }

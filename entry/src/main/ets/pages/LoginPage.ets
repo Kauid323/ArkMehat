@@ -61,13 +61,16 @@ export struct LoginPage {
       if (generation !== this.generation) {
         return;
       }
-      const session = this.tokenMode ? this.factory.create('local', this.password) :
-        await this.factory.loginWithEmail(this.email, this.password, id);
+      const session = this.tokenMode ? await this.factory.loginWithToken(this.password, true) :
+        await this.factory.loginWithEmail(this.email, this.password, id, true);
       if (generation !== this.generation) {
         session.dispose();
         return;
       }
       this.password = '';
+      if (!this.factory.remembered) {
+        this.getUIContext().getPromptAction().showToast({ message: '安全存储不可用，本次登录仅在运行期间有效' });
+      }
       this.onLogin(session);
     } catch (error) {
       if (generation === this.generation) {

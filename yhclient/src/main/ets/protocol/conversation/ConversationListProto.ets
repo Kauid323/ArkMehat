@@ -1,11 +1,7 @@
-import { ApiError, ApiErrorKind } from '../../network/ApiError';
+import { checkResponseHeader, decodeResponseHeader } from '../ResponseHeader';
+import type { ResponseHeaderData } from '../ResponseHeader';
 import { ProtoReader } from '../ProtoReader';
 import { ProtoWriter } from '../ProtoWriter';
-
-interface ResponseHeaderData {
-  code: number;
-  message: string;
-}
 
 export interface ConversationListProtoRequest {
   page?: number;
@@ -33,25 +29,6 @@ export interface ConversationListProtoResult {
   conversations: ConversationProtoItem[];
   total: number;
   hash: string;
-}
-
-function decodeResponseHeader(bytes: Uint8Array): ResponseHeaderData {
-  const reader = new ProtoReader(bytes);
-  let code = 0;
-  let message = '';
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.fieldNumber === 1 && tag.wireType === 0) {
-      reader.readInt64();
-    } else if (tag.fieldNumber === 2 && tag.wireType === 0) {
-      code = reader.readInt32();
-    } else if (tag.fieldNumber === 3 && tag.wireType === 2) {
-      message = reader.readString();
-    } else {
-      reader.skipField(tag.wireType);
-    }
-  }
-  return { code: code, message: message };
 }
 
 function decodeConversation(bytes: Uint8Array): ConversationProtoItem {
@@ -118,13 +95,6 @@ function decodeConversation(bytes: Uint8Array): ConversationProtoItem {
   };
 }
 
-function businessError(code: number, message: string): ApiError {
-  if (code === 2) {
-    return new ApiError(ApiErrorKind.Auth, message.length > 0 ? message : '登录已失效', 0, code);
-  }
-  return new ApiError(ApiErrorKind.Business, message.length > 0 ? message : `云湖业务错误（${code}）`, 0, code);
-}
-
 export function encodeConversationListRequest(request: ConversationListProtoRequest): Uint8Array {
   const writer = new ProtoWriter();
   if (request.size !== undefined || request.page !== undefined) {
@@ -148,16 +118,11 @@ export function decodeConversationListResponse(bytes: Uint8Array): ConversationL
   const conversations: ConversationProtoItem[] = [];
   let total = 0;
   let hash = '';
-  let headerCode = 0;
-  let headerMessage = '';
-  let hasHeader = false;
+  let header: ResponseHeaderData | undefined = undefined;
   while (!reader.isEnd()) {
     const tag = reader.readTag();
     if (tag.fieldNumber === 1 && tag.wireType === 2) {
-      const header = decodeResponseHeader(reader.readBytes());
-      headerCode = header.code;
-      headerMessage = header.message;
-      hasHeader = true;
+      header = decodeResponseHeader(reader.readBytes());
     } else if (tag.fieldNumber === 2 && tag.wireType === 2) {
       conversations.push(decodeConversation(reader.readBytes()));
     } else if (tag.fieldNumber === 3 && tag.wireType === 0) {
@@ -168,11 +133,6 @@ export function decodeConversationListResponse(bytes: Uint8Array): ConversationL
       reader.skipField(tag.wireType);
     }
   }
-  if (!hasHeader) {
-    throw new ApiError(ApiErrorKind.Decode, '响应缺少状态头');
-  }
-  if (headerCode !== 1) {
-    throw businessError(headerCode, headerMessage);
-  }
+  checkResponseHeader(header);
   return { conversations: conversations, total: total, hash: hash };
 }

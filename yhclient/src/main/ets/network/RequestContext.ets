@@ -1,3 +1,8 @@
+export enum RequestTarget {
+  Chat,
+  Avatar
+}
+
 export enum HttpMethod {
   GET = 'GET',
   POST = 'POST'

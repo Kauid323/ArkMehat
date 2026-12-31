@@ -1,3 +1,5 @@
+import { AvatarStore } from '../store/AvatarStore';
+import type { SessionScope } from 'yhclient';
 import { preferences } from '@kit.ArkData';
 import { HdsTabs, hdsMaterial } from '@kit.UIDesignKit';
 import { ConversationTab } from '../components/ConversationTab';
@@ -10,13 +12,15 @@ const FLOATING_MARGIN: number = 12;
 @ComponentV2
 export struct MainPage {
   @Require @Param viewModel: ConversationViewModel;
-  @Require @Param accountId: string;
+  @Require @Param session: SessionScope;
   @Event onSignOut: (reason: string) => void = () => {};
+  @Provider() avatars: AvatarStore = new AvatarStore();
   @Local floating: boolean = false;
   @Local saveError: boolean = false;
   private settings: preferences.Preferences | undefined = undefined;
 
   aboutToAppear(): void {
+    this.avatars.attach(this.session);
     try {
       const context = this.getUIContext().getHostContext();
       if (context) {
@@ -64,7 +68,9 @@ export struct MainPage {
     HdsTabs() {
       TabContent() {
         ConversationTab({ viewModel: this.viewModel, endOffset: this.endOffset, onSignOut: this.onSignOut })
-      }.tabBar(BottomTabBarStyle.of($r('app.media.tab_chats'), '会话'))
+      }
+      .expandSafeArea([SafeAreaType.SYSTEM], this.floating ? [SafeAreaEdge.BOTTOM] : [])
+      .tabBar(BottomTabBarStyle.of($r('app.media.tab_chats'), '会话'))
       TabContent() {
         this.pendingTab('联系人', $r('app.media.tab_contacts'))
       }.tabBar(BottomTabBarStyle.of($r('app.media.tab_contacts'), '联系人'))
@@ -76,7 +82,7 @@ export struct MainPage {
       }.tabBar(BottomTabBarStyle.of($r('app.media.tab_lake'), '湖畔'))
       TabContent() {
         ProfileTab({
-          accountId: this.accountId,
+          session: this.session,
           floating: this.floating,
           endOffset: this.endOffset,
           saveError: this.saveError,
@@ -99,6 +105,7 @@ export struct MainPage {
         materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
       }
     } : undefined)
+    .expandSafeArea([SafeAreaType.SYSTEM], this.floating ? [SafeAreaEdge.BOTTOM] : [])
     .width('100%').height('100%')
   }
 }

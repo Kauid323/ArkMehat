@@ -1,3 +1,4 @@
+import { SessionFactory } from 'yhclient';
 import type { SessionScope } from 'yhclient';
 import { LoginPage } from './LoginPage';
 import { MainPage } from './MainPage';
@@ -9,14 +10,61 @@ struct Index {
   private paths: NavPathStack = new NavPathStack();
   private conversations: ConversationViewModel = new ConversationViewModel();
   private loginMessage: string = '';
-  private accountId: string = '';
+  private session: SessionScope | undefined = undefined;
+  private factory: SessionFactory = new SessionFactory();
+  private active: boolean = false;
+  private signingOut: boolean = false;
 
   aboutToAppear(): void {
-    this.paths.pushPath({ name: 'Login' });
+    this.active = true;
+    this.restore();
+  }
+
+  private async restore(): Promise<void> {
+    let session: SessionScope | undefined = undefined;
+    try {
+      session = await this.factory.restore();
+    } catch (error) {
+      this.loginMessage = '无法读取本机登录信息，请重新登录';
+    }
+    if (!this.active) {
+      session?.dispose();
+      return;
+    }
+    if (session) {
+      this.session = session;
+      this.conversations.attach(session);
+    }
+    this.paths.pushPath({ name: session ? 'Main' : 'Login' });
+  }
+
+  private async signOut(reason: string): Promise<void> {
+    if (!this.session || this.signingOut) {
+      return;
+    }
+    this.signingOut = true;
+    try {
+      await this.factory.forget();
+    } catch (error) {
+      if (this.active && !reason) {
+        this.getUIContext().getPromptAction().showToast({ message: '未能清除本机登录信息，请重试退出' });
+        return;
+      }
+    } finally {
+      this.signingOut = false;
+    }
+    if (this.active) {
+      this.conversations.detach();
+      this.session = undefined;
+      this.loginMessage = reason;
+      this.paths.replacePath({ name: 'Login' });
+    }
   }
 
   aboutToDisappear(): void {
+    this.active = false;
     this.conversations.detach();
+    this.session = undefined;
   }
 
   @Builder
@@ -27,21 +75,16 @@ struct Index {
         LoginPage({
           initialMessage: this.loginMessage,
           onLogin: (session: SessionScope) => {
-            this.accountId = session.accountId;
+            this.session = session;
             this.conversations.attach(session);
             this.paths.replacePath({ name: 'Main' });
           }
         })
-      } else if (name === 'Main') {
+      } else if (name === 'Main' && this.session) {
         MainPage({
           viewModel: this.conversations,
-          accountId: this.accountId,
-          onSignOut: (reason: string) => {
-            this.conversations.detach();
-            this.accountId = '';
-            this.loginMessage = reason;
-            this.paths.replacePath({ name: 'Login' });
-          }
+          session: this.session,
+          onSignOut: (reason: string) => { this.signOut(reason); }
         })
       }
     }

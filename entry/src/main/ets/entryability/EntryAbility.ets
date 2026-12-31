@@ -1,28 +1,33 @@
 import { Configuration, ConfigurationConstant, UIAbility } from '@kit.AbilityKit';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { window } from '@kit.ArkUI';
 
 export default class EntryAbility extends UIAbility {
   private mainWindow: window.Window | undefined = undefined;
 
   private async updateBars(config: Configuration): Promise<void> {
-    const dark = config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
-    const foreground = dark ? '#FFFFFF' : '#191919';
-    try {
-      await this.mainWindow?.setWindowSystemBarProperties({
-        statusBarColor: '#00000000',
-        navigationBarColor: '#00000000',
-        statusBarContentColor: foreground,
-        navigationBarContentColor: foreground
-      });
-    } catch (error) {
-      console.warn('ArkMehat: system bars unavailable');
+    if (deviceInfo.deviceType === 'phone' || deviceInfo.deviceType === 'tablet') {
+      const dark = config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+      const foreground = dark ? '#FFFFFF' : '#191919';
+      try {
+        await this.mainWindow?.setWindowSystemBarProperties({
+          statusBarColor: '#00000000',
+          navigationBarColor: '#00000000',
+          statusBarContentColor: foreground,
+          navigationBarContentColor: foreground
+        });
+      } catch (error) {
+        console.warn('ArkMehat: system bars unavailable');
+      }
     }
   }
 
   private async load(stage: window.WindowStage): Promise<void> {
     try {
       this.mainWindow = stage.getMainWindowSync();
-      await this.mainWindow.setWindowLayoutFullScreen(true);
+      if (deviceInfo.deviceType !== '2in1') {
+        await this.mainWindow.setWindowLayoutFullScreen(true);
+      }
       await this.updateBars(this.context.config);
     } catch (error) {
       console.warn('ArkMehat: using default window layout');

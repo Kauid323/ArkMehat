@@ -351,7 +351,12 @@ WebSocket 事件
 - [x] 参考 NextE 的 `.github/workflows/build.yml` 和 `scripts/`，适配 ArkMehat 的 SDK/HAP 构建；不照搬无关的漫画、云同步检查。
 - [x] 工作流至少执行依赖安装、SDK/HAP 构建、产物上传和敏感信息检查；公开仓库不存放签名文件、Token、本机路径。
 - [x] README 写明项目定位、构建方式、云湖 API 来源、NextE 致谢、GPL-3.0 许可证和复用代码的 MIT 声明。
-- [ ] 在公开仓库触发 GitHub Actions，检查 HAR、未签名 HAP 产物和日志；记录实际结果。
+- [x] 在公开仓库触发 GitHub Actions，检查 HAR、未签名 HAP 产物和日志；记录实际结果。
+
+### 构建与测试记录
+
+- 2026-12-31：[首次公开构建 6a23862](https://github.com/Kauid323/ArkMehat/actions/runs/52991677812) 通过，9 项离线测试通过，上传了 `yhclient.har` 和 `entry-default-unsigned.hap`。HAP 清单：最低 API 23，目标 API 26。
+- 2026-12-31：邮箱登录与会话页在 Node 24 下通过 14 项离线测试，含独立 protoc 样本。待真机核对登录、列表分页参数、无效凭据和退出期间的网络响应。
 
 ## 8. 测试与验收矩阵
 

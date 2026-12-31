@@ -1,0 +1,401 @@
+# ArkMehat 开发计划
+
+> 状态：设计已定，尚待实现。本文是执行与验收依据，不表示下列能力已经完成。
+> 应用名：ArkMehat；包名：`ark.third.yhchat`；平台：HarmonyOS 原生 ArkTS。
+> 仓库：`Kauid323/ArkMehat`（公开）；许可证：GPL-3.0；上游参考：[NextE](https://github.com/erosTeam/NextE/tree/main)。
+
+## 1. 目标、边界与当前基线
+
+### 1.1 产品目标
+
+做一个可登录云湖账号、查看会话、收发消息、离线查看历史、断线后恢复同步的原生聊天客户端。应用和可复用的云湖客户端 SDK 同仓维护，但版本、构建产物和依赖方向独立。
+
+### 1.2 当前真实状态
+
+- 根目录只有 `entry` 一个模块，`build-profile.json5` 尚未注册 `yhclient`。
+- `entry/src/main/ets/services/ChatApi.ets` 直接使用 NetworkKit，以 JSON 请求 `/v1/conversation/list`，并持有可变 `token`。
+- `entry/src/main/ets/pages/Index.ets` 直接创建 `ChatApi` 并调用 `setToken()`；页面承担了本应属于会话层的职责。
+- 云湖文档已核对：`/v1/conversation/list` 是 Protobuf 接口，请求体为 `ConversationListRequest`，不是 JSON 空对象。因此当前实现不能作为可用接口保留。
+- 尚未建立 `yhclient/`、`scripts/yhclient.test.mjs`、`progress/` 之外的测试、GitHub Actions 工作流或 README。
+- 本机未发现 `ohpm`、`hvigorw`、`hdc`，因此原生编译和真机联调不能在本机直接完成，必须在具备 HarmonyOS 工具链的环境或 GitHub Actions 中验证。
+
+### 1.3 非目标
+
+- 不把 `yhclient` 做成依赖 ArkUI 的应用内工具包；SDK 不导入页面、Store、DAO 或 `entry`。
+- 不为了形式引入 Repository、Service 转发层或全局可变 Token。
+- 不在首版实现全部云湖接口；先打通一个真实端点，再按分组扩展。
+- 不把未签名 HAP 描述为可直接安装的签名发布包；签名材料不进入公开仓库。
+
+## 2. 架构约束
+
+以下约束优先级高于目录形式，代码评审和验收都按此检查。
+
+### 2.1 端点与网络
+
+1. **一个 API 端点一个文件**：端点文件持有请求类型、响应类型、HTTP 方法、路径、认证策略、编码/解码方式和协议到业务模型的映射。
+2. **一个路由前缀一个目录**：`/v1/conversation/*` 对应 `api/v1/conversation/`，`/v1/msg/*` 对应 `api/v1/msg/`，目录名与服务路由一致。
+3. **一套统一网络框架**：NetworkKit 的创建、请求头、超时、取消、错误分类、日志脱敏和响应校验集中在 `network/`；端点不自行创建 HTTP 客户端。
+4. **新增普通接口的最小改动**：新增一个端点文件，在对应分组注册，必要时从包入口导出命名类型；不修改网络框架，不新增只做转发的 Service/Repository。
+
+### 2.2 账号会话
+
+1. **一个账号一个独立会话环境**：每个 `AccountSession` 拥有自己的 API 客户端、凭据引用、WebSocket、数据库命名空间、缓存和同步状态。
+2. **不提供全局 Token**：不提供 `setToken()` 这类全局切换方法。登录结果只交给会话工厂；ViewModel 拿不到 Token、Proto、HTTP 客户端或 DAO。
+3. **切换与退出不同**：切换账号解除旧页面订阅并停止旧任务；退出账号销毁会话并清除认证信息；移除账号再按用户确认清除本地数据。
+4. **迟到响应隔离**：请求返回时校验会话代次/账号标识，旧会话响应不得写入新账号的 Store、数据库或页面。
+
+### 2.3 应用状态与同步
+
+1. **保留 MVVM，不强制 Repository**：简单查询由 ViewModel 调用类型安全端点；跨页面共享、持久化或实时变化的数据由 Store 管理。
+2. **Store 负责业务状态和一致性**：会话列表、消息列表、未读数、发送状态、草稿等由 Store 持有；Store 可以调用端点和 DAO，但 ViewModel 不直接调用 DAO。
+3. **Sync 负责远端变化**：WebSocket 事件、历史补拉、重连补偿、去重、乱序合并和游标推进由 Sync 处理，再写入 Store/数据库。
+4. **ViewModel 只依赖能力接口**：ViewModel 通过 `SessionScope` 获得受限 API 和 Store，不接触 Token、Protobuf、Retrofit、DAO 或原始 HTTP 响应。
+
+## 3. 目标目录与依赖方向
+
+```text
+ArkMehat/
+├── AppScope/
+├── entry/                              # 应用 HAP
+│   └── src/main/ets/
+│       ├── entryability/
+│       ├── pages/
+│       ├── viewmodel/
+│       ├── store/
+│       └── navigation/
+├── yhclient/                           # 独立 HAR SDK
+│   ├── src/main/ets/
+│   │   ├── index.ets                   # SDK 公共出口
+│   │   ├── api/
+│   │   │   ├── YunhuApi.ets
+│   │   │   └── v1/
+│   │   │       ├── conversation/
+│   │   │       │   ├── ConversationApi.ets
+│   │   │       │   ├── List.ets
+│   │   │       │   └── DismissNotification.ets
+│   │   │       └── msg/
+│   │   │           ├── MsgApi.ets
+│   │   │           └── ...
+│   │   ├── network/
+│   │   │   ├── ApiClient.ets
+│   │   │   ├── ApiError.ets
+│   │   │   ├── RequestContext.ets
+│   │   │   ├── transport/NativeHttpTransport.ets
+│   │   │   └── codec/JsonCodec.ets
+│   │   │       codec/ProtoCodec.ets
+│   │   ├── protocol/
+│   │   │   ├── ProtoReader.ets
+│   │   │   ├── ProtoWriter.ets
+│   │   │   └── conversation/ConversationListProto.ets
+│   │   └── session/
+│   │       ├── AccountSession.ets
+│   │       ├── SessionFactory.ets
+│   │       └── SessionScope.ets
+│   ├── build-profile.json5
+│   ├── hvigorfile.ts
+│   └── oh-package.json5
+├── scripts/
+│   └── yhclient.test.mjs
+├── docs/
+├── progress/plan.md
+├── .github/workflows/build.yml
+├── build-profile.json5
+├── oh-package.json5
+├── LICENSE
+└── README.md
+```
+
+依赖方向固定为：
+
+```text
+entry -> yhclient
+entry -> entry Store/ViewModel
+ViewModel -> SessionScope -> YunhuApi / Store
+YunhuApi -> Endpoint -> ApiClient -> NativeHttpTransport
+Store -> Endpoint / DAO
+Sync -> Endpoint / WebSocket / Store / DAO
+```
+
+`yhclient` 不得反向依赖 `entry`；`network` 不得依赖 `api`；`protocol` 不得依赖 UI；`session` 不得把凭据暴露到公共导出类型。
+
+## 4. yhclient 包契约
+
+### 4.1 模块与依赖
+
+- 类型：HarmonyOS HAR 静态库，模块名 `yhclient`，不是 HSP。
+- 根 `build-profile.json5` 注册 `{ "name": "yhclient", "srcPath": "./yhclient" }`。
+- `entry/oh-package.json5` 增加 `"yhclient": "file:../yhclient"`；`entry` 只从 `yhclient` 包入口导入。
+- 首版不发布到 OHPM 公共仓；后续如需发布，另建版本与发布流程，不影响同仓 `file:` 依赖。
+- 包入口只导出：公开模型、端点分组、会话工厂、受限 `SessionScope`、错误类型。不得导出 Token、原始 HTTP 客户端、DAO、内部 Proto 类型。
+
+### 4.2 统一网络框架
+
+`ApiClient` 负责：
+
+- 根据 `HostConfig` 选择服务域名，端点不拼接完整 URL。
+- 创建/复用 NetworkKit 请求，设置超时、请求头和取消令牌。
+- 从会话内部读取认证信息，按端点 `AuthPolicy` 注入 `token` 请求头。
+- 调用端点声明的 codec 完成请求编码和响应解码。
+- 将 HTTP 错误、超时、取消、编解码错误和云湖业务错误统一映射为 `ApiError`。
+- 对日志中的 `token`、Cookie、消息正文和文件 URL 做脱敏；默认不打印请求体。
+- 仅对明确声明幂等的查询执行重试；发送消息、撤回、删除等副作用端点默认不自动重试。
+
+`ApiError` 至少包含：
+
+```text
+NetworkError / TimeoutError / HttpError / BusinessError
+AuthError / EncodeError / DecodeError / CancelledError / UnknownError
+```
+
+业务错误必须保留云湖 `code` 与 `message`，不能把失败响应当成空列表。
+
+### 4.3 端点模板
+
+以 `/v1/conversation/list` 为例，目标端点文件为 `api/v1/conversation/List.ets`：
+
+```ts
+export interface ConversationListRequest {
+  page?: number;
+  size?: number;
+  hash?: string;
+}
+
+export interface Conversation {
+  chatId: string;
+  chatType: number;
+  name: string;
+  content: string;
+  unreadCount: number;
+  isAt: boolean;
+  avatarUrl: string;
+  updateTime: number;
+  msgTime: number;
+  noNotify: boolean;
+  isVip: boolean;
+  chatName: string;
+  certificationLevel: number;
+}
+
+export interface ConversationListResult {
+  conversations: Conversation[];
+  total: number;
+  hash: string;
+}
+
+export class List extends ProtoEndpoint<ConversationListRequest, ConversationListResult> {
+  readonly path = '/v1/conversation/list';
+  readonly method = HttpMethod.POST;
+  readonly auth = AuthPolicy.Required;
+}
+```
+
+分组文件 `ConversationApi.ets` 只注册端点：
+
+```ts
+export class ConversationApi {
+  readonly list: List;
+  readonly dismissNotification: DismissNotification;
+
+  constructor(client: ApiClient) {
+    this.list = new List(client);
+    this.dismissNotification = new DismissNotification(client);
+  }
+}
+```
+
+调用形态：
+
+```ts
+const result = await session.api.conversation.list.execute({
+  page: 1,
+  size: 30
+});
+```
+
+### 4.4 已核对的会话列表协议
+
+来源：[云湖 API 文档](https://yh-api.yyyyt.top/api/v1/) 与 `yh-Tpdev/yhchatAPI` 的 `full.proto`。实现前再次核对文档版本。
+
+请求 `ConversationListRequest`：
+
+| 字段 | 编号 | 类型 | 计划 |
+|---|---:|---|---|
+| `header` | 1 | `RequestHeader` | 首版省略；文档说明 Proto 请求可不填 |
+| `pagination` | 2 | `RequestPagination` | 传 `{ size, page }` |
+| `hash` | 3 | `string` | 可选，用于增量判断 |
+
+`RequestPagination`：`size = 1`（int32）、`page = 2`（int32）。
+
+响应 `ConversationListResponse`：
+
+| 字段 | 编号 | 类型 | 说明 |
+|---|---:|---|---|
+| `header` | 1 | `ResponseHeader` | `track_id=1`、`code=2`、`message=3` |
+| `conversations` | 2 | repeated item | 会话数组 |
+| `conversations_total` | 3 | int64 | 总数 |
+| `hash` | 4 | string | 列表摘要 |
+
+会话项字段：`chat_id=1`、`chat_type=2`、`conversation_name=3`、`conversation_content=4`、`sort=5`、`unread_count=6`、`is_at=7`、`avatar_id=8`、`avatar_url=9`、`update_time=10`、`no_notify=11`、`msg_time=12`、`is_vip=13`、`at_records=14`、`chat_name=15`、`certification_level=16`。
+
+首版映射规则：`chatId` 取 `chat_id`；展示名优先 `conversation_name`，为空时回退 `chat_name`，再为空显示 `chatId`；`content` 取 `conversation_content`；未知字段跳过；截断或非法 varint 返回 `DecodeError`，不返回半条数据。`code=1` 才是成功，其他值映射为 `BusinessError`/`AuthError`（如 `CS_NOT_LOGIN=2`）。
+
+### 4.5 现有 `ChatApi` 的迁移
+
+1. 新增 `yhclient` 的 `ApiClient`、`ProtoReader/Writer`、`List` 端点、`ConversationApi` 和 `SessionFactory`。
+2. `entry` 增加 `yhclient` 依赖和 `ohos.permission.INTERNET`。
+3. `Index.ets` 不再导入 `ChatApi`，改为通过 `SessionScope` 获取 `api.conversation.list`；页面只保留输入、加载、错误和列表展示状态。
+4. 删除 `entry/src/main/ets/services/ChatApi.ets`，避免两套网络实现并存。
+5. 迁移完成后检查：`entry` 中不存在 `http.createHttp`、`setToken`、`application/json` 会话请求和 Proto 字段解析。
+
+## 5. 账号会话与隔离设计
+
+### 5.1 对象关系
+
+```text
+AccountManager
+  ├── AccountSession(accountA)
+  │     ├── ApiClient A（凭据只在内部）
+  │     ├── YunhuApi A
+  │     ├── WebSocket A
+  │     ├── Database A
+  │     ├── Store A
+  │     └── Sync A
+  └── AccountSession(accountB)
+        └── 独立的一套同上对象
+```
+
+### 5.2 生命周期
+
+| 操作 | 必须执行 | 禁止 |
+|---|---|---|
+| 登录成功 | 创建会话、绑定账号 ID、启动必要同步 | 写入全局 Token |
+| 切换账号 | 解除旧页面订阅、取消旧请求、保存必要游标、绑定新会话 | 让旧请求更新新账号页面 |
+| 退出账号 | 关闭 WebSocket、取消任务、清除认证信息、释放会话 | 继续后台写入旧账号 Store |
+| 移除账号 | 在退出基础上按确认删除数据库/缓存 | 删除其他账号数据 |
+| 应用重启 | 按账号恢复会话和本地数据 | 把账号 A 的缓存给账号 B |
+
+### 5.3 会话代次
+
+每个会话持有单调递增的 `generation` 和 `accountId`。异步请求返回后，在写入 Store/数据库前检查 `session.isActive && generation === current`。测试必须覆盖“账号 A 请求延迟，切换到 B 后 A 才返回”的场景。
+
+## 6. Store、Sync 与数据模型
+
+### 6.1 Store 边界
+
+- `ConversationStore`：会话摘要、未读数、置顶/免打扰、分页游标、加载状态。
+- `MessageStore`：按 `chatId` 分组的消息、发送状态、草稿、撤回/编辑状态。
+- `SessionStore`：当前账号、连接状态、同步状态、最后错误。
+- Store 是应用层对象，放在 `entry` 或独立应用状态模块；`yhclient` 只提供 API、协议和会话，不依赖 ArkUI。
+
+### 6.2 消息状态机
+
+```text
+PENDING -> SENDING -> SENT
+                  └-> FAILED
+                  └-> UNCERTAIN（超时/网络中断，先查询服务端再决定重发）
+SENT/FAILED -> RECALLED（服务端确认后）
+```
+
+发送消息不能因为超时直接重发。必须先通过消息 ID/序列查询服务端记录；无法确认时向用户显示“结果未知”，提供手动重试。
+
+### 6.3 Sync 流程
+
+```text
+WebSocket 事件
+  -> 协议解码与账号校验
+  -> 事件去重/排序
+  -> 写入数据库
+  -> 更新 ConversationStore / MessageStore / 未读数
+  -> 通知已订阅页面
+```
+
+断线重连后：先恢复 WebSocket，再按会话游标补拉缺失消息，合并时以服务端消息 ID/序列和更新时间去重，最后推进游标。重复、乱序、撤回、编辑事件都要有测试样本。
+
+## 7. 分阶段实施清单
+
+### P0 · 独立 SDK 与会话首屏（先做）
+
+- [ ] 新增 `yhclient/oh-package.json5`、`build-profile.json5`、`hvigorfile.ts`、`src/main/module.json5`，类型为 `har`。
+- [ ] 根 `build-profile.json5` 注册 `yhclient`；`entry/oh-package.json5` 添加 `file:../yhclient`。
+- [ ] 新增 `yhclient/src/main/ets/index.ets`，只导出公共 API。
+- [ ] 新增 `network/ApiClient.ets`、`ApiError.ets`、`RequestContext.ets`、`transport/NativeHttpTransport.ets`、`protocol/ProtoReader.ets`、`ProtoWriter.ets`。
+- [ ] 新增 `api/v1/conversation/List.ets`、`ConversationApi.ets`、`api/YunhuApi.ets`。
+- [ ] 新增 `session/AccountSession.ets`、`SessionFactory.ets`、`SessionScope.ets`，实现账号隔离和释放。
+- [ ] 新增 `entry/src/main/module.json5` 的 `ohos.permission.INTERNET`。
+- [ ] 删除 `entry/src/main/ets/services/ChatApi.ets`，迁移 `Index.ets` 到 SDK。
+- [ ] 用离线样本验证：空列表、中文名称、未知字段、截断 Protobuf、`code=1`、`code=2`、HTTP 500、超时、并发账号隔离。
+- [ ] 在 HarmonyOS 环境构建 `yhclient` HAR 与 `entry` HAP；真机用授权账号验证首屏、分页、失效凭据、退出后迟到响应。
+
+**P0 完成标准**：应用不再直接创建 HTTP 客户端；会话首屏通过 `session.api.conversation.list.execute()` 获得类型安全结果；离线测试和原生构建均有记录。
+
+### P1 · 登录、错误与本地缓存
+
+- [ ] 将手动输入凭据升级为登录流程；凭据进入安全存储，只在 `SessionFactory` 内使用。
+- [ ] 补齐 `JsonEndpoint` 与统一错误映射；为 `AuthError` 设计重新登录入口。
+- [ ] 建立按账号隔离的 RDB 数据库与 `ConversationStore` 缓存。
+- [ ] 冷启动先读缓存再刷新；验证账号 A/B 切换不串数据、退出后无残留订阅。
+- [ ] 增加 `ConversationApi` 的 `dismissNotification`、`sortChange` 等已核对端点，按“一文件一端点”注册。
+
+### P2 · 消息收发与同步
+
+- [ ] 新增 `api/v1/msg/` 端点：`ListMessage`、`SendMessage`、`RecallMsg`、`ListMessageBySeq`、`ListMessageByMidSeq`。
+- [ ] 新增 `MessageStore`、`MessageSender` 和发送状态机；失败/未知状态可重试且不重复。
+- [ ] 新增账号级 WebSocket 与 `Sync`，处理心跳、重连、补拉、去重、乱序、撤回和编辑。
+- [ ] 验证离线发送、超时、服务端已写入但客户端超时、断网重连、重复事件、乱序事件。
+- [ ] 验证消息、会话摘要、未读数和系统通知一致。
+
+### P3 · 公开构建与交付
+
+- [ ] 参考 NextE 的 `.github/workflows/build.yml` 和 `scripts/`，适配 ArkMehat 的 SDK/HAP 构建；不照搬无关的漫画、云同步检查。
+- [ ] 工作流至少执行依赖安装、SDK/HAP 构建、产物上传和敏感信息检查；公开仓库不存放签名文件、Token、本机路径。
+- [ ] README 写明项目定位、构建方式、云湖 API 来源、NextE 致谢、GPL-3.0 许可证和复用代码的 MIT 声明。
+- [ ] 在公开仓库触发 GitHub Actions，检查 HAR、未签名 HAP 产物和日志；记录实际结果。
+
+## 8. 测试与验收矩阵
+
+| 编号 | 场景 | 输入/操作 | 期望 | 阶段 |
+|---|---|---|---|---|
+| T01 | 空会话列表 | 合法空响应 | 返回空数组、总数 0、不报错 | P0 |
+| T02 | 中文与未知字段 | 含中文名、未知 tag | 正确解码，未知字段跳过 | P0 |
+| T03 | 损坏 Protobuf | 截断/非法 varint | `DecodeError`，不返回半条数据 | P0 |
+| T04 | 业务错误 | `code=2` | `AuthError`，保留 message | P0 |
+| T05 | HTTP/超时 | 500、超时 | 对应 `HttpError`/`TimeoutError` | P0 |
+| T06 | 分页编码 | `page=2,size=30` | 请求体字段编号和值正确 | P0 |
+| T07 | 账号隔离 | A 延迟返回后切到 B | B 页面/Store 不被 A 污染 | P0 |
+| T08 | 退出释放 | 退出后请求返回 | 不写库、不更新 Store | P0 |
+| T09 | 冷启动缓存 | 有本地缓存断网启动 | 先显示缓存，再提示刷新失败 | P1 |
+| T10 | 发送超时 | 服务端已写入但响应超时 | 标记 `UNCERTAIN`，查询确认后不重复发送 | P2 |
+| T11 | 重连补拉 | 断网期间产生消息 | 重连后补齐、去重、未读数正确 | P2 |
+| T12 | 公开构建 | push/手动触发 Actions | HAR/HAP 产物存在，日志无凭据 | P3 |
+
+离线测试入口：`node --test scripts/yhclient.test.mjs`（Node 24）。测试用假 transport 替换 NetworkKit，不发送真实请求，不依赖真实账号。
+
+鸿蒙环境命令：
+
+```bash
+ohpm install --all
+hvigorw assembleHar --mode module -p module=yhclient@default
+hvigorw assembleHap --mode module -p module=entry@default
+```
+
+## 9. 风险与处理
+
+| 风险 | 影响 | 处理 |
+|---|---|---|
+| 云湖文档与线上版本不一致 | 字段或路由变化 | 实现前核对文档；样本驱动测试；未知字段兼容；错误不吞掉 |
+| 本机无 HarmonyOS 工具链 | 无法本地编译 | 先做离线逻辑测试，再用 GitHub Actions/真机验证，不把离线测试冒充原生编译 |
+| Protobuf 在 ArkTS 的运行时限制 | 编解码不可用 | 首版用最小 ProtoReader/Writer，避免依赖未验证的 JS 库；在 CI 验证 |
+| 发送超时导致重复消息 | 用户看到重复消息 | `UNCERTAIN` 状态 + 服务端查询确认，禁止盲目重试 |
+| 账号切换竞态 | 串号、串数据 | 会话代次校验、取消令牌、按账号分库、退出销毁 |
+| 公开仓库泄露凭据 | 安全事件 | 不提交 Token/签名文件；日志脱敏；CI 敏感信息检查 |
+
+## 10. 完成定义
+
+只有同时满足以下条件，阶段才能标记完成：
+
+1. 代码已接入真实调用路径，不是只有目录或未使用类。
+2. 相关离线测试通过；涉及原生能力时，HAR/HAP 构建通过。
+3. 真机/联调项有实际记录；未验证项明确列出，不用“应该可以”代替。
+4. 没有把 Token、Proto、DAO 暴露给 ViewModel。
+5. 新增端点符合“一文件一端点、一路由前缀一目录”，并已注册到分组。
+6. README、许可证、NextE 致谢和公开仓库构建状态与实际一致。

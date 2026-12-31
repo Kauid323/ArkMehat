@@ -49,7 +49,6 @@ export struct LoginPage {
     return fallback;
   }
 
-
   private async connect(): Promise<void> {
     if (this.loading) {
       return;
@@ -80,13 +79,16 @@ export struct LoginPage {
   }
 
   build() {
-    NavDestination() {
+    Navigation() {
       Scroll() {
         Column({ space: 12 }) {
-          Image($r('app.media.app_icon')).width(48).height(48).borderRadius(12)
-          Text('ArkMehat').fontSize(24).fontWeight(FontWeight.Bold)
-          Text(this.tokenMode ? '使用云湖令牌登录' : '登录云湖账号').fontSize(14).opacity(0.65)
-            .margin({ bottom: 8 })
+          Row({ space: 10 }) {
+            Image($r('app.media.app_icon')).width(40).height(40).borderRadius(10)
+            Column({ space: 2 }) {
+              Text('ArkMehat').fontSize(18).fontWeight(FontWeight.Medium)
+              Text(this.tokenMode ? '云湖令牌登录' : '云湖账号登录').fontSize(13).opacity(0.65)
+            }.alignItems(HorizontalAlign.Start)
+          }.width('100%').margin({ bottom: 8 })
           if (!this.tokenMode) {
             TextInput({ placeholder: '邮箱地址', text: this.email })
               .type(InputType.Email).enabled(!this.loading).height(44).fontSize(15).borderRadius(10)
@@ -109,6 +111,10 @@ export struct LoginPage {
             })
         }.width('100%').constraintSize({ maxWidth: 360 }).padding({ top: 20, bottom: 20 })
       }.width('100%').height('100%').padding({ left: 24, right: 24 })
-    }.hideTitleBar(true).backgroundColor($r('app.color.start_window_background'))
+    }
+    .mode(NavigationMode.Stack)
+    .title('登录', { backgroundColor: $r('app.color.start_window_background') })
+    .titleMode(NavigationTitleMode.Free)
+    .backgroundColor($r('app.color.start_window_background'))
   }
 }

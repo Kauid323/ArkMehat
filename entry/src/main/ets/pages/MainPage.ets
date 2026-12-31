@@ -41,20 +41,23 @@ export struct MainPage {
     this.message = this.viewModel.message;
   }
 
+  @Builder
+  titleActions() {
+    Row() {
+      if (this.loading) {
+        LoadingProgress().width(18).height(18).margin({ right: 12 })
+      } else {
+        Button('刷新').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(14)
+          .onClick(() => { this.refresh(); })
+      }
+      Button('退出').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(14)
+        .onClick(() => { this.onSignOut(''); })
+    }
+  }
+
   build() {
-    NavDestination() {
+    Navigation() {
       Column() {
-        Row() {
-          Text('会话').fontSize(20).fontWeight(FontWeight.Bold).margin({ left: 14 })
-          if (this.loading) {
-            LoadingProgress().width(16).height(16).margin({ left: 8 })
-          }
-          Blank()
-          Button('刷新').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(14).enabled(!this.loading)
-            .onClick(() => { this.refresh(); })
-          Button('退出').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(14)
-            .onClick(() => { this.onSignOut(''); })
-        }.width('100%').height(44).padding({ right: 4 })
         if (this.message.length > 0) {
           Text(this.message).fontColor($r('sys.color.ohos_id_color_warning')).fontSize(13)
             .padding({ left: 14, right: 14, top: 4, bottom: 4 })
@@ -71,6 +74,11 @@ export struct MainPage {
           }.layoutWeight(1).justifyContent(FlexAlign.Center)
         }
       }.width('100%').height('100%')
-    }.hideTitleBar(true).backgroundColor($r('app.color.start_window_background'))
+    }
+    .mode(NavigationMode.Stack)
+    .title('会话', { backgroundColor: $r('app.color.start_window_background') })
+    .titleMode(NavigationTitleMode.Free)
+    .menus(this.titleActions)
+    .backgroundColor($r('app.color.start_window_background'))
   }
 }

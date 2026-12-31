@@ -26,7 +26,8 @@ export default class EntryAbility extends UIAbility {
     try {
       this.mainWindow = stage.getMainWindowSync();
       if (deviceInfo.deviceType !== '2in1') {
-        await this.mainWindow.setWindowLayoutFullScreen(true);
+        // Keep layout inside the system insets. Only the root background paints beyond them.
+        await this.mainWindow.setWindowLayoutFullScreen(false);
       }
       await this.updateBars(this.context.config);
     } catch (error) {

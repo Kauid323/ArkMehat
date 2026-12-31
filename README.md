@@ -12,7 +12,7 @@ ArkMehat 是第三方云湖客户端，使用 HarmonyOS 原生 ArkTS 和 ArkUI�
 
 ## 界面结构
 
-`pages/Index.ets` 管理 ArkUI Navigation 路由。`pages/LoginPage.ets` 和 `pages/MainPage.ets` 是独立的 NavDestination；主界面组合 `components/ConversationList.ets`，使用虚拟滚动显示紧凑列表。页面背景延伸到透明系统栏下方，内容按系统安全区布局。
+`pages/Index.ets` 管理 ArkUI Navigation 路由。登录与退出使用系统默认转场。`pages/LoginPage.ets` 和 `pages/MainPage.ets` 分别使用可随滚动收起的原生大标题；主界面组合 `components/ConversationList.ets`，使用虚拟滚动显示紧凑列表。窗口布局避让状态栏、导航栏和屏幕挖孔，仅根背景延伸到系统栏下方。
 
 ## 构建
 

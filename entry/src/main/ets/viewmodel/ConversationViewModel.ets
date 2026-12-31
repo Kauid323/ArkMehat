@@ -3,13 +3,11 @@ import type { Conversation, SessionScope } from 'yhclient';
 
 export class ConversationViewModel {
   private session: SessionScope | undefined = undefined;
-  private page: number = 0;
   private readonly pageSize: number = 30;
+  private loading: boolean = false;
   conversations: Conversation[] = [];
   message: string = '';
-  hasMore: boolean = false;
   expired: boolean = false;
-  loading: boolean = false;
 
   attach(session: SessionScope): void {
     this.detach();
@@ -19,44 +17,44 @@ export class ConversationViewModel {
   detach(): void {
     this.session?.dispose();
     this.session = undefined;
-    this.page = 0;
     this.conversations = [];
     this.message = '';
-    this.hasMore = false;
     this.expired = false;
     this.loading = false;
   }
 
-  async load(append: boolean = false): Promise<void> {
+  async load(onPage?: (items: Conversation[]) => void): Promise<void> {
     const session = this.session;
-    if (!session || !session.isActive() || this.loading || (append && !this.hasMore)) {
+    if (!session || !session.isActive() || this.loading) {
       return;
     }
-    const page = append ? this.page + 1 : 1;
     this.loading = true;
+    this.message = '';
+    this.expired = false;
+    const items: Conversation[] = [];
+    const seen = new Set<string>();
     try {
-      const result = await session.api.conversation.list.execute({ page: page, size: this.pageSize });
-      if (this.session !== session || !session.isActive()) {
-        return;
-      }
-      const items = append ? this.conversations.slice() : [];
-      const seen = new Set<string>();
-      for (const item of items) {
-        seen.add(`${item.chatType}:${item.chatId}`);
-      }
-      const previous = items.length;
-      for (const item of result.conversations) {
-        const key = `${item.chatType}:${item.chatId}`;
-        if (!seen.has(key)) {
-          items.push(item);
-          seen.add(key);
+      for (let page = 1; this.session === session && session.isActive(); page++) {
+        const result = await session.api.conversation.list.execute({ page: page, size: this.pageSize });
+        if (this.session !== session || !session.isActive()) {
+          return;
+        }
+        const previous = items.length;
+        for (const item of result.conversations) {
+          const key = `${item.chatType}:${item.chatId}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            items.push(item);
+          }
+        }
+        this.conversations = items.slice();
+        onPage?.(this.conversations);
+        // Some servers ignore the page number and keep returning the first page.
+        if (items.length === previous || (result.total > 0 ? items.length >= result.total :
+          result.conversations.length < this.pageSize)) {
+          break;
         }
       }
-      this.conversations = items;
-      this.page = page;
-      this.hasMore = items.length > previous && (result.total > 0 ? items.length < result.total :
-        result.conversations.length === this.pageSize);
-      this.message = '';
     } catch (error) {
       if (this.session !== session || !session.isActive()) {
         return;

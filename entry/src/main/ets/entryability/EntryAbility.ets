@@ -1,14 +1,48 @@
-import { UIAbility } from '@kit.AbilityKit';
+import { Configuration, ConfigurationConstant, UIAbility } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 
 export default class EntryAbility extends UIAbility {
-  onWindowStageCreate(stage: window.WindowStage): void {
+  private mainWindow: window.Window | undefined = undefined;
+
+  private async updateBars(config: Configuration): Promise<void> {
+    const dark = config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+    const foreground = dark ? '#FFFFFF' : '#191919';
     try {
-      stage.loadContent('pages/Index').catch(() => {
-        console.error('ArkMehat: failed to load the main page');
+      await this.mainWindow?.setWindowSystemBarProperties({
+        statusBarColor: '#00000000',
+        navigationBarColor: '#00000000',
+        statusBarContentColor: foreground,
+        navigationBarContentColor: foreground
       });
     } catch (error) {
-      console.error('ArkMehat: invalid window stage');
+      console.warn('ArkMehat: system bars unavailable');
     }
+  }
+
+  private async load(stage: window.WindowStage): Promise<void> {
+    try {
+      this.mainWindow = stage.getMainWindowSync();
+      await this.mainWindow.setWindowLayoutFullScreen(true);
+      await this.updateBars(this.context.config);
+    } catch (error) {
+      console.warn('ArkMehat: using default window layout');
+    }
+    try {
+      await stage.loadContent('pages/Index');
+    } catch (error) {
+      console.error('ArkMehat: failed to load the main page');
+    }
+  }
+
+  onWindowStageCreate(stage: window.WindowStage): void {
+    this.load(stage);
+  }
+
+  onConfigurationUpdate(config: Configuration): void {
+    this.updateBars(config);
+  }
+
+  onWindowStageDestroy(): void {
+    this.mainWindow = undefined;
   }
 }

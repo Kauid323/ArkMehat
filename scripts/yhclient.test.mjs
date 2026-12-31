@@ -421,7 +421,7 @@ test('拒绝第十个字节溢出的 varint，即使字段未知', async () => {
   session.dispose();
 });
 
-test('邮箱登录 → 会话主界面 → 加载更多 → 本地退出', async () => {
+test('邮箱登录 → 会话主界面 → 自动显示全部会话 → 本地退出', async () => {
   const signIn = new FakeTransport(async () => json({ code: 1, data: { token: 'mock-a', userId: '42' } }));
   const list = new FakeTransport(async (request) => {
     const page = request.body[5];
@@ -443,10 +443,8 @@ test('邮箱登录 → 会话主界面 → 加载更多 → 本地退出', async
   await vm.load();
   assert.equal(list.requests[0].headers.token, 'mock-a');
   assert.equal(vm.conversations[0].name, '会话1');
-  assert.equal(vm.hasMore, true);
-  await vm.load(true);
+  assert.equal(list.requests.length, 2);
   assert.deepEqual(vm.conversations.map(c => c.name), ['会话1', '会话2']);
-  assert.equal(vm.hasMore, false);
   vm.detach();
   assert.equal(session.isActive(), false);
   assert.deepEqual(vm.conversations, []);
@@ -476,5 +474,59 @@ test('切换账号时清除旧列表，JSON 失效响应要求重新登录', asy
   await vm.load();
   assert.equal(vm.expired, true);
   assert.deepEqual(vm.conversations, []);
+  vm.detach();
+});
+
+test('自动汇总跨页重复项，遇到重复整页停止请求，刷新替换旧数据', async () => {
+  const pages = [['a', 'b'], ['b', 'c'], ['b', 'c'], ['new']];
+  const transport = new FakeTransport(async () => {
+    const ids = pages.shift();
+    return ok(response({ items: ids.map(chatId => conversationItem({ chatId })), total: ids[0] === 'new' ? 1 : 9 }));
+  });
+  const vm = new ConversationViewModel();
+  vm.attach(createSession(transport));
+  await vm.load();
+  assert.deepEqual(vm.conversations.map(c => c.chatId), ['a', 'b', 'c']);
+  assert.equal(transport.requests.length, 3);
+  await vm.load();
+  assert.deepEqual(vm.conversations.map(c => c.chatId), ['new']);
+  assert.equal(transport.requests.at(-1).body[5], 1);
+  vm.detach();
+});
+
+test('缺失总数时继续获取整页后的会话，后续网络错误保留已显示内容', async () => {
+  const items = Array.from({ length: 30 }, (_, i) => conversationItem({ chatId: String(i) }));
+  const transport = new FakeTransport(async req => req.body[5] === 1 ? ok(response({ items })) :
+    { statusCode: 503, body: new Uint8Array() });
+  const vm = new ConversationViewModel();
+  vm.attach(createSession(transport));
+  await vm.load();
+  assert.equal(transport.requests.length, 2);
+  assert.equal(vm.conversations.length, 30);
+  assert.ok(vm.message.length > 0);
+  vm.detach();
+});
+
+test('自动加载途中切换账号，旧分页返回后不能修改新列表或继续请求', async () => {
+  const started = Promise.withResolvers();
+  const pending = Promise.withResolvers();
+  const old = new FakeTransport(async req => {
+    if (req.body[5] === 1) return ok(response({ items: [conversationItem({ chatId: 'old' })], total: 3 }));
+    started.resolve();
+    return pending.promise;
+  });
+  const vm = new ConversationViewModel();
+  vm.attach(createSession(old));
+  const received = [];
+  const loading = vm.load(items => received.push(items.map(c => c.chatId)));
+  await started.promise;
+  assert.deepEqual(received, [['old']]);
+  vm.attach(createSession(new FakeTransport(async () => ok(wire)), 'new'));
+  await vm.load();
+  pending.resolve(ok(response({ items: [conversationItem({ chatId: 'late' })], total: 3 })));
+  await loading;
+  assert.deepEqual(received, [['old']]);
+  assert.equal(old.requests.length, 2);
+  assert.deepEqual(vm.conversations.map(c => c.chatId), ['421']);
   vm.detach();
 });

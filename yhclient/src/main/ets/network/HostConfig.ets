@@ -1,6 +1,7 @@
 import { ApiError, ApiErrorKind } from './ApiError';
 
 export class HostConfig {
+  static readonly SOCKET: string = 'wss://chat-ws-go.jwzhd.com/ws';
   static readonly CHAT: string = 'https://chat-go.jwzhd.com';
   static readonly AVATAR_REFERER: string = 'http://myapp.jwznb.com';
 

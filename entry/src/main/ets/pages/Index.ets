@@ -1,3 +1,5 @@
+import { Sync } from '../sync/Sync';
+import { deviceId } from '../store/Installation';
 import { ChatPage } from './ChatPage';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
 import { AvatarStore } from '../store/AvatarStore';
@@ -13,7 +15,8 @@ struct Index {
   @Provider() avatars: AvatarStore = new AvatarStore();
   private chats: Map<string, ChatViewModel> = new Map();
   private paths: NavPathStack = new NavPathStack();
-  private conversations: ConversationViewModel = new ConversationViewModel();
+  private conversations?: ConversationViewModel;
+  private sync?: Sync;
   private loginMessage: string = '';
   private session: SessionScope | undefined = undefined;
   private factory: SessionFactory = new SessionFactory();
@@ -37,11 +40,34 @@ struct Index {
       return;
     }
     if (session) {
-      this.session = session;
-      this.avatars.attach(session);
-      this.conversations.attach(session);
+      this.attach(session);
     }
     this.paths.pushPath({ name: session ? 'Main' : 'Login' });
+  }
+
+  private attach(session: SessionScope): void {
+    this.session = session;
+    this.avatars.attach(session);
+    const sync = new Sync(session, () => {
+      if (this.session === session) {
+        this.signOut('登录已失效，请重新登录');
+      }
+    });
+    this.sync = sync;
+    this.conversations = new ConversationViewModel(sync.conversations);
+    deviceId(this.getUIContext()).then((id: string) => {
+      if (this.session === session && session.isActive()) {
+        session.startLive(id, sync);
+      }
+    });
+  }
+
+  private detach(): void {
+    this.sync?.dispose();
+    this.sync = undefined;
+    this.conversations = undefined;
+    this.chats.clear();
+    this.session = undefined;
   }
 
   private async signOut(reason: string): Promise<void> {
@@ -60,9 +86,7 @@ struct Index {
       this.signingOut = false;
     }
     if (this.active) {
-      this.conversations.detach();
-      this.session = undefined;
-      this.chats.clear();
+      this.detach();
       if (this.paths.size() > 1) {
         this.paths.popToIndex(0, false);
       }
@@ -73,23 +97,21 @@ struct Index {
 
   aboutToDisappear(): void {
     this.active = false;
-    this.chats.clear();
-    this.conversations.detach();
-    this.session = undefined;
+    this.detach();
   }
 
   private openChat(chat: Conversation): void {
     const session = this.session;
-    if (!session || !session.isActive() || this.signingOut || this.paths.size() !== 1) {
+    if (!this.sync || !session || !session.isActive() || this.signingOut || this.paths.size() !== 1) {
       return;
     }
     const key = `${chat.chatType}:${chat.chatId}`;
     if (!this.chats.has(key)) {
-      this.chats.set(key, new ChatViewModel(session, chat, () => {
+      this.chats.set(key, new ChatViewModel(session, this.sync.open(chat), () => {
         if (this.session === session) {
           this.signOut('登录已失效，请重新登录');
         }
-      }, (text: string) => { this.conversations.sent(chat, text); }));
+      }));
     }
     this.paths.pushPath({ name: 'Chat', param: key });
   }
@@ -104,13 +126,11 @@ struct Index {
           LoginPage({
             initialMessage: this.loginMessage,
             onLogin: (session: SessionScope) => {
-              this.session = session;
-              this.avatars.attach(session);
-              this.conversations.attach(session);
+              this.attach(session);
               this.paths.replacePath({ name: 'Main' });
             }
           })
-        } else if (name === 'Main' && this.session) {
+        } else if (name === 'Main' && this.session && this.conversations) {
           MainPage({
             viewModel: this.conversations,
             session: this.session,

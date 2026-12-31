@@ -28,42 +28,42 @@ export struct MessageRow {
 
   @Builder
   avatar() {
-    Avatar({ name: this.item.nickname || (this.rightSide ? '我' : '云'), url: this.item.avatarUrl, avatarSize: 36 })
+    Avatar({ name: this.item.nickname || (this.rightSide ? '我' : '云'), url: this.item.avatarUrl, avatarSize: 30 })
   }
 
   @Builder
   bubble() {
-    Column({ space: 4 }) {
+    Column({ space: 2 }) {
       if (!this.rightSide && this.groupChat && this.item.nickname) {
         Text(this.item.nickname).fontSize(12).opacity(0.65).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       }
-      Column({ space: 5 }) {
+      Column({ space: 3 }) {
         if (this.item.quote) {
           Text(this.item.quote).fontSize(13).opacity(0.7).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
             .fontColor(this.rightSide ? Color.White : $r('sys.color.ohos_id_color_text_primary'))
             .padding({ left: 7 }).borderWidth({ left: 2 }).borderColor(this.rightSide ? '#AAFFFFFF' : '#808A93A8')
         }
-        Text(this.item.text).fontSize(16).copyOption(CopyOptions.LocalDevice).wordBreak(WordBreak.BREAK_WORD)
+        Text(this.item.text).fontSize(15).copyOption(CopyOptions.LocalDevice).wordBreak(WordBreak.BREAK_WORD)
           .fontColor(this.rightSide ? Color.White : $r('sys.color.ohos_id_color_text_primary'))
-      }.alignItems(HorizontalAlign.Start).padding({ left: 12, right: 12, top: 8, bottom: 8 })
-      .borderRadius({ topLeft: this.rightSide ? 16 : 5, topRight: this.rightSide ? 5 : 16, bottomLeft: 16, bottomRight: 16 })
+      }.alignItems(HorizontalAlign.Start).padding({ left: 9, right: 9, top: 5, bottom: 5 })
+      .borderRadius({ topLeft: this.rightSide ? 12 : 4, topRight: this.rightSide ? 4 : 12, bottomLeft: 12, bottomRight: 12 })
       .backgroundColor(this.rightSide ? '#315ECF' : $r('app.color.profile_card'))
       if (this.item.edited) {
         Text('已编辑').fontSize(11).opacity(0.5)
       }
-    }.alignItems(this.rightSide ? HorizontalAlign.End : HorizontalAlign.Start).constraintSize({ maxWidth: '74%' })
+    }.alignItems(this.rightSide ? HorizontalAlign.End : HorizontalAlign.Start).constraintSize({ maxWidth: '80%' })
   }
 
   build() {
-    Column({ space: 8 }) {
+    Column({ space: 4 }) {
       if (this.showTime && this.item.sendTime > 0) {
-        Text(this.timestamp(this.item.sendTime)).fontSize(12).opacity(0.55).margin({ top: 6, bottom: 2 })
+        Text(this.timestamp(this.item.sendTime)).fontSize(12).opacity(0.55).margin({ top: 4, bottom: 1 })
       }
       if (this.item.recalled || this.item.contentType === 9 || this.item.position === 'center') {
         Text(this.item.recalled ? (this.rightSide ? '你' : this.item.nickname || '对方') + '撤回了一条消息' : this.item.text)
           .fontSize(13).opacity(0.62).textAlign(TextAlign.Center).constraintSize({ maxWidth: '88%' })
       } else {
-        Row({ space: 8 }) {
+        Row({ space: 6 }) {
           if (!this.rightSide) {
             this.avatar()
           }
@@ -73,6 +73,6 @@ export struct MessageRow {
           }
         }.width('100%').alignItems(VerticalAlign.Top).justifyContent(this.rightSide ? FlexAlign.End : FlexAlign.Start)
       }
-    }.width('100%').padding({ left: 12, right: 12, top: 6, bottom: 6 })
+    }.width('100%').padding({ left: 10, right: 10, top: 3, bottom: 3 })
   }
 }

@@ -11,18 +11,46 @@ export struct ChatPage {
   private active: boolean = false;
   private retryEarlier: boolean = false;
 
+  private mounted: boolean = false;
+  private visible: boolean = false;
+  @Local hasNew: boolean = false;
+  private readTimer: number = -1;
+
   aboutToAppear(): void {
     this.active = true;
+    this.model.store.onLive = () => {
+      if (this.awayFromEnd) {
+        this.hasNew = true;
+      } else if (this.visible) {
+        this.bottom();
+      }
+    };
     this.load(false);
   }
 
   aboutToDisappear(): void {
+    this.model.store.onLive = undefined;
     this.active = false;
+    clearTimeout(this.readTimer);
+  }
+
+  private reachedEnd(): void {
+    this.awayFromEnd = false;
+    this.hasNew = false;
+    if (this.readTimer < 0) {
+      this.readTimer = setTimeout(() => {
+        this.readTimer = -1;
+        if (this.active && this.visible && this.mounted && !this.awayFromEnd && this.model.store.items.length && this.scroller.isAtEnd()) {
+          this.model.sync.markRead();
+        }
+      }, 250);
+    }
   }
 
   private bottom(): void {
-    if (this.active && this.model.store.items.length) {
+    if (this.active && this.model.store.items.length && this.mounted) {
       this.scroller.scrollToIndex(this.model.store.items.length - 1, false, ScrollAlign.END);
+      this.reachedEnd();
     }
   }
 
@@ -64,15 +92,18 @@ export struct ChatPage {
           .key((item: ChatMessage) => messageKey(item))
           .virtualScroll()
       }.width('100%').height('100%').stackFromEnd(true).maintainVisibleContentPosition(true)
-      .contentEndOffset(6).contentStartOffset(6)
-      .onScrollIndex((first: number, last: number) => {
-        this.awayFromEnd = last < this.model.store.items.length - 1;
+      .contentEndOffset(4).contentStartOffset(4)
+      .onAppear(() => { this.mounted = true; })
+      .onDisappear(() => { this.mounted = false; })
+      .onReachEnd(() => { this.reachedEnd(); })
+      .onDidScroll(() => { this.awayFromEnd = !this.scroller.isAtEnd(); })
+      .onScrollIndex((first: number) => {
         if (first <= 2 && !this.model.error && this.model.store.hasEarlier) {
           this.load(true);
         }
       })
       if (this.awayFromEnd) {
-        Button('回到底部').fontSize(13).height(34).margin(12).onClick(() => { this.bottom(); })
+        Button(this.hasNew ? '有新消息 ↓' : '回到底部').fontSize(13).height(34).margin(12).onClick(() => { this.bottom(); })
       }
     }.width('100%').layoutWeight(1)
   }
@@ -86,7 +117,7 @@ export struct ChatPage {
     }
     Row({ space: 8 }) {
       TextArea({ text: this.model.store.draft, placeholder: '输入消息' })
-        .layoutWeight(1).fontSize(16).maxLines(5).borderRadius(18).backgroundColor($r('app.color.profile_card'))
+        .layoutWeight(1).fontSize(15).maxLines(5).borderRadius(18).backgroundColor($r('app.color.profile_card'))
         .enabled(this.model.store.delivery !== Delivery.Sending)
         .onChange((text: string) => {
           this.model.store.draft = text;
@@ -99,16 +130,16 @@ export struct ChatPage {
         (this.model.store.sendError ? '重试' : '发送')).height(38).fontSize(15)
         .enabled(!this.model.loading && this.model.store.delivery !== Delivery.Sending && !!this.model.store.draft.trim())
         .onClick(() => { this.submit(); })
-    }.width('100%').alignItems(VerticalAlign.Bottom).padding({ left: 12, right: 12, top: 8, bottom: 8 })
+    }.width('100%').alignItems(VerticalAlign.Bottom).padding({ left: 12, right: 12, top: 6, bottom: 6 })
   }
 
   @Builder
   actions() {
-    if (this.model.loading) {
-      LoadingProgress().width(20).height(20).margin({ right: 12 })
-    } else {
-      Button('刷新').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(14).onClick(() => { this.load(false); })
-    }
+    SymbolGlyph($r('sys.symbol.more')).fontSize(22).padding(10).accessibilityText('更多')
+      .bindMenu([
+        { value: '回到最新消息', action: () => { this.bottom(); } },
+        { value: '同步消息', action: () => { this.load(false); } }
+      ])
   }
 
   build() {
@@ -133,6 +164,14 @@ export struct ChatPage {
         }
         this.composer()
       }.width('100%').height('100%')
-    }.title(this.model.chat.name).menus(this.actions).backgroundColor($r('app.color.start_window_background'))
+    }
+    .onShown(() => {
+      this.visible = true;
+      if (!this.awayFromEnd) {
+        this.bottom();
+      }
+    })
+    .onHidden(() => { this.visible = false; })
+    .title(this.model.chat.name).menus(this.actions).backgroundColor($r('app.color.start_window_background'))
   }
 }

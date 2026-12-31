@@ -65,7 +65,7 @@ export struct MainPage {
   build() {
     HdsTabs() {
       TabContent() {
-        ConversationTab({ viewModel: this.viewModel, endOffset: this.endOffset, onSignOut: this.onSignOut, onOpen: this.onOpen })
+        ConversationTab({ viewModel: this.viewModel, endOffset: this.endOffset, onOpen: this.onOpen })
       }
       .expandSafeArea([SafeAreaType.SYSTEM], this.floating ? [SafeAreaEdge.BOTTOM] : [])
       .tabBar(BottomTabBarStyle.of($r('app.media.tab_chats'), '会话'))

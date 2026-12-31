@@ -16,3 +16,5 @@ export { MsgApi } from './api/v1/msg/MsgApi';
 export type { ChatMessage, ListMessageRequest, ListMessageResult } from './api/v1/msg/ListMessage';
 export type { MessageLookupRequest } from './api/v1/msg/ListMessageByMidSeq';
 export type { SendMessageRequest, SendMessageResult } from './api/v1/msg/SendMessage';
+export type { LiveEvent, LiveListener } from './network/YunhuSocket';
+export type { DismissNotificationRequest } from './api/v1/conversation/DismissNotification';

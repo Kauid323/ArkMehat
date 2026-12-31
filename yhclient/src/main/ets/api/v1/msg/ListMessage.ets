@@ -50,19 +50,23 @@ function displayText(msg: MessageProto): string {
   }
 }
 
+export function mapMessage(msg: MessageProto): ChatMessage {
+  return {
+    msgId: msg.msgId, sequence: msg.sequence, senderId: msg.senderId, senderType: msg.senderType,
+    nickname: msg.nickname || msg.senderId, avatarUrl: msg.avatarUrl, position: msg.position,
+    contentType: msg.contentType, text: displayText(msg), quote: msg.recallTime ? '' : msg.quote,
+    sendTime: msg.sendTime, updateTime: Math.max(msg.updateTime, msg.editTime, msg.recallTime),
+    edited: msg.editTime > 0, recalled: msg.recallTime > 0
+  };
+}
+
 export function mapMessages(bytes: Uint8Array): ListMessageResult {
   const messages: ChatMessage[] = [];
   for (const msg of decodeList(bytes)) {
     if (!msg.msgId && !msg.sequence) {
       continue;
     }
-    messages.push({
-      msgId: msg.msgId, sequence: msg.sequence, senderId: msg.senderId, senderType: msg.senderType,
-      nickname: msg.nickname || msg.senderId, avatarUrl: msg.avatarUrl, position: msg.position,
-      contentType: msg.contentType, text: displayText(msg), quote: msg.recallTime ? '' : msg.quote,
-      sendTime: msg.sendTime, updateTime: Math.max(msg.updateTime, msg.editTime, msg.recallTime),
-      edited: msg.editTime > 0, recalled: msg.recallTime > 0
-    });
+    messages.push(mapMessage(msg));
   }
   return { messages: messages };
 }

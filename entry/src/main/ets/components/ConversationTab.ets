@@ -6,67 +6,51 @@ import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
 export struct ConversationTab {
   @Param endOffset: number = 0;
   @Require @Param viewModel: ConversationViewModel;
-  @Event onSignOut: (reason: string) => void = () => {};
   @Event onOpen: (item: Conversation) => void = () => {};
-  @Local loading: boolean = false;
-  @Local message: string = '';
-
-  private active: boolean = false;
-
-  aboutToDisappear(): void {
-    this.active = false;
-  }
+  @Local searching: boolean = false;
 
   aboutToAppear(): void {
-    this.active = true;
-    this.refresh();
-  }
-
-  private async refresh(): Promise<void> {
-    if (this.loading) {
-      return;
+    if (!this.viewModel.store.items.length) {
+      this.viewModel.load();
     }
-    this.loading = true;
-    this.message = '';
-    await this.viewModel.load();
-    if (!this.active) {
-      return;
-    }
-    this.loading = false;
-    if (this.viewModel.expired) {
-      this.onSignOut('登录已失效，请重新登录');
-      return;
-    }
-    this.message = this.viewModel.message;
   }
 
   @Builder
   titleActions() {
-    Row() {
-      if (this.loading) {
-        LoadingProgress().width(18).height(18).margin({ right: 12 })
-      } else {
-        Button('刷新').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(14)
-          .onClick(() => { this.refresh(); })
-      }
-    }
+    SymbolGlyph($r('sys.symbol.plus')).fontSize(22).padding(10).accessibilityText('会话操作')
+      .bindMenu([
+        { value: '查找会话', action: () => { this.searching = true; } },
+        { value: '同步会话', action: () => { this.viewModel.load(); } }
+      ])
   }
 
   build() {
     Navigation() {
       Column() {
-        if (this.message.length > 0) {
-          Text(this.message).fontColor($r('sys.color.ohos_id_color_warning')).fontSize(13)
+        if (this.searching) {
+          Row({ space: 6 }) {
+            Search({ value: this.viewModel.query, placeholder: '搜索名称或云湖 ID' })
+              .layoutWeight(1).height(36).onChange((value: string) => { this.viewModel.query = value; })
+            Button('取消').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => {
+              this.viewModel.query = '';
+              this.searching = false;
+            })
+          }.width('100%').padding({ left: 14, right: 6, bottom: 6 })
+        }
+        if (this.viewModel.store.message || this.viewModel.store.reconnecting) {
+          Text(this.viewModel.store.message || '正在重新连接…')
+            .fontColor($r('sys.color.ohos_id_color_warning')).fontSize(13)
             .padding({ left: 14, right: 14, top: 4, bottom: 4 })
         }
         if (this.viewModel.conversations.length > 0) {
           ConversationList({ conversations: this.viewModel.conversations, endOffset: this.endOffset, onOpen: this.onOpen }).layoutWeight(1)
         } else {
           Column() {
-            if (this.message.length > 0) {
-              Button('重新加载').onClick(() => { this.refresh(); })
+            if (this.viewModel.store.message) {
+              Button('重新加载').onClick(() => { this.viewModel.load(); })
             } else {
-              Text(this.loading ? '正在加载会话…' : '暂无会话').fontSize(14).opacity(0.6)
+              Text(this.viewModel.store.loading ? '正在加载会话…' : this.viewModel.query ? '未找到会话' : '暂无会话')
+                .fontSize(14).opacity(0.6)
             }
           }.layoutWeight(1).justifyContent(FlexAlign.Center).padding({ bottom: this.endOffset })
         }

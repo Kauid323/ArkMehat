@@ -1,5 +1,4 @@
-import { util } from '@kit.ArkTS';
-import { preferences } from '@kit.ArkData';
+import { deviceId } from '../store/Installation';
 import { ApiError, SessionFactory } from 'yhclient';
 import type { SessionScope } from 'yhclient';
 
@@ -14,7 +13,6 @@ export struct LoginPage {
   @Local message: string = '';
   private factory: SessionFactory = new SessionFactory();
   private generation: number = 0;
-  private installationId: string = '';
 
   aboutToAppear(): void {
     this.message = this.initialMessage;
@@ -25,30 +23,6 @@ export struct LoginPage {
     this.password = '';
   }
 
-  private async deviceId(): Promise<string> {
-    if (this.installationId.length > 0) {
-      return this.installationId;
-    }
-    const fallback = util.generateRandomUUID();
-    try {
-      const context = this.getUIContext().getHostContext();
-      if (context) {
-        const store = preferences.getPreferencesSync(context, { name: 'installation' });
-        const existing = store.getSync('deviceId', '');
-        if (typeof existing === 'string' && existing.length > 0) {
-          this.installationId = existing;
-          return existing;
-        }
-        store.putSync('deviceId', fallback);
-        await store.flush();
-      }
-    } catch (error) {
-      console.warn('ArkMehat: installation preferences unavailable');
-    }
-    this.installationId = fallback;
-    return fallback;
-  }
-
   private async connect(): Promise<void> {
     if (this.loading) {
       return;
@@ -57,7 +31,7 @@ export struct LoginPage {
     this.message = '';
     this.loading = true;
     try {
-      const id = this.tokenMode ? '' : await this.deviceId();
+      const id = this.tokenMode ? '' : await deviceId(this.getUIContext());
       if (generation !== this.generation) {
         return;
       }

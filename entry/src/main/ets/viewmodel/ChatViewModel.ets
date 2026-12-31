@@ -1,4 +1,5 @@
 import { ApiError, ApiErrorKind } from 'yhclient';
+import { ChatSync } from '../sync/ChatSync';
 import type { Conversation, SessionScope } from 'yhclient';
 import { Delivery, MessageStore } from '../store/MessageStore';
 import { MessageSender } from '../store/MessageSender';
@@ -6,22 +7,23 @@ import { MessageSender } from '../store/MessageSender';
 @ObservedV2
 export class ChatViewModel {
   readonly chat: Conversation;
-  readonly store: MessageStore = new MessageStore();
+  readonly store: MessageStore;
+  readonly sync: ChatSync;
   @Trace loading: boolean = false;
   @Trace error: string = '';
   @Trace selfId: string = '';
   private readonly session: SessionScope;
   private readonly sender: MessageSender;
   private readonly onExpired: () => void;
-  private readonly onSent: (text: string) => void;
 
-  constructor(session: SessionScope, chat: Conversation, onExpired: () => void, onSent: (text: string) => void) {
+  constructor(session: SessionScope, sync: ChatSync, onExpired: () => void) {
     this.session = session;
     this.selfId = session.accountId;
-    this.chat = chat;
-    this.sender = new MessageSender(session, chat, this.store);
+    this.sync = sync;
+    this.chat = sync.chat;
+    this.store = sync.store;
+    this.sender = new MessageSender(session, this.chat, this.store);
     this.onExpired = onExpired;
-    this.onSent = onSent;
   }
 
   async load(earlier: boolean): Promise<boolean> {
@@ -32,16 +34,16 @@ export class ChatViewModel {
     this.loading = true;
     this.error = '';
     try {
-      const result = await this.session.api.msg.listMessage.execute({
-        chatId: this.chat.chatId, chatType: this.chat.chatType, size: 30,
-        previousMsgId: earlier ? this.store.cursor() : ''
-      });
+      if (earlier) {
+        await this.sync.earlier();
+      } else {
+        await this.sync.pull();
+      }
       if (!this.session.isActive()) {
         return false;
       }
-      this.store.merge(result.messages, earlier);
       // Some email logins only supply an address, which is not a sender ID.
-      if (this.selfId.includes('@') && result.messages.some(item => !item.position)) {
+      if (this.selfId.includes('@') && this.store.items.some(item => !item.position)) {
         this.resolveSelf();
       }
       return true;
@@ -76,7 +78,6 @@ export class ChatViewModel {
     if (!this.session.isActive() || this.loading || !this.store.draft.trim() || this.store.delivery === Delivery.Sending) {
       return false;
     }
-    const text = this.store.draft;
     try {
       await this.sender.send();
     } catch (error) {
@@ -88,7 +89,7 @@ export class ChatViewModel {
     if (!this.session.isActive() || this.store.delivery !== Delivery.Sent) {
       return false;
     }
-    this.onSent(text);
+    this.sync.sent();
     return this.load(false);
   }
 }

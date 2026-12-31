@@ -1,3 +1,5 @@
+import { YunhuSocket } from '../network/YunhuSocket';
+import type { LiveListener } from '../network/YunhuSocket';
 import { ApiClient } from '../network/ApiClient';
 import { HostConfig } from '../network/HostConfig';
 import type { HttpTransport } from '../network/transport/HttpTransport';
@@ -11,6 +13,7 @@ export class AccountSession implements SessionScope {
   readonly api: YunhuApi;
   private readonly sessionGeneration: number;
   private readonly client: ApiClient;
+  private readonly live: YunhuSocket;
   private active: boolean = true;
 
   constructor(accountId: string, token: string, transport: HttpTransport) {
@@ -25,6 +28,15 @@ export class AccountSession implements SessionScope {
     nextGeneration = nextGeneration + 1;
     this.client = new ApiClient(HostConfig.CHAT, token, transport);
     this.api = new YunhuApi(this.client);
+    this.live = new YunhuSocket(token, async (): Promise<string> => {
+      return accountId.includes('@') ? (await this.api.user.info.execute()).userId : accountId;
+    });
+  }
+
+  startLive(deviceId: string, listener: LiveListener): void {
+    if (this.active) {
+      this.live.start(deviceId, listener);
+    }
   }
 
   isActive(): boolean {
@@ -40,6 +52,7 @@ export class AccountSession implements SessionScope {
       return;
     }
     this.active = false;
+    this.live.dispose();
     this.client.dispose();
   }
 }

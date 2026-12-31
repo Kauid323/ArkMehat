@@ -9,7 +9,7 @@ export function messageKey(item: ChatMessage): string {
 }
 
 // Timestamps are only a fallback: edits and recalls must never move a message.
-function compareMessages(a: ChatMessage, b: ChatMessage): number {
+export function compareMessages(a: ChatMessage, b: ChatMessage): number {
   if (a.sequence && b.sequence) {
     return a.sequence - b.sequence;
   }
@@ -26,12 +26,68 @@ export class MessageStore {
   outgoingId: string = '';
   outgoingText: string = '';
 
+  onLive?: () => void;
+  private blocked: Set<string> = new Set();
+
+  find(id: string): ChatMessage | undefined {
+    return id ? this.items.find(item => item.msgId === id) : undefined;
+  }
+
+  appendStream(id: string, delta: string): void {
+    const item = this.find(id);
+    if (!item || item.recalled || !delta || this.blocked.has(id)) {
+      return;
+    }
+    // Replace the row object so Repeat rebinds its text without changing the key.
+    const copy: ChatMessage = {
+      msgId: item.msgId, sequence: item.sequence, senderId: item.senderId, senderType: item.senderType,
+      nickname: item.nickname, avatarUrl: item.avatarUrl, position: item.position, contentType: item.contentType,
+      text: item.text, quote: item.quote, sendTime: item.sendTime, updateTime: item.updateTime,
+      edited: item.edited, recalled: item.recalled
+    };
+    copy.text = (item.text === '[暂不支持的消息]' ? '' : item.text) + delta;
+    this.items[this.items.indexOf(item)] = copy;
+    this.onLive?.();
+  }
+
+  push(item: ChatMessage, command: string): void {
+    const old = this.find(item.msgId) ?? (item.sequence ? this.items.find(row => row.sequence === item.sequence) : undefined);
+    const blocked = command === 'blocked_message';
+    if (blocked && item.msgId) {
+      this.blocked.add(item.msgId);
+    }
+    if (command === 'recall_message') {
+      item.recalled = true;
+    }
+    if (old) {
+      if (old.recalled || (command === 'push_message' && !item.recalled && item.updateTime <= old.updateTime)) {
+        return;
+      }
+      item.senderId = old.senderId || item.senderId;
+      item.senderType = old.senderType || item.senderType;
+      item.nickname = old.nickname || item.nickname;
+      item.avatarUrl = old.avatarUrl || item.avatarUrl;
+      item.position = old.position;
+      item.sequence = old.sequence || item.sequence;
+      item.sendTime = old.sendTime;
+      if (command === 'edit_message') {
+        item.edited = true;
+        item.quote = item.quote || old.quote;
+      }
+    } else if (command !== 'push_message' || item.recalled || !item.sendTime || !item.senderId) {
+      // Partial patches must never create a phantom row.
+      return;
+    }
+    this.merge([item], false, true);
+  }
+
   cursor(): string {
     return this.items.find((item: ChatMessage) => !!item.msgId)?.msgId ?? '';
   }
 
   // The server can return either order, overlap a previous page, or repeat it entirely.
-  merge(page: ChatMessage[], earlier: boolean): void {
+  merge(page: ChatMessage[], earlier: boolean, live: boolean = false): void {
+    const previous = this.items[this.items.length - 1];
     const cursor = this.cursor();
     const byId = new Map<string, ChatMessage>();
     const bySeq = new Map<number, ChatMessage>();
@@ -44,13 +100,16 @@ export class MessageStore {
     for (const item of this.items) {
       add(item);
     }
-    let overlap = false;
-    const originalKeys = new Set(byId.keys());
     for (const item of page) {
       const old = byId.get(messageKey(item)) ?? (item.sequence ? bySeq.get(item.sequence) : undefined);
+      if (this.blocked.has(item.msgId)) {
+        item.text = '该消息已被屏蔽';
+        item.quote = '';
+        item.position = 'center';
+      }
       if (old) {
-        overlap = overlap || originalKeys.has(messageKey(old));
-        if (old.recalled || (!item.recalled && old.updateTime > item.updateTime)) {
+        if (old.recalled || (!item.recalled && !this.blocked.has(item.msgId) &&
+          (old.updateTime > item.updateTime || (old.edited && !item.edited)))) {
           continue;
         }
         byId.delete(messageKey(old));
@@ -63,15 +122,11 @@ export class MessageStore {
       }
       add(item);
     }
-    // A disjoint refresh must not leave a hole between two windows of history.
-    if (!earlier && !overlap && this.items.length > 0) {
-      for (const key of originalKeys) {
-        byId.delete(key);
-      }
-    }
     const merged = Array.from(byId.values()).sort(compareMessages);
     const first = merged.find((item: ChatMessage) => !!item.msgId);
-    this.hasEarlier = !!first && (!earlier || first.msgId !== cursor);
+    if (earlier || !this.items.length) {
+      this.hasEarlier = !!first && (!earlier || first.msgId !== cursor);
+    }
     if (earlier && this.items.length > 0) {
       // Repeat observes a prefix splice. Replacing the whole array loses the reading anchor.
       const offset = merged.findIndex((item: ChatMessage) => messageKey(item) === messageKey(this.items[0]));
@@ -87,8 +142,11 @@ export class MessageStore {
     } else {
       this.items = merged;
     }
-    if (this.outgoingId && byId.has(`id:${this.outgoingId}`)) {
+    if (this.delivery !== Delivery.Sending && this.outgoingId && byId.has(`id:${this.outgoingId}`)) {
       this.confirm();
+    }
+    if (live && previous !== merged[merged.length - 1]) {
+      this.onLive?.();
     }
   }
 

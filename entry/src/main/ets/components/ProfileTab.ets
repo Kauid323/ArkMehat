@@ -104,7 +104,8 @@ export struct ProfileTab {
     if (this.loading) {
       LoadingProgress().width(20).height(20).margin({ right: 12 })
     } else {
-      Button('刷新').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(14).onClick(() => { this.refresh(); })
+      SymbolGlyph($r('sys.symbol.more')).fontSize(22).padding(10).accessibilityText('更多')
+        .bindMenu([{ value: '更新个人资料', action: () => { this.refresh(); } }])
     }
   }
 

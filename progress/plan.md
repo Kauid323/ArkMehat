@@ -338,7 +338,8 @@ WebSocket 事件
 - [x] 补齐 `JsonEndpoint` 与统一错误映射；为 `AuthError` 设计重新登录入口。
 - [ ] 建立按账号隔离的 RDB 数据库与 `ConversationStore` 缓存。
 - [ ] 冷启动先读缓存再刷新；验证账号 A/B 切换不串数据、退出后无残留订阅。
-- [ ] 增加 `ConversationApi` 的 `dismissNotification`、`sortChange` 等已核对端点，按“一文件一端点”注册。
+- [x] 新增 `ConversationApi.dismissNotification`（JSON，聊天页面可见且位于底部时提交已读）。
+- [ ] 按“一文件一端点”增加 `sortChange` 等已核对端点。
 
 ### P2 · 消息收发与同步
 
@@ -346,7 +347,10 @@ WebSocket 事件
 - [x] 按[消息文档](https://yh-api.yyyyt.top/api/v1/msg.html)注册 `api/v1/msg/` 的 ListMessage、SendMessage（文本）、ListMessageByMidSeq。按 previous_msg_id 查更早消息；按 ID/序列去重，按 sequence 排序，缺失时用发送时间。
 - [x] MessageStore / MessageSender 接入内存状态和文本发送；超时先按 ID 查询，结果未知保留草稿，仅手动重试。
 - [ ] 新增 RecallMsg、ListMessageBySeq 和多媒体收发；真机确认重试去重。
-- [ ] 新增账号级 WebSocket 与 `Sync`，处理心跳、重连、补拉、去重、乱序、撤回和编辑。
+- [x] 账号级 WebSocket 与 Sync：按云湖协议以 JSON 登录、发送心跳，用 WSHeader.cmd 和 Any.value 解码二进制推送。断线退避重连，账号释放时取消连接和同步。
+- [x] 参考 [Yhchat_MD3](https://github.com/Kauid323/Yhchat_MD3) 的私聊路由与编辑合并，区分收件人和对方 ID；按消息 ID 追加流式片段，合并撤回、屏蔽与编辑。会话摘要、顺序、未读和 @ 状态以合并请求后的服务端列表为准。
+- [x] 内存 ConversationStore 与每个已打开会话的 ChatSync 游标：重连后按 previous_msg_id 补拉到上次确认的位置，合并后推进；持久化仍归 P1。
+- [x] 缩小聊天气泡、头像和行距。会话页使用加号菜单，聊天页使用更多菜单，上翻期间收到消息显示提示。
 - [ ] 验证离线发送、超时、服务端已写入但客户端超时、断网重连、重复事件、乱序事件。
 - [ ] 验证消息、会话摘要、未读数和系统通知一致。
 

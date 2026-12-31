@@ -1,0 +1,175 @@
+import { ApiError, ApiErrorKind } from 'yhclient';
+import type { ChatMessage, Conversation, LiveEvent, SessionScope } from 'yhclient';
+import { MessageStore, compareMessages } from '../store/MessageStore';
+import { ConversationStore } from '../store/ConversationStore';
+
+// One confirmed history cursor per chat. A socket push alone never advances it.
+export class ChatSync {
+  readonly chat: Conversation;
+  readonly store: MessageStore = new MessageStore();
+  private readonly session: SessionScope;
+  private readonly conversations: ConversationStore;
+  private readonly expired: () => void;
+  private cursor?: ChatMessage;
+  private timer: number = -1;
+  private running: boolean = false;
+  private pending: boolean = false;
+  private changes: Set<string> = new Set();
+  private version: number = 0;
+  private lastRead: string = '';
+  private retries: number = 0;
+
+  constructor(session: SessionScope, chat: Conversation, conversations: ConversationStore, expired: () => void) {
+    this.session = session;
+    this.chat = chat;
+    this.conversations = conversations;
+    this.expired = expired;
+  }
+
+  dispose(): void {
+    clearTimeout(this.timer);
+    this.store.onLive = undefined;
+  }
+
+  markRead(): void {
+    const items = this.store.items;
+    const last = items[items.length - 1];
+    if (last && last.msgId && last.msgId !== this.lastRead) {
+      this.lastRead = last.msgId;
+      this.conversations.read(this.chat);
+    }
+  }
+
+  sent(): void {
+    this.conversations.invalidate(this.chat.chatId);
+  }
+
+  receive(event: LiveEvent): void {
+    this.version++;
+    if (event.command === 'stream_message') {
+      this.store.appendStream(event.msgId, event.delta);
+      // A stream starts with push_message. Do not refetch on every token.
+      this.schedule(1200, true);
+      return;
+    }
+    if (event.message && (event.msgId || event.message.sequence)) {
+      this.store.push(event.message, event.command);
+      if (event.msgId && (event.command === 'edit_message' || event.message.recalled)) {
+        this.changes.add(event.msgId);
+      }
+    }
+    this.schedule();
+  }
+
+  schedule(delay: number = 400, debounce: boolean = false): void {
+    if (!this.session.isActive() || (this.timer >= 0 && !debounce)) {
+      return;
+    }
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = -1;
+      this.reconcile();
+    }, delay);
+  }
+
+  private async reconcile(): Promise<void> {
+    try {
+      await this.pull(true);
+      this.retries = 0;
+    } catch (error) {
+      if (!this.session.isActive()) {
+        return;
+      }
+      if (error instanceof ApiError && error.kind === ApiErrorKind.Auth) {
+        this.expired();
+      } else if (++this.retries <= 3) {
+        this.schedule(1500 * this.retries);
+      }
+    }
+  }
+
+  private async page(before: string): Promise<ChatMessage[]> {
+    const result = await this.session.api.msg.listMessage.execute({
+      chatId: this.chat.chatId, chatType: this.chat.chatType, size: 30, previousMsgId: before
+    });
+    return result.messages.sort(compareMessages);
+  }
+
+  async earlier(): Promise<void> {
+    const cursor = this.store.cursor();
+    if (cursor) {
+      const messages = await this.page(cursor);
+      if (this.session.isActive()) {
+        this.store.merge(messages, true);
+      }
+    }
+  }
+
+  async pull(live: boolean = false): Promise<void> {
+    if (this.running) {
+      this.pending = true;
+      return;
+    }
+    this.running = true;
+    const version = this.version;
+    try {
+      const anchor = this.cursor;
+      const visited = new Set<string>();
+      const batch: ChatMessage[] = [];
+      let before = '';
+      let newest: ChatMessage | undefined = undefined;
+      // list-message-by-seq can jump back to the latest 30. Walk backwards by ID
+      // until reaching the last committed sequence, even after a long disconnect.
+      while (this.session.isActive()) {
+        const page = await this.page(before);
+        if (!this.session.isActive() || !page.length) {
+          break;
+        }
+        newest = newest ?? page[page.length - 1];
+        batch.push(...page);
+        if (!anchor || page.some(row => !!row.msgId && row.msgId === anchor.msgId) ||
+          compareMessages(page[0], anchor) <= 0) {
+          break;
+        }
+        before = page[0].msgId;
+        if (!before || visited.has(before)) {
+          throw new Error('历史消息分页没有前进');
+        }
+        visited.add(before);
+      }
+      if (!this.session.isActive()) {
+        return;
+      }
+      // An edit may refer to an older row outside the latest window.
+      for (const id of Array.from(this.changes)) {
+        if (this.store.find(id) && !batch.some(row => row.msgId === id)) {
+          const match = await this.session.api.msg.listMessageByMidSeq.execute({
+            chatId: this.chat.chatId, chatType: this.chat.chatType, msgId: id
+          });
+          if (!this.session.isActive()) {
+            return;
+          }
+          const row = match.messages.find(item => item.msgId === id);
+          if (row) {
+            batch.push(row);
+          }
+        }
+        if (this.version === version) {
+          this.changes.delete(id);
+        }
+      }
+      if (batch.length) {
+        this.store.merge(batch, false, live);
+        if (newest && (!anchor || compareMessages(newest, anchor) > 0)) {
+          this.cursor = newest;
+        }
+      }
+    } finally {
+      this.running = false;
+      if (this.pending) {
+        this.pending = false;
+        this.schedule(0);
+      }
+    }
+  }
+}

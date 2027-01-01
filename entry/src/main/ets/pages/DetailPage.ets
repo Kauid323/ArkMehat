@@ -30,6 +30,15 @@ export struct DetailPage {
     }.width('100%').constraintSize({ minHeight: 46 }).padding({ top: 8, bottom: 8 })
   }
 
+  private switchMode(mode: string): void {
+    this.input = '';
+    this.model.notice = '';
+    Motion.change(this.getUIContext(), () => { this.mode = mode; });
+    if (mode === 'members') {
+      this.model.run('members');
+    }
+  }
+
   private confirm(title: string, action: string, id: string): void {
     this.getUIContext().showAlertDialog({ message: title,
       primaryButton: { value: '取消', action: () => {} },
@@ -59,13 +68,13 @@ export struct DetailPage {
       Row({ space: 8 }) {
         Button('发消息').layoutWeight(1).onClick(() => { this.onChat(); })
         Button(this.model.target.type === 2 ? '申请入群' : '申请添加').layoutWeight(1)
-          .buttonStyle(ButtonStyleMode.NORMAL).onClick(() => { Motion.change(this.getUIContext(), () => { this.mode = 'apply'; }); this.input = ''; })
+          .buttonStyle(ButtonStyleMode.NORMAL).onClick(() => { this.switchMode('apply'); })
       }.width('100%')
       if (this.model.target.type === 2) {
         Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
-          Button('群成员').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { Motion.change(this.getUIContext(), () => { this.mode = 'members'; }); this.model.run('members'); })
-          Button('邀请好友').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { Motion.change(this.getUIContext(), () => { this.mode = 'invite'; }); this.input = ''; })
-          Button('修改群昵称').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { Motion.change(this.getUIContext(), () => { this.mode = 'nickname'; }); this.input = ''; })
+          Button('群成员').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.switchMode('members'); })
+          Button('邀请好友').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.switchMode('invite'); })
+          Button('修改群昵称').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.switchMode('nickname'); })
         }
       } else {
         Button('删除联系人').role(ButtonRole.ERROR).buttonStyle(ButtonStyleMode.TEXTUAL)
@@ -105,7 +114,7 @@ export struct DetailPage {
           Text(this.model.kind).fontSize(12).fontColor($r('sys.color.ohos_id_color_activated'))
             .padding({ left: 12, right: 12, top: 4, bottom: 4 }).backgroundColor($r('app.color.accent_soft')).borderRadius(14)
           if (this.model.introduction) {
-            Text(this.model.introduction).fontSize(Motion.body).lineHeight(22).width('100%')
+            Text(this.model.introduction).fontSize(Motion.body).lineHeight('24fp').width('100%')
               .copyOption(CopyOptions.LocalDevice).padding(16).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
           }
           Column() {

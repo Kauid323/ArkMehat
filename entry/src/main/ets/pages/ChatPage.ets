@@ -64,7 +64,11 @@ export struct ChatPage {
       if (this.visible && this.mounted && this.model.store.items.length && !this.scroller.isAtEnd()) {
         this.awayFromEnd = true;
       }
-      // Every insertion animates. Only scrolling depends on the reader's position.
+      // History backfill and covered chats should not replay the arrival effect.
+      if (!atEnd || this.preview || !this.visible || !this.mounted || this.scrolling) {
+        apply();
+        return;
+      }
       const follow = atEnd && this.visible && this.mounted && this.following();
       this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
         apply();
@@ -99,8 +103,8 @@ export struct ChatPage {
 
   private closeImage(): void {
     Motion.expand(this.getUIContext(), () => { this.preview = false; });
-    if (this.following()) {
-      this.reachedEnd();
+    if (this.mounted && this.visible) {
+      this.updatePosition();
     }
   }
 
@@ -114,7 +118,7 @@ export struct ChatPage {
   }
 
   private updatePosition(): void {
-    if (!this.mounted || !this.visible) {
+    if (!this.mounted || !this.visible || this.preview) {
       return;
     }
     if (!this.scroller.isAtEnd()) {

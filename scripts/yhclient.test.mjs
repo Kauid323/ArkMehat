@@ -774,3 +774,15 @@ test('群成员操作校验角色、目标和禁言时长，登录失效回到�
   assert.equal(expired, true);
   session.dispose();
 });
+
+const { articleBlocks } = await import('../entry/src/main/ets/viewmodel/ArticleBlocks.ets');
+
+test('文章只展开 Markdown 云湖图片，保留普通链接、外站和纯文本原文', () => {
+  const url = 'https://chat-img2.jwznb.com/a.webp?v=2';
+  const tail = '末尾 [链接](' + url + ') ![外部](https://chat-img.jwznb.com.example.org/b.jpg)';
+  const body = '标题 ![示例](' + url + ')' + tail;
+  assert.deepEqual(articleBlocks(body, 1), [{ text: body, image: '' }]);
+  assert.deepEqual(articleBlocks(body, 2), [
+    { text: '标题 ', image: '' }, { text: '示例', image: url }, { text: tail, image: '' }
+  ]);
+});

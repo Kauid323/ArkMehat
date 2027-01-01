@@ -1,3 +1,4 @@
+import { Motion } from './Motion';
 import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
 import { chatKey } from '../store/ConversationStore';
 import { RowFrame } from './RowFrame';
@@ -117,7 +118,7 @@ export struct ConversationList {
                 .onClick(() => { this.onDetail(row.item); })
               Column({ space: 3 }) {
                 Row({ space: 8 }) {
-                  Text(row.item.name).fontSize(15).fontWeight(FontWeight.Medium).layoutWeight(1)
+                  Text(row.item.name).fontSize(Motion.body).fontWeight(FontWeight.Medium).layoutWeight(1)
                     .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
                   if (this.viewModel.store.pinned.includes(chatKey(row.item))) {
                     Text('置顶').fontSize(11).fontColor($r('sys.color.ohos_id_color_activated'))
@@ -129,7 +130,7 @@ export struct ConversationList {
                 }.width('100%')
                 Row({ space: 8 }) {
                   Text((row.item.isAt ? '[有人@我] ' : '') + (row.item.content || '暂无消息'))
-                    .fontSize(13).opacity(0.62).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .fontSize(Motion.caption).opacity(0.62).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
                   if (row.item.unreadCount > 0) {
                     Text(row.item.unreadCount > 99 ? '99+' : String(row.item.unreadCount))
                       .fontSize(11).fontColor(Color.White).padding({ left: 5, right: 5, top: 1, bottom: 1 })
@@ -143,6 +144,8 @@ export struct ConversationList {
               }.layoutWeight(1)
             }.width('100%').constraintSize({ minHeight: 54 }).padding({ left: 14, right: 14, top: 6, bottom: 6 })
           }.onClick(() => { this.onOpen(row.item); })
+          .transition(TransitionEffect.asymmetric(TransitionEffect.IDENTITY,
+            TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.98, y: 0.85 })).animation({ duration: 160 })))
           .bindContextMenu(this.actions(row.item), ResponseType.LongPress)
           .translate({ y: this.offsets.get(chatKey(row.item)) ?? 0 })
           .opacity(this.offsets.has(chatKey(row.item)) && this.changed.has(chatKey(row.item)) ? 0.45 : 1)

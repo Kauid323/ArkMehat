@@ -1,3 +1,6 @@
+import { ChatImage } from './ChatImage';
+import { articleBlocks } from '../viewmodel/ArticleBlocks';
+import type { ArticleBlock } from '../viewmodel/ArticleBlocks';
 import { Motion, LoadingRows } from './Motion';
 import { actionError, conversation } from '../viewmodel/Actions';
 import { Avatar } from './Avatar';
@@ -22,6 +25,10 @@ export struct DiscoverTab {
   @Local category: number = 0;
   @Local more: boolean = false;
   @Local opened: boolean = false;
+  @Local blocks: ArticleBlock[] = [];
+  @Local expandedImage: number = -1;
+  @Local pressed: string = '';
+  @Local reaction: string = '';
   @Local post?: CommunityPostsPostDetailResultPost;
   @Local comments: CommunityCommentCommentListResultCommentsItem[] = [];
   @Local reply: string = '';
@@ -89,6 +96,9 @@ export struct DiscoverTab {
     }
     this.postId = id;
     this.post = undefined;
+    this.blocks = [];
+    this.expandedImage = -1;
+    this.reaction = '';
     this.reply = '';
     this.comments = [];
     this.moreComments = false;
@@ -114,10 +124,33 @@ export struct DiscoverTab {
         this.reply = '';
       }
       if (action !== 'more') {
-        this.post = (await api.postsPostDetail.execute({ id: id })).post;
-        if (!this.post) {
+        const post = (await api.postsPostDetail.execute({ id: id })).post;
+        if (!post) {
           this.postError = '文章已不可用';
           return;
+        }
+        if (!this.session.isActive()) {
+          return;
+        }
+        if (!this.post || this.post.content !== post.content || this.post.contentType !== post.contentType) {
+          this.blocks = articleBlocks(post.content || '', post.contentType || 1);
+        }
+        this.post = post;
+        if (action === 'like' || action === 'collect') {
+          this.getUIContext().animateTo({ duration: 130, curve: Curve.EaseOut, onFinish: () => {
+            if (this.opened && this.postId === id) {
+              Motion.expand(this.getUIContext(), () => { this.reaction = ''; });
+            }
+          } }, () => { this.reaction = action; });
+        }
+        if (action !== 'read' && !this.lake) {
+          this.posts = this.posts.map((item: ArticleRow) => {
+            if (item.id === id) {
+              item.likeNum = post.likeNum;
+              item.commentNum = post.commentNum;
+            }
+            return item;
+          });
         }
       }
       if (action !== 'like' && action !== 'collect') {
@@ -143,11 +176,27 @@ export struct DiscoverTab {
             Column({ space: 10 }) {
               Text(this.post.title || '文章').fontSize(Motion.heading).fontWeight(FontWeight.Bold)
               Text(this.post.senderNickname || '').fontSize(14).opacity(0.65)
-              Text(this.post.content || '').lineHeight(25).copyOption(CopyOptions.LocalDevice)
+              ForEach(this.blocks, (block: ArticleBlock, i: number) => {
+                if (block.image) {
+                  Stack() {
+                    ChatImage({ url: block.image, preview: true, onOpen: () => {
+                      Motion.expand(this.getUIContext(), () => { this.expandedImage = this.expandedImage === i ? -1 : i; });
+                    } })
+                  }.width('100%').height(this.expandedImage === i ? 420 : 160).borderRadius(Motion.field).clip(true)
+                  .backgroundColor($r('app.color.skeleton')).accessibilityGroup(true)
+                  .accessibilityText((this.expandedImage === i ? '收起图片 ' : '展开图片 ') + block.text)
+                } else if (block.text.trim()) {
+                  Text(block.text).fontSize(Motion.body).lineHeight('25fp').copyOption(CopyOptions.LocalDevice)
+                }
+              })
               Row() {
                 Button((this.post.isLiked ? '已赞 ' : '点赞 ') + (this.post.likeNum ?? 0))
-                  .buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.update('like'); })
-                Button(this.post.isCollected ? '取消收藏' : '收藏').buttonStyle(ButtonStyleMode.TEXTUAL)
+                  .buttonStyle(this.post.isLiked ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.TEXTUAL)
+                  .scale({ x: this.reaction === 'like' ? 1.1 : 1, y: this.reaction === 'like' ? 1.1 : 1 })
+                  .onClick(() => { this.update('like'); })
+                Button(this.post.isCollected ? '取消收藏' : '收藏')
+                  .buttonStyle(this.post.isCollected ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.TEXTUAL)
+                  .scale({ x: this.reaction === 'collect' ? 1.1 : 1, y: this.reaction === 'collect' ? 1.1 : 1 })
                   .onClick(() => { this.update('collect'); })
               }.enabled(!this.posting)
               Divider()
@@ -165,9 +214,11 @@ export struct DiscoverTab {
           if (this.moreComments) {
             ListItem() { Button('更多评论').onClick(() => { this.update('more'); }) }
           }
+        } else if (this.posting) {
+          ListItem() { LoadingRows({ label: '正在读取文章' }) }
         }
       }.layoutWeight(1).width('100%')
-      if (this.posting) {
+      if (this.posting && this.post) {
         LoadingProgress().width(24).height(24)
       } else if (this.postError) {
         Button(this.postError + ' · 重试').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.update('read'); })
@@ -181,6 +232,14 @@ export struct DiscoverTab {
     }.width('100%').height('100%').padding(18)
   }
 
+  private press(event: TouchEvent, key: string): void {
+    if (event.type === TouchType.Down) {
+      this.pressed = key;
+    } else if (this.pressed === key) {
+      this.pressed = '';
+    }
+  }
+
   @Builder
   lakeCard(item: LakesideListResultListItem) {
     Column({ space: 8 }) {
@@ -189,11 +248,19 @@ export struct DiscoverTab {
       Text(item.source?.nickname || item.source?.title || item.source?.name || item.content?.name || item.sourceId || '')
         .fontSize(18).fontWeight(FontWeight.Medium)
       Text(item.content?.caption || item.source?.introduction || item.content?.description || item.content?.introduction ||
-        item.source?.content || (item.type === 2 ? (item.source?.postNum ?? 0) + ' 篇文章' : '')).fontSize(Motion.body).lineHeight(22)
+        item.source?.content || (item.type === 2 ? (item.source?.postNum ?? 0) + ' 篇文章' : '')).fontSize(Motion.body).lineHeight('24fp')
       if (item.content?.url) {
         Text(item.content.url).copyOption(CopyOptions.LocalDevice).fontSize(Motion.caption)
       }
     }.width('100%').alignItems(HorizontalAlign.Start).padding(16).borderRadius(Motion.card).backgroundColor($r('app.color.profile_card'))
+    .scale({ x: this.pressed && this.pressed === item.sourceId ? 0.98 : 1,
+      y: this.pressed && this.pressed === item.sourceId ? 0.98 : 1 })
+    .animation({ duration: 120, curve: Curve.EaseOut })
+    .onTouch((event: TouchEvent) => {
+      if (item.type === 1 || item.type === 3) {
+        this.press(event, item.sourceId || '');
+      }
+    })
     .onClick(() => {
       if (item.type === 1) {
         this.onDetail(conversation(item.source?.chatId || item.sourceId || '', 2, item.source?.nickname || '', item.source?.avatarUrl || ''));
@@ -211,9 +278,14 @@ export struct DiscoverTab {
         if (this.lake) {
           Row() {
             ForEach(['推荐', '群聊', '文章', '产品'], (label: string, i: number) => {
-              Button(label).fontSize(14).layoutWeight(1).height(34)
+              Button(label).fontSize(14).layoutWeight(1).constraintSize({ minHeight: 40 }).maxFontScale(1.5)
                 .buttonStyle(this.category === i ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.TEXTUAL)
-                .onClick(() => { this.category = i; this.entries = []; this.more = false; this.load(); })
+                .onClick(() => {
+                  if (this.category !== i) {
+                    Motion.change(this.getUIContext(), () => { this.category = i; this.entries = []; this.more = false; });
+                    this.load();
+                  }
+                })
             })
           }.enabled(!this.busy)
         }
@@ -237,13 +309,18 @@ export struct DiscoverTab {
                   if (post.title) {
                     Text(post.title).fontSize(18).fontWeight(FontWeight.Medium).maxLines(2)
                   }
-                  Text(post.content || '').fontSize(Motion.body).lineHeight(22).maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis })
+                  Text(post.content || '').fontSize(Motion.body).lineHeight('24fp').maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis })
                   Text((post.likeNum ?? 0) + ' 赞    ' + (post.commentNum ?? 0) + ' 评论').fontSize(Motion.caption).opacity(0.6)
                 }.alignItems(HorizontalAlign.Start).width('100%').padding(16).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
+                .scale({ x: this.pressed === String(post.id) ? 0.98 : 1, y: this.pressed === String(post.id) ? 0.98 : 1 })
+                .animation({ duration: 120, curve: Curve.EaseOut })
+                .onTouch((event: TouchEvent) => { this.press(event, String(post.id)); })
               }.onClick(() => { this.open(post.id || 0); })
             })
           }
-          if (this.busy) {
+          if (this.busy && !(this.lake ? this.entries.length : this.posts.length)) {
+            ListItem() { LoadingRows({ label: this.lake ? '正在加载湖畔' : '正在加载社区' }) }
+          } else if (this.busy) {
             ListItem() { LoadingProgress().width(28).height(28) }
           } else if (this.more) {
             ListItem() { Button('加载更多').width('100%').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.load(true); }) }
@@ -251,6 +328,8 @@ export struct DiscoverTab {
             ListItem() { Text('暂无内容').opacity(0.6).width('100%').textAlign(TextAlign.Center) }
           }
         }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset + 12)
+        .opacity(this.busy && !(this.lake ? this.entries.length : this.posts.length) ? 0.65 : 1)
+        .animation({ duration: 200, curve: Curve.EaseOut })
       }.height('100%').padding({ left: 16, right: 16 })
       .bindSheet($$this.opened, this.article(), { height: SheetSize.LARGE, showClose: true })
     }.title(this.lake ? '湖畔' : '社区')

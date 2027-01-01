@@ -6,6 +6,12 @@
 
 ## 1. 目标、边界与当前基线
 
+### 视觉与交互（2027-01-01）
+
+- 参考 [华为文档索引](https://developer.huawei.com/config/llms.txt) 和 [geometryTransition 的 follow 示例](https://developer.huawei.com/consumer/cn/doc/doccenter-references/api/ts-transition-animation-geometrytransition.md)。聊天图片及个人、联系人头像使用全屏模态共享元素；点按或系统返回收起，翻页后使用当前图片标识。
+- 使用明暗色资源、统一正文与卡片规格；补充登录状态、底栏切换、会话排序与未读反馈、引用与撤回、联系人搜索及申请、群成员、设备与资料编辑转场。首屏使用骨架占位，分页保留原列表；湖畔与文章卡片支持按压反馈，点赞收藏按服务端结果更新。
+- 真机验收：检查深浅色、大字体与读屏、分栏、手势与三键导航、连点和中断返回、图片翻页后收起、后台新消息、长列表滚动帧率。
+
 ### 用户应用层（2027-01-01）
 
 - 五个主标签在手机及宽屏均可访问。底栏 56vp，距系统底部避让区 28vp；HdsTabs 自定义 SymbolGlyph 标签使用 BounceSymbolEffect。参考 [华为文档索引](https://developer.huawei.com/config/llms.txt)、[SymbolGlyph](https://developer.huawei.com/consumer/cn/doc/doccenter-references/api/ts-basic-components-symbolglyph#bouncesymboleffect12)。

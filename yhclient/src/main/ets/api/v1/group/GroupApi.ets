@@ -1,10 +1,83 @@
+import { ListMember } from './ListMember';
+import { LiveRoom } from './LiveRoom';
+import { InstructionList } from './InstructionList';
+import { Invite } from './Invite';
+import { RemoveMember } from './RemoveMember';
+import { GagMember } from './GagMember';
+import { Category } from './Category';
+import { RecommendList } from './RecommendList';
+import { MsgTypeLimit } from './MsgTypeLimit';
+import { EditGroup } from './EditGroup';
+import { BotList } from './BotList';
+import { RemoveBot } from './RemoveBot';
+import { EditMyGroupNickname } from './EditMyGroupNickname';
+import { EditGroupKeyword } from './EditGroupKeyword';
+import { InfoAddFriend } from './InfoAddFriend';
+import { EditAutoDeleteMessage } from './EditAutoDeleteMessage';
+import { EditStopMemberUploadGroupFile } from './EditStopMemberUploadGroupFile';
+import { CreateGroup } from './CreateGroup';
+import { DismissGroup } from './DismissGroup';
+import { AgreeInvite } from './AgreeInvite';
+import { MemberIsRemoved } from './MemberIsRemoved';
+import { Switch } from './Switch';
+import { EventSse } from './EventSse';
+import { EditShopEntry } from './EditShopEntry';
 import { ApiClient } from '../../../network/ApiClient';
 import { Info } from './Info';
 
 export class GroupApi {
+  readonly listMember: ListMember;
+  readonly liveRoom: LiveRoom;
+  readonly instructionList: InstructionList;
+  readonly invite: Invite;
+  readonly removeMember: RemoveMember;
+  readonly gagMember: GagMember;
+  readonly category: Category;
+  readonly recommendList: RecommendList;
+  readonly msgTypeLimit: MsgTypeLimit;
+  readonly editGroup: EditGroup;
+  readonly botList: BotList;
+  readonly removeBot: RemoveBot;
+  readonly editMyGroupNickname: EditMyGroupNickname;
+  readonly editGroupKeyword: EditGroupKeyword;
+  readonly infoAddFriend: InfoAddFriend;
+  readonly editAutoDeleteMessage: EditAutoDeleteMessage;
+  readonly editStopMemberUploadGroupFile: EditStopMemberUploadGroupFile;
+  readonly createGroup: CreateGroup;
+  readonly dismissGroup: DismissGroup;
+  readonly agreeInvite: AgreeInvite;
+  readonly memberIsRemoved: MemberIsRemoved;
+  readonly switch: Switch;
+  readonly eventSse: EventSse;
+  readonly editShopEntry: EditShopEntry;
+
   readonly info: Info;
 
   constructor(client: ApiClient) {
+    this.listMember = new ListMember(client);
+    this.liveRoom = new LiveRoom(client);
+    this.instructionList = new InstructionList(client);
+    this.invite = new Invite(client);
+    this.removeMember = new RemoveMember(client);
+    this.gagMember = new GagMember(client);
+    this.category = new Category(client);
+    this.recommendList = new RecommendList(client);
+    this.msgTypeLimit = new MsgTypeLimit(client);
+    this.editGroup = new EditGroup(client);
+    this.botList = new BotList(client);
+    this.removeBot = new RemoveBot(client);
+    this.editMyGroupNickname = new EditMyGroupNickname(client);
+    this.editGroupKeyword = new EditGroupKeyword(client);
+    this.infoAddFriend = new InfoAddFriend(client);
+    this.editAutoDeleteMessage = new EditAutoDeleteMessage(client);
+    this.editStopMemberUploadGroupFile = new EditStopMemberUploadGroupFile(client);
+    this.createGroup = new CreateGroup(client);
+    this.dismissGroup = new DismissGroup(client);
+    this.agreeInvite = new AgreeInvite(client);
+    this.memberIsRemoved = new MemberIsRemoved(client);
+    this.switch = new Switch(client);
+    this.eventSse = new EventSse(client);
+    this.editShopEntry = new EditShopEntry(client);
     this.info = new Info(client);
   }
 }

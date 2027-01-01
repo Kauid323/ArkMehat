@@ -1,10 +1,86 @@
+import { Banner } from './Banner';
+import { NewList } from './NewList';
+import { BotDetail } from './BotDetail';
+import { BotGroupList } from './BotGroupList';
+import { EditSettingJson } from './EditSettingJson';
+import { WebEditBot } from './WebEditBot';
+import { Board } from './Board';
+import { RemoveFollower } from './RemoveFollower';
+import { RemoveGroup } from './RemoveGroup';
+import { LlmLlmSettingList } from './LlmLlmSettingList';
+import { LlmLlmSettingRefInfo } from './LlmLlmSettingRefInfo';
+import { ResetBotToken } from './ResetBotToken';
+import { CreateBot } from './CreateBot';
+import { EditSubscribedLink } from './EditSubscribedLink';
+import { GetUserSettingsJson } from './GetUserSettingsJson';
+import { SendSettingJson } from './SendSettingJson';
+import { LlmCleanContent } from './LlmCleanContent';
+import { LlmKnowledgeList } from './LlmKnowledgeList';
+import { LlmKnowledgeCreate } from './LlmKnowledgeCreate';
+import { ConsoleMyBots } from './ConsoleMyBots';
+import { GroupPermissionGet } from './GroupPermissionGet';
+import { LlmLlmSettingRefParams } from './LlmLlmSettingRefParams';
+import { GroupPermissionEdit } from './GroupPermissionEdit';
+import { FollowerList } from './FollowerList';
+import { JoinGroupList } from './JoinGroupList';
 import { ApiClient } from '../../../network/ApiClient';
 import { BotInfo } from './BotInfo';
 
 export class BotApi {
+  readonly banner: Banner;
+  readonly newList: NewList;
+  readonly botDetail: BotDetail;
+  readonly botGroupList: BotGroupList;
+  readonly editSettingJson: EditSettingJson;
+  readonly webEditBot: WebEditBot;
+  readonly board: Board;
+  readonly removeFollower: RemoveFollower;
+  readonly removeGroup: RemoveGroup;
+  readonly llmLlmSettingList: LlmLlmSettingList;
+  readonly llmLlmSettingRefInfo: LlmLlmSettingRefInfo;
+  readonly resetBotToken: ResetBotToken;
+  readonly createBot: CreateBot;
+  readonly editSubscribedLink: EditSubscribedLink;
+  readonly getUserSettingsJson: GetUserSettingsJson;
+  readonly sendSettingJson: SendSettingJson;
+  readonly llmCleanContent: LlmCleanContent;
+  readonly llmKnowledgeList: LlmKnowledgeList;
+  readonly llmKnowledgeCreate: LlmKnowledgeCreate;
+  readonly consoleMyBots: ConsoleMyBots;
+  readonly groupPermissionGet: GroupPermissionGet;
+  readonly llmLlmSettingRefParams: LlmLlmSettingRefParams;
+  readonly groupPermissionEdit: GroupPermissionEdit;
+  readonly followerList: FollowerList;
+  readonly joinGroupList: JoinGroupList;
+
   readonly botInfo: BotInfo;
 
   constructor(client: ApiClient) {
+    this.banner = new Banner(client);
+    this.newList = new NewList(client);
+    this.botDetail = new BotDetail(client);
+    this.botGroupList = new BotGroupList(client);
+    this.editSettingJson = new EditSettingJson(client);
+    this.webEditBot = new WebEditBot(client);
+    this.board = new Board(client);
+    this.removeFollower = new RemoveFollower(client);
+    this.removeGroup = new RemoveGroup(client);
+    this.llmLlmSettingList = new LlmLlmSettingList(client);
+    this.llmLlmSettingRefInfo = new LlmLlmSettingRefInfo(client);
+    this.resetBotToken = new ResetBotToken(client);
+    this.createBot = new CreateBot(client);
+    this.editSubscribedLink = new EditSubscribedLink(client);
+    this.getUserSettingsJson = new GetUserSettingsJson(client);
+    this.sendSettingJson = new SendSettingJson(client);
+    this.llmCleanContent = new LlmCleanContent(client);
+    this.llmKnowledgeList = new LlmKnowledgeList(client);
+    this.llmKnowledgeCreate = new LlmKnowledgeCreate(client);
+    this.consoleMyBots = new ConsoleMyBots(client);
+    this.groupPermissionGet = new GroupPermissionGet(client);
+    this.llmLlmSettingRefParams = new LlmLlmSettingRefParams(client);
+    this.groupPermissionEdit = new GroupPermissionEdit(client);
+    this.followerList = new FollowerList(client);
+    this.joinGroupList = new JoinGroupList(client);
     this.botInfo = new BotInfo(client);
   }
 }

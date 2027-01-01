@@ -12,7 +12,7 @@ registerHooks({
     if (specifier === 'yhclient') {
       return { url: pathToFileURL(path.join(root, 'yhclient/src/main/ets/index.ets')).href, shortCircuit: true };
     }
-    if (specifier === '@kit.NetworkKit' || specifier === '@kit.AssetStoreKit') {
+    if (['@kit.NetworkKit', '@kit.CoreFileKit', '@kit.ArkTS'].includes(specifier) || specifier === '@kit.AssetStoreKit') {
       return { url: 'yh-stub:networkkit', shortCircuit: true };
     }
     if (specifier.startsWith('.') && path.extname(specifier) === '') {
@@ -28,12 +28,13 @@ registerHooks({
     if (url === 'yh-stub:networkkit') {
       return {
         format: 'module',
-        source: `export const asset = {}; export const http = { createHttp() { throw new Error('测试不应直接调用 NetworkKit'); } };`,
+        source: `export const hash = {}; export const util = { generateRandomUUID: () => 'test-uuid' }; export const webSocket = {}; export const asset = {}; export const http = { createHttp() { throw new Error('测试不应直接调用 NetworkKit'); } };`,
         shortCircuit: true
       };
     }
     if (url.endsWith('.ets')) {
-      const source = fs.readFileSync(new URL(url), 'utf8');
+      // Node runs the store logic without ArkUI's observation decorators.
+      const source = fs.readFileSync(new URL(url), 'utf8').replace(/@(ObservedV2|Trace|Computed)\b/g, '');
       return {
         format: 'module',
         source: stripTypeScriptTypes(source, { mode: 'transform' }),
@@ -400,6 +401,7 @@ test('T09 应用层不接触底层网络与协议', () => {
 // libprotoc 34.0-rc1, yh-Tpdev/yhchatAPI@cbcb607 src/full.proto, independent of ProtoWriter.
 const wire = Buffer.from('0a0c08ffffffffffffffff7f100112380a0334323110021a0ae4ba91e6b996f09f8c8a2206e4bda0e5a5bd30036080cae2d006720808021a04746573747a09e6b58be8af95e7bea418012203616263', 'hex');
 const json = (data) => ok(Buffer.from(JSON.stringify(data)));
+const { ConversationStore } = await import('../entry/src/main/ets/store/ConversationStore.ets');
 const { ConversationViewModel } = await import('../entry/src/main/ets/viewmodel/ConversationViewModel.ets');
 
 test('protoc 样本：分页与 hash、64 位 track_id、嵌套字段与 emoji', async () => {
@@ -438,16 +440,15 @@ test('邮箱登录 → 会话主界面 → 自动显示全部会话 → 本地�
   assert.deepEqual(JSON.parse(Buffer.from(req.body).toString()), {
     email: 'me@example.org', password: ' a密 🔑 ', platform: 'harmonyos', deviceId: 'install-id'
   });
-  const vm = new ConversationViewModel();
-  vm.attach(session);
-  await vm.load();
+  let vm = new ConversationViewModel(new ConversationStore(session, () => assert.fail("unexpected expiry")));
+  await vm.store.refresh();
   assert.equal(list.requests[0].headers.token, 'mock-a');
   assert.equal(vm.conversations[0].name, '会话1');
   assert.equal(list.requests.length, 2);
   assert.deepEqual(vm.conversations.map(c => c.name), ['会话1', '会话2']);
-  vm.detach();
+  vm.store.dispose();
+  session.dispose();
   assert.equal(session.isActive(), false);
-  assert.deepEqual(vm.conversations, []);
 });
 
 test('错误密码、无凭据与畸形登录响应均拒绝进入主界面', async () => {
@@ -461,20 +462,21 @@ test('错误密码、无凭据与畸形登录响应均拒绝进入主界面', as
 });
 
 test('切换账号时清除旧列表，JSON 失效响应要求重新登录', async () => {
-  const vm = new ConversationViewModel();
-  vm.attach(createSession(new FakeTransport(async () => ok(wire))));
-  await vm.load();
+  let vm = new ConversationViewModel(new ConversationStore(createSession(new FakeTransport(async () => ok(wire))), () => assert.fail("unexpected expiry")));
+  await vm.store.refresh();
   assert.equal(vm.conversations.length, 1);
   const login = new FakeTransport(async () => json({ code: 1, data: { token: 'mock-b' } }));
   const list = new FakeTransport(async () => json({ code: -101, msg: '未登录' }));
   const factory = new sdk.SessionFactory(new FakeProvider([login, list]));
   const session = await factory.loginWithEmail('b@example.org', 'test', 'device');
   assert.equal(session.accountId, 'b@example.org');
-  vm.attach(session);
-  await vm.load();
-  assert.equal(vm.expired, true);
+  vm.store.dispose();
+  let expired = false;
+  vm = new ConversationViewModel(new ConversationStore(session, () => { expired = true; }));
+  await vm.store.refresh();
+  assert.equal(expired, true);
   assert.deepEqual(vm.conversations, []);
-  vm.detach();
+  vm.store.dispose();
 });
 
 test('自动汇总跨页重复项，遇到重复整页停止请求，刷新替换旧数据', async () => {
@@ -483,28 +485,26 @@ test('自动汇总跨页重复项，遇到重复整页停止请求，刷新替�
     const ids = pages.shift();
     return ok(response({ items: ids.map(chatId => conversationItem({ chatId })), total: ids[0] === 'new' ? 1 : 9 }));
   });
-  const vm = new ConversationViewModel();
-  vm.attach(createSession(transport));
-  await vm.load();
+  let vm = new ConversationViewModel(new ConversationStore(createSession(transport), () => assert.fail("unexpected expiry")));
+  await vm.store.refresh();
   assert.deepEqual(vm.conversations.map(c => c.chatId), ['a', 'b', 'c']);
   assert.equal(transport.requests.length, 3);
-  await vm.load();
+  await vm.store.refresh();
   assert.deepEqual(vm.conversations.map(c => c.chatId), ['new']);
   assert.equal(transport.requests.at(-1).body[5], 1);
-  vm.detach();
+  vm.store.dispose();
 });
 
 test('缺失总数时继续获取整页后的会话，后续网络错误保留已显示内容', async () => {
   const items = Array.from({ length: 30 }, (_, i) => conversationItem({ chatId: String(i) }));
   const transport = new FakeTransport(async req => req.body[5] === 1 ? ok(response({ items })) :
     { statusCode: 503, body: new Uint8Array() });
-  const vm = new ConversationViewModel();
-  vm.attach(createSession(transport));
-  await vm.load();
+  let vm = new ConversationViewModel(new ConversationStore(createSession(transport), () => assert.fail("unexpected expiry")));
+  await vm.store.refresh();
   assert.equal(transport.requests.length, 2);
   assert.equal(vm.conversations.length, 30);
-  assert.ok(vm.message.length > 0);
-  vm.detach();
+  assert.ok(vm.store.message.length > 0);
+  vm.store.dispose();
 });
 
 test('自动加载途中切换账号，旧分页返回后不能修改新列表或继续请求', async () => {
@@ -515,18 +515,140 @@ test('自动加载途中切换账号，旧分页返回后不能修改新列表�
     started.resolve();
     return pending.promise;
   });
-  const vm = new ConversationViewModel();
-  vm.attach(createSession(old));
-  const received = [];
-  const loading = vm.load(items => received.push(items.map(c => c.chatId)));
+  const oldSession = createSession(old);
+  let vm = new ConversationViewModel(new ConversationStore(oldSession, () => assert.fail("unexpected expiry")));
+  const oldStore = vm.store;
+  const loading = oldStore.refresh();
   await started.promise;
-  assert.deepEqual(received, [['old']]);
-  vm.attach(createSession(new FakeTransport(async () => ok(wire)), 'new'));
-  await vm.load();
+  assert.deepEqual(oldStore.items.map(c => c.chatId), ['old']);
+  oldStore.dispose();
+  oldSession.dispose();
+  const next = createSession(new FakeTransport(async () => ok(wire)), 'new');
+  vm = new ConversationViewModel(new ConversationStore(next, () => assert.fail('unexpected expiry')));
+  await vm.store.refresh();
   pending.resolve(ok(response({ items: [conversationItem({ chatId: 'late' })], total: 3 })));
   await loading;
-  assert.deepEqual(received, [['old']]);
+  assert.deepEqual(oldStore.items.map(c => c.chatId), ['old']);
   assert.equal(old.requests.length, 2);
   assert.deepEqual(vm.conversations.map(c => c.chatId), ['421']);
-  vm.detach();
+  vm.store.dispose();
+});
+
+test('文档清单：按域名核对分组、路径、方法与认证策略', () => {
+  const session = createSession(new FakeTransport());
+  const rows = fs.readFileSync(path.join(root, 'scripts/yhclient.routes.txt'), 'utf8').trim().split(/\r?\n/);
+  const keys = new Set();
+  for (const row of rows) {
+    const [host, method, route, name, auth] = row.split(' ');
+    assert.ok(!keys.has(host + route), row);
+    keys.add(host + route);
+    const [group, prop] = name.split('.');
+    if (!prop) {
+      assert.equal(typeof sdk.SessionFactory.prototype[group], 'function', row);
+      continue;
+    }
+    const endpoint = session.api[group]?.[prop];
+    assert.equal(typeof endpoint?.execute, 'function', row);
+    if (group === 'media') continue;
+    assert.equal(endpoint.path, route, row);
+    assert.equal(endpoint.method, method, row);
+    assert.equal(endpoint.auth, auth === 'token' ? 'required' : 'none', row);
+  }
+  session.dispose();
+});
+
+test('客户端、Web、七牛和 RSS 查询编码与 token 隔离', async () => {
+  const transport = new FakeTransport(async req => req.url.includes('auto-update') ?
+    ok(Buffer.from('<rss/>')) : json({ code: 1, data: { user: { userId: '1' } } }));
+  const session = createSession(transport);
+  const api = session.api;
+  await api.user.logout.execute({ deviceId: 'abc' });
+  assert.equal((await api.web.userInfo.execute()).user.userId, '1');
+  await api.misc.queryUploadHosts.execute({ ak: 'a&b', bucket: 'x/y' });
+  assert.equal(await api.misc.autoUpdate.execute({ platform: 'windows', userId: 'a b' }), '<rss/>');
+  const [logout, web, query, rss] = transport.requests;
+  assert.deepEqual(JSON.parse(Buffer.from(logout.body)), { 'device-id': 'abc' });
+  assert.equal(logout.headers.token, 'token-1');
+  assert.equal(web.url, 'https://chat-web-go.jwzhd.com/v1/user/info');
+  assert.equal(web.headers.token, 'token-1');
+  assert.equal(query.url, 'https://api.qiniu.com/v4/query?ak=a%26b&bucket=x%2Fy');
+  assert.equal(rss.url, 'https://chat-go.jwzhd.com/v1/misc/auto-update?platform=windows&userId=a%20b');
+  for (const req of [query, rss]) {
+    assert.equal(req.headers.token, undefined);
+    assert.equal(req.body.length, 0);
+  }
+  session.dispose();
+});
+
+test('分页字段、消息序列、重复 @ 与引用内容解码', async () => {
+  const session = createSession(new FakeTransport());
+  const api = session.api;
+  assert.deepEqual([...api.friend.requestList.encodeRequest({ size: 10, page: 2 })], [10,4,8,10,16,2]);
+  assert.deepEqual([...api.group.listMember.encodeRequest({ size: 10, page: 2, groupId: 'g' })], [18,4,8,10,16,2,26,1,103]);
+  const bySeq = api.msg.listMessageBySeq;
+  assert.deepEqual([...bySeq.encodeRequest({ size: 4, sequence: 12, chatType: 2, chatId: 'g', beforeSize: 3, afterSize: 1 })],
+    [16,4,24,12,32,2,42,1,103,48,3,56,1]);
+  const content = new ProtoWriter();
+  content.writeString(1, '正文');
+  content.writeString(6, 'a');
+  content.writeString(6, 'b');
+  content.writeString(8, '引用');
+  const msg = new ProtoWriter();
+  msg.writeString(1, 'id');
+  msg.writeInt32(4, 1);
+  msg.writeMessage(5, content.toBytes());
+  const result = bySeq.decode(response({ items: [msg.toBytes()], total: 21 }));
+  assert.equal(result.total, 21);
+  assert.deepEqual(result.messages[0].content.at, ['a', 'b']);
+  assert.equal(result.messages[0].quote, '引用');
+  assert.throws(() => api.friend.requestList.decode(Uint8Array.from([10,11,16,155,255,255,255,255,255,255,255,255,1])),
+    { kind: 'Auth', businessCode: -101 });
+  session.dispose();
+});
+
+test('SSE 跨字节、跨行、DONE 和会话释放', async () => {
+  const received = [];
+  const transport = new FakeTransport(req => new Promise((resolve, reject) => {
+    req.cancelToken.onCancel(() => reject(new Error('cancelled')));
+    for (const byte of Buffer.from('event: text\r\ndata: 云湖\r\ndata: 😊\r\n\r\ndata: [DONE]\n\ndata: late\n\n')) {
+      req.onChunk(Uint8Array.of(byte));
+    }
+  }));
+  const session = createSession(transport);
+  const speech = session.api.msg.audioToText.execute({ chatType: 2, chatId: 'g', msgId: 'm' }, e => received.push(e));
+  await speech.finished;
+  assert.deepEqual(received, [{ event: 'text', data: '云湖\n😊' }]);
+  const group = session.api.group.eventSse.execute({ groupId: 'a&b' }, () => {});
+  assert.ok(transport.requests[1].url.endsWith('?groupId=a%26b'));
+  assert.equal(transport.requests[1].headers.Accept, 'text/event-stream');
+  session.dispose();
+  await assert.rejects(group.finished, { kind: 'Cancelled' });
+});
+
+test('WebSocket 草稿收发和风险提示按 Any.value 解码', async () => {
+  const { draftPacket, decodeSocket } = await import('../yhclient/src/main/ets/protocol/ws/SocketProto.ets');
+  const draft = JSON.parse(draftPacket('g', '', 'device'));
+  assert.equal(draft.cmd, 'inputInfo');
+  assert.deepEqual(draft.data, { chatId: 'g', input: '', deviceId: 'device' });
+  function packet(command, body) {
+    const head = new ProtoWriter();
+    const any = new ProtoWriter();
+    const envelope = new ProtoWriter();
+    head.writeString(2, command);
+    any.writeMessage(2, body.toBytes());
+    envelope.writeMessage(1, head.toBytes());
+    envelope.writeMessage(2, any.toBytes());
+    return decodeSocket(envelope.toBytes());
+  }
+  const body = new ProtoWriter();
+  body.writeString(1, 'g');
+  body.writeString(2, '草稿');
+  assert.equal(packet('draft_input', body).payload.input, '草稿');
+  const warning = new ProtoWriter();
+  warning.writeString(1, 'g');
+  warning.writeInt32(2, 2);
+  warning.writeString(3, '提示');
+  const event = packet('risk_warning', warning);
+  assert.equal(event.chatType, 2);
+  assert.equal(event.payload.content, '提示');
 });

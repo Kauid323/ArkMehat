@@ -34,7 +34,7 @@ export class ProtoReader {
     return { fieldNumber: fieldNumber, wireType: wireType };
   }
 
-  readVarint(): number {
+  readVarint(low32: boolean = false): number {
     let result = 0;
     let multiplier = 1;
     let count = 0;
@@ -47,7 +47,10 @@ export class ProtoReader {
       if (count === 9 && byte > 1) {
         throw new ApiError(ApiErrorKind.Decode, 'Protobuf varint 超出 64 位');
       }
-      result += (byte & 0x7F) * multiplier;
+      // Negative int32 values use a sign-extended ten-byte varint. Keep the low bits exact.
+      if (!low32 || count < 5) {
+        result += (byte & 0x7F) * multiplier;
+      }
       if ((byte & 0x80) === 0) {
         return result;
       }
@@ -60,7 +63,7 @@ export class ProtoReader {
   }
 
   readInt32(): number {
-    const value = this.readVarint();
+    const value = this.readVarint(true) % 0x100000000;
     if (value > 0x7FFFFFFF) {
       return value - 0x100000000;
     }

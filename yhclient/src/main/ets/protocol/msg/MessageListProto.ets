@@ -1,9 +1,12 @@
+import { readContent } from './MessageContent';
+import type { MessageContent } from './MessageContent';
 import { ProtoReader } from '../ProtoReader';
 import { ProtoWriter } from '../ProtoWriter';
 import { checkResponseHeader, decodeResponseHeader } from '../ResponseHeader';
 import type { ResponseHeaderData } from '../ResponseHeader';
 
 export interface MessageProto {
+  content?: MessageContent;
   msgId: string;
   senderId: string;
   senderType: number;
@@ -68,34 +71,18 @@ function decodeSender(reader: ProtoReader, msg: MessageProto): void {
 }
 
 function decodeContent(reader: ProtoReader, msg: MessageProto): void {
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.wireType === 0 && tag.fieldNumber === 22) {
-      msg.duration = reader.readInt64();
-    } else if (tag.wireType === 0 && tag.fieldNumber === 33) {
-      msg.imageWidth = reader.readInt64();
-    } else if (tag.wireType === 0 && tag.fieldNumber === 34) {
-      msg.imageHeight = reader.readInt64();
-    } else if (tag.wireType !== 2) {
-      reader.skipField(tag.wireType);
-    } else if (tag.fieldNumber === 1) {
-      msg.text = reader.readString();
-    } else if (tag.fieldNumber === 3) {
-      msg.imageUrl = reader.readString();
-    } else if (tag.fieldNumber === 9) {
-      msg.imageName = reader.readString();
-    } else if (tag.fieldNumber === 4) {
-      msg.fileName = reader.readString();
-    } else if (tag.fieldNumber === 8) {
-      msg.quote = reader.readString();
-    } else if (tag.fieldNumber === 11) {
-      msg.postTitle = reader.readString();
-    } else if (tag.fieldNumber === 37 || tag.fieldNumber === 32) {
-      msg.tip = reader.readString();
-    } else {
-      reader.skipField(tag.wireType);
-    }
-  }
+  const content = readContent(reader);
+  msg.content = content;
+  msg.text = content.text ?? '';
+  msg.imageUrl = content.imageUrl ?? '';
+  msg.imageName = content.imageName ?? '';
+  msg.imageWidth = content.imageWidth ?? 0;
+  msg.imageHeight = content.imageHeight ?? 0;
+  msg.fileName = content.fileName ?? '';
+  msg.quote = content.parent ?? '';
+  msg.postTitle = content.postTitle ?? '';
+  msg.duration = content.audioDuration ?? 0;
+  msg.tip = content.tip || content.liveStatusText || '';
 }
 
 function decodeInstruction(reader: ProtoReader): string {
@@ -151,7 +138,13 @@ function decodeItem(reader: ProtoReader): MessageProto {
   return msg;
 }
 
-export function decodeList(bytes: Uint8Array): MessageProto[] {
+export interface MessagePage {
+  items: MessageProto[];
+  total?: number;
+}
+
+export function decodeList(bytes: Uint8Array): MessagePage {
+  let total: number | undefined = undefined;
   const reader = new ProtoReader(bytes);
   let header: ResponseHeaderData | undefined = undefined;
   const items: MessageProto[] = [];
@@ -161,12 +154,14 @@ export function decodeList(bytes: Uint8Array): MessageProto[] {
       header = decodeResponseHeader(reader.readBytes());
     } else if (tag.fieldNumber === 2 && tag.wireType === 2) {
       items.push(decodeItem(new ProtoReader(reader.readBytes())));
+    } else if (tag.fieldNumber === 3 && tag.wireType === 0) {
+      total = reader.readInt32();
     } else {
       reader.skipField(tag.wireType);
     }
   }
   checkResponseHeader(header);
-  return items;
+  return { items: items, total: total };
 }
 
 export class PushProto {

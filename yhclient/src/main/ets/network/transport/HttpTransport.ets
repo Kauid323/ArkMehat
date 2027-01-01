@@ -10,6 +10,7 @@ export interface UploadForm {
 
 export interface TransportRequest {
   form?: UploadForm;
+  onChunk?: (bytes: Uint8Array) => void;
   url: string;
   method: HttpMethod;
   headers: Record<string, string>;

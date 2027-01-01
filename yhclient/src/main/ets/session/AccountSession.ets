@@ -39,6 +39,10 @@ export class AccountSession implements SessionScope {
     }
   }
 
+  sendDraft(chatId: string, input: string): Promise<boolean> {
+    return this.active ? this.live.sendDraft(chatId, input) : Promise.resolve(false);
+  }
+
   isActive(): boolean {
     return this.active;
   }

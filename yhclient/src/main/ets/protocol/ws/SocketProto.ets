@@ -1,3 +1,5 @@
+import { CommonMessage, MsgInput, readLivePayload } from './LivePayload';
+import type { LivePayload } from './LivePayload';
 import { util } from '@kit.ArkTS';
 import { decodeUtf8 } from '../Utf8';
 import { ProtoReader } from '../ProtoReader';
@@ -29,7 +31,14 @@ export function heartbeatPacket(): string {
   return JSON.stringify(heartbeat);
 }
 
+export function draftPacket(chatId: string, input: string, deviceId: string): string {
+  const data: Record<string, string> = { chatId: chatId, input: input, deviceId: deviceId };
+  const command: Command = { seq: util.generateRandomUUID().replace(/-/g, ''), cmd: 'inputInfo', data: data };
+  return JSON.stringify(command);
+}
+
 export class SocketPacket {
+  payload?: LivePayload;
   command: string = '';
   chatId: string = '';
   recvId: string = '';
@@ -73,7 +82,7 @@ function decodeStream(bytes: Uint8Array, packet: SocketPacket): void {
 export function decodeSocket(bytes: Uint8Array): SocketPacket {
   const packet = new SocketPacket();
   const reader = new ProtoReader(bytes);
-  let payload = new Uint8Array(0);
+  let payload: Uint8Array = new Uint8Array(0);
   while (!reader.isEnd()) {
     const tag = reader.readTag();
     if (tag.wireType === 2 && tag.fieldNumber === 1) {
@@ -99,6 +108,14 @@ export function decodeSocket(bytes: Uint8Array): SocketPacket {
       packet.msgId = push.item.msgId;
       packet.message = push.item;
       break;
+    default:
+      packet.payload = readLivePayload(packet.command, payload);
+      if (packet.payload && !(packet.payload instanceof CommonMessage)) {
+        packet.chatId = packet.payload.chatId;
+        if (!(packet.payload instanceof MsgInput)) {
+          packet.chatType = packet.payload.chatType;
+        }
+      }
   }
   return packet;
 }

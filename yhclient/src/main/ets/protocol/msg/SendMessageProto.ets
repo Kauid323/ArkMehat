@@ -1,14 +1,33 @@
+import { writeContent } from './MessageContent';
+import type { MessageContent } from './MessageContent';
 import { ProtoReader } from '../ProtoReader';
 import { ProtoWriter } from '../ProtoWriter';
 import { checkResponseHeader, decodeResponseHeader } from '../ResponseHeader';
 import type { ResponseHeaderData } from '../ResponseHeader';
 import type { SentAttachment } from '../../api/qiniu/UploadObject';
 
-export function encodeMessage(msgId: string, chatId: string, chatType: number, text: string,
-  attachment?: SentAttachment): Uint8Array {
+export interface OutgoingMessage {
+  msgId: string;
+  chatId: string;
+  chatType: number;
+  text: string;
+  attachment?: SentAttachment;
+  instructionId?: number;
+  parentId?: string;
+  contentType?: number;
+  content?: MessageContent;
+}
+
+export function encodeMessage(request: OutgoingMessage): Uint8Array {
+  const attachment = request.attachment;
   const content = new ProtoWriter();
+  if (request.content) {
+    writeContent(content, request.content);
+  }
   if (!attachment) {
-    content.writeString(1, text);
+    if (request.content?.text === undefined && (request.text || !request.content)) {
+      content.writeString(1, request.text);
+    }
   } else if (attachment.type === 2) {
     content.writeString(9, attachment.key);
     content.writeInt64(18, attachment.size);
@@ -18,15 +37,29 @@ export function encodeMessage(msgId: string, chatId: string, chatType: number, t
     content.writeString(4, attachment.name);
     content.writeString(5, attachment.key);
     content.writeInt64(18, attachment.size);
+  } else if (attachment.type === 11) {
+    content.writeString(21, attachment.key);
+    if (attachment.duration !== undefined) {
+      content.writeInt64(22, attachment.duration);
+    }
   } else {
     content.writeString(19, attachment.key);
+    if (attachment.duration !== undefined) {
+      content.writeInt64(20, attachment.duration);
+    }
   }
   const writer = new ProtoWriter();
-  writer.writeString(2, msgId);
-  writer.writeString(3, chatId);
-  writer.writeInt32(4, chatType);
+  writer.writeString(2, request.msgId);
+  writer.writeString(3, request.chatId);
+  writer.writeInt32(4, request.chatType);
   writer.writeMessage(5, content.toBytes());
-  writer.writeInt32(6, attachment?.type ?? 1);
+  writer.writeInt32(6, attachment?.type ?? request.contentType ?? 1);
+  if (request.instructionId !== undefined) {
+    writer.writeInt64(7, request.instructionId);
+  }
+  if (request.parentId) {
+    writer.writeString(8, request.parentId);
+  }
   if (attachment) {
     const media = new ProtoWriter();
     media.writeString(1, attachment.key);

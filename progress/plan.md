@@ -6,6 +6,13 @@
 
 ## 1. 目标、边界与当前基线
 
+### yhclient 接口覆盖（2027-01-01）
+
+- 按 [云湖客户端文档](https://yh-api.yyyyt.top/api/v1/) 统计，30 个分组共 228 个去重路径（含七牛查询），另有 16 个 Web 路由。按域名分开统计；重复的 group/live-room 只计一次。方法、入口和认证见 [路由清单](../scripts/yhclient.routes.txt)。
+- 会话接口从 session.api 调用；未登录接口使用 SessionFactory.publicApi() 并在结束后 dispose()。邮件、验证码、Web 凭据登录由 SessionFactory 管理；上传凭证由 media.upload 内部使用。
+- JSON、Protobuf、群事件与语音转写 SSE、RSS、WebSocket 草稿和推送均有 SDK 入口。check-version-mobile 仅有方法与路径，保留原始响应；商城入口状态和表情上传凭证未给出路径，待文档补充。
+- 离线校验：node --test scripts/yhclient.test.mjs。路由注册检查不代表逐接口线上联调；应用页面接入和真机验证单独验收。
+
 ### 1.1 产品目标
 
 做一个可登录云湖账号、查看会话、收发消息、离线查看历史、断线后恢复同步的原生聊天客户端。应用和可复用的云湖客户端 SDK 同仓维护，但版本、构建产物和依赖方向独立。

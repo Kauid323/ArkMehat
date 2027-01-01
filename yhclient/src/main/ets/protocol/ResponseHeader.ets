@@ -29,7 +29,7 @@ export function checkResponseHeader(header: ResponseHeaderData | undefined): voi
   if (!header) {
     throw new ApiError(ApiErrorKind.Decode, '响应缺少状态头');
   }
-  if (header.code === 2) {
+  if (header.code === 2 || header.code === -101) {
     throw new ApiError(ApiErrorKind.Auth, header.message || '登录已失效', 0, header.code);
   }
   if (header.code !== 1) {

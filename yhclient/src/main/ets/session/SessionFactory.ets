@@ -1,3 +1,6 @@
+import { VerificationLogin } from '../api/v1/user/VerificationLogin';
+import { UserGetToken } from '../api/v1/web/UserGetToken';
+import { PublicApi } from '../api/PublicApi';
 import { UserApi } from '../api/v1/user/UserApi';
 import { clearLogin, readLogin, saveLogin } from './SessionVault';
 import { LoginApi } from '../api/v1/user/LoginApi';
@@ -18,6 +21,39 @@ export class SessionFactory {
       this.provider = provider;
     } else {
       this.provider = new NativeTransportProvider();
+    }
+  }
+
+  publicApi(): PublicApi {
+    return new PublicApi(new ApiClient(HostConfig.CHAT, '', this.provider.create()));
+  }
+
+  async loginWithVerification(mobile: string, captcha: string, deviceId: string,
+    remember: boolean = false): Promise<SessionScope> {
+    const client = new ApiClient(HostConfig.CHAT, '', this.provider.create());
+    try {
+      const result = await new VerificationLogin(client).execute({
+        mobile: mobile.trim(), captcha: captcha.trim(), deviceId: deviceId, platform: 'harmonyos'
+      });
+      if (!result || typeof result.token !== 'string' || !result.token.trim()) {
+        throw new ApiError(ApiErrorKind.Decode, '登录响应缺少凭据');
+      }
+      return await this.loginWithToken(result.token, remember);
+    } finally {
+      client.dispose();
+    }
+  }
+
+  async loginWithWebToken(token: string, remember: boolean = false): Promise<SessionScope> {
+    const client = new ApiClient(HostConfig.CHAT, '', this.provider.create());
+    try {
+      const result = await new UserGetToken(client).execute({ token: token });
+      if (!result || typeof result.token !== 'string' || !result.token.trim()) {
+        throw new ApiError(ApiErrorKind.Decode, '登录响应缺少凭据');
+      }
+      return await this.loginWithToken(result.token, remember);
+    } finally {
+      client.dispose();
     }
   }
 

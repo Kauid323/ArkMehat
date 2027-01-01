@@ -1,15 +1,9 @@
 import { ProtoEndpoint } from '../../../network/ProtoEndpoint';
 import { AuthPolicy, HttpMethod } from '../../../network/RequestContext';
-import type { SentAttachment } from '../../qiniu/UploadObject';
+import type { OutgoingMessage } from '../../../protocol/msg/SendMessageProto';
 import { encodeMessage, decodeSequence } from '../../../protocol/msg/SendMessageProto';
 
-export interface SendMessageRequest {
-  chatId: string;
-  chatType: number;
-  msgId: string;
-  text: string;
-  attachment?: SentAttachment;
-}
+export type SendMessageRequest = OutgoingMessage;
 
 export interface SendMessageResult {
   sequence: number;
@@ -21,7 +15,7 @@ export class SendMessage extends ProtoEndpoint<SendMessageRequest, SendMessageRe
   readonly auth: AuthPolicy = AuthPolicy.Required;
 
   encodeRequest(request: SendMessageRequest): Uint8Array {
-    return encodeMessage(request.msgId, request.chatId, request.chatType, request.text, request.attachment);
+    return encodeMessage(request);
   }
 
   decodeProto(bytes: Uint8Array): SendMessageResult {

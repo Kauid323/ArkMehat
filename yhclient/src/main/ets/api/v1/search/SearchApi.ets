@@ -5,7 +5,8 @@ import { checkJsonResponse } from '../JsonResult';
 
 export interface SearchHit { friendId: string; friendType: number; nickname: string; name: string; avatarUrl: string; hit: number; }
 export interface HomeSearchRequest { word: string; }
-export interface HomeSearchResult { list: Array<{ title: string; list: SearchHit[] | null }>; }
+export interface SearchSection { title: string; list: SearchHit[] | null; }
+export interface HomeSearchResult { list: SearchSection[]; }
 interface HomeSearchWire { code: number; msg?: string; data?: HomeSearchResult; }
 export class HomeSearch extends JsonEndpoint<HomeSearchRequest, HomeSearchWire, HomeSearchResult> {
   readonly path = '/v1/search/home-search'; readonly method = HttpMethod.POST; readonly auth = AuthPolicy.Required;
@@ -13,7 +14,8 @@ export class HomeSearch extends JsonEndpoint<HomeSearchRequest, HomeSearchWire, 
 }
 export interface ChatSearchRequest { word: string; chatId: string; chatType: number; type: string; size: number; time: number; direction: number; }
 export interface ChatSearchItem { id: string; sequence: number; chatId: string; chatType: number; name: string; avatarUrl: string; content: string; type: string; time: number; timeText: string; }
-interface ChatSearchWire { code: number; msg?: string; data?: { list: ChatSearchItem[] }; }
+interface ChatSearchData { list: ChatSearchItem[]; }
+interface ChatSearchWire { code: number; msg?: string; data?: ChatSearchData; }
 export class ChatSearch extends JsonEndpoint<ChatSearchRequest, ChatSearchWire, ChatSearchItem[]> {
   readonly path = '/v1/search/chat-search'; readonly method = HttpMethod.POST; readonly auth = AuthPolicy.Required;
   mapResponse(response: ChatSearchWire): ChatSearchItem[] { checkJsonResponse(response, '聊天记录搜索失败'); return response.data?.list ?? []; }

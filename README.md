@@ -4,6 +4,8 @@
 
 ArkMehat 是第三方云湖客户端，使用 HarmonyOS 原生 ArkTS 和 ArkUI。应用包名为 `ark.third.yhchat`。`entry` 是应用，`yhclient` 是可单独构建的云湖客户端 HAR。
 
+SDK：[路由清单](scripts/yhclient.routes.txt)（域、方法、路径、调用入口、认证） · [覆盖范围与验证状态](progress/plan.md#yhclient-接口覆盖2027-01-01)。
+
 ## 构建
 
 目标 HarmonyOS API 26，最低 HarmonyOS 6.1.1（API 24）。使用与工作流一致的 `ghcr.io/honjow/harmonyos-build-env:26.0-api26` 或带 API 26 SDK、OHPM 和 Hvigor 的本地工具链。在仓库根目录执行：

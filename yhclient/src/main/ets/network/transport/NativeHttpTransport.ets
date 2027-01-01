@@ -49,6 +49,36 @@ export class NativeHttpTransport implements HttpTransport {
           request.body.byteOffset + request.body.byteLength
         ) as ArrayBuffer;
       }
+      if (request.onChunk) {
+        return await new Promise<TransportResponse>((resolve, reject) => {
+          let status = 0;
+          let ended = false;
+          const finish = () => {
+            if (ended && status > 0) {
+              resolve({ statusCode: status, body: new Uint8Array(0) });
+            }
+          };
+          request.cancelToken.onCancel(() => { reject(new ApiError(ApiErrorKind.Cancelled, '订阅已取消')); });
+          client.on('dataReceive', (data: ArrayBuffer) => {
+            if (!cancelled) {
+              try {
+                request.onChunk?.(new Uint8Array(data));
+              } catch (error) {
+                reject(error instanceof ApiError ? error : new ApiError(ApiErrorKind.Decode, '事件解析失败'));
+              }
+            }
+          });
+          client.on('dataEnd', () => {
+            ended = true;
+            finish();
+          });
+          options.readTimeout = 60000;
+          client.requestInStream(request.url, options).then((code: number) => {
+            status = code;
+            finish();
+          }).catch((error: Error) => { reject(error); });
+        });
+      }
       const response = await client.request(request.url, options);
       if (cancelled || request.cancelToken.isCancelled()) {
         throw new ApiError(ApiErrorKind.Cancelled, '请求已取消');
@@ -59,6 +89,9 @@ export class NativeHttpTransport implements HttpTransport {
       const buffer = response.result as ArrayBuffer;
       return { statusCode: response.responseCode, body: new Uint8Array(buffer) };
     } catch (error) {
+      if (cancelled) {
+        throw new ApiError(ApiErrorKind.Cancelled, '请求已取消');
+      }
       if (error instanceof ApiError) {
         throw error;
       }

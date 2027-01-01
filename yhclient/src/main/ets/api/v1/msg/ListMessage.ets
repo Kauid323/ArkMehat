@@ -1,3 +1,4 @@
+import type { MessageContent } from '../../../protocol/msg/MessageContent';
 import { HostConfig } from '../../../network/HostConfig';
 import { ProtoEndpoint } from '../../../network/ProtoEndpoint';
 import { AuthPolicy, HttpMethod } from '../../../network/RequestContext';
@@ -12,6 +13,7 @@ export interface ListMessageRequest {
 }
 
 export interface ChatMessage {
+  content?: MessageContent;
   msgId: string;
   sequence: number;
   senderId: string;
@@ -33,6 +35,7 @@ export interface ChatMessage {
 
 export interface ListMessageResult {
   messages: ChatMessage[];
+  total?: number;
 }
 
 function displayText(msg: MessageProto): string {
@@ -58,6 +61,7 @@ export function mapMessage(msg: MessageProto): ChatMessage {
   const imageUrl = msg.contentType === 2 && !msg.recallTime ?
     HostConfig.messageImageUrl(msg.imageUrl) || HostConfig.messageImageUrl(msg.imageName) : '';
   return {
+    content: msg.recallTime ? undefined : msg.content,
     imageUrl: imageUrl, imageWidth: msg.imageWidth, imageHeight: msg.imageHeight,
     msgId: msg.msgId, sequence: msg.sequence, senderId: msg.senderId, senderType: msg.senderType,
     nickname: msg.nickname || msg.senderId, avatarUrl: msg.avatarUrl, position: msg.position,
@@ -69,13 +73,14 @@ export function mapMessage(msg: MessageProto): ChatMessage {
 
 export function mapMessages(bytes: Uint8Array): ListMessageResult {
   const messages: ChatMessage[] = [];
-  for (const msg of decodeList(bytes)) {
+  const page = decodeList(bytes);
+  for (const msg of page.items) {
     if (!msg.msgId && !msg.sequence) {
       continue;
     }
     messages.push(mapMessage(msg));
   }
-  return { messages: messages };
+  return { messages: messages, total: page.total };
 }
 
 export class ListMessage extends ProtoEndpoint<ListMessageRequest, ListMessageResult> {

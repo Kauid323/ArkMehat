@@ -21,15 +21,17 @@ export class ApiClient {
 
   async send<Res>(path: string, method: HttpMethod, body: Uint8Array, auth: AuthPolicy,
     contentType: string, decoder: ResponseDecoder<Res>, target: RequestTarget = RequestTarget.Chat,
-    form?: UploadForm): Promise<Res> {
+    form?: UploadForm, cancellation?: CancelToken, onChunk?: (bytes: Uint8Array) => void): Promise<Res> {
     if (this.disposed) {
       throw new ApiError(ApiErrorKind.Cancelled, '会话已释放');
     }
-    const cancelToken = new CancelToken();
+    const cancelToken = cancellation ?? new CancelToken();
     this.activeRequests.push(cancelToken);
     const context = new RequestContext(path, method, auth, cancelToken);
     try {
       const headers: Record<string, string> = {};
+      const service = target === RequestTarget.Chat || target === RequestTarget.Web;
+      const base = target === RequestTarget.Web ? 'https://chat-web-go.jwzhd.com' : this.baseUrl;
       const isCdn = target === RequestTarget.Cdn;
       const upload = target === RequestTarget.Upload;
       if (isCdn) {
@@ -37,18 +39,23 @@ export class ApiClient {
       } else {
         headers['Content-Type'] = contentType;
       }
-      if (target === RequestTarget.Chat && context.auth === AuthPolicy.Required) {
+      if (service && context.auth === AuthPolicy.Required) {
         if (this.token.length === 0) {
           throw new ApiError(ApiErrorKind.Auth, '缺少认证凭据');
         }
         headers['token'] = this.token;
       }
+      if (onChunk) {
+        headers['Accept'] = 'text/event-stream';
+      }
       const request: TransportRequest = {
-        url: upload ? HostConfig.uploadUrl(context.path) : isCdn ? HostConfig.cdnUrl(context.path) : this.baseUrl + context.path,
+        url: upload ? HostConfig.uploadUrl(context.path) : isCdn ? HostConfig.cdnUrl(context.path) :
+          target === RequestTarget.Query ? context.path : base + context.path,
         method: context.method,
         headers: headers,
         body: body,
         form: form,
+        onChunk: onChunk,
         timeoutMs: upload ? 180000 : this.timeoutMs,
         cancelToken: cancelToken
       };
@@ -56,7 +63,7 @@ export class ApiClient {
       if (this.disposed || cancelToken.isCancelled()) {
         throw new ApiError(ApiErrorKind.Cancelled, '请求已取消');
       }
-      if (target === RequestTarget.Chat && response.statusCode === 401) {
+      if (service && response.statusCode === 401) {
         throw new ApiError(ApiErrorKind.Auth, '登录已失效，请重新登录', 401);
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -82,6 +89,9 @@ export class ApiClient {
     try {
       return await this.transport.send(request);
     } catch (error) {
+      if (request.cancelToken.isCancelled()) {
+        throw new ApiError(ApiErrorKind.Cancelled, '请求已取消');
+      }
       if (error instanceof ApiError) {
         throw error;
       }

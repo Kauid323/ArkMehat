@@ -1,7 +1,8 @@
+import type { LivePayload } from '../protocol/ws/LivePayload';
 import { webSocket } from '@kit.NetworkKit';
 import { HostConfig } from './HostConfig';
 import { ApiError, ApiErrorKind } from './ApiError';
-import { decodeSocket, heartbeatPacket, loginPacket } from '../protocol/ws/SocketProto';
+import { decodeSocket, draftPacket, heartbeatPacket, loginPacket } from '../protocol/ws/SocketProto';
 import type { SocketPacket } from '../protocol/ws/SocketProto';
 import { mapMessage } from '../api/v1/msg/ListMessage';
 import type { ChatMessage } from '../api/v1/msg/ListMessage';
@@ -14,6 +15,7 @@ export interface LiveEvent {
   msgId: string;
   delta: string;
   message?: ChatMessage;
+  payload?: LivePayload;
 }
 
 export interface LiveListener {
@@ -48,6 +50,15 @@ export class YunhuSocket {
     this.listener = listener;
     this.deviceId = deviceId;
     this.connect();
+  }
+
+  async sendDraft(chatId: string, input: string): Promise<boolean> {
+    const socket = this.socket;
+    if (!socket || !this.ready) {
+      return false;
+    }
+    const sent = await socket.send(draftPacket(chatId, input, this.deviceId));
+    return sent && socket === this.socket;
   }
 
   private async connect(): Promise<void> {
@@ -142,7 +153,7 @@ export class YunhuSocket {
     const cmd = packet.command;
     const ack = cmd === 'heartbeat_ack';
     if (!ack && cmd !== 'push_message' && cmd !== 'edit_message' && cmd !== 'blocked_message' &&
-      cmd !== 'stream_message' && cmd !== 'recall_message' && cmd !== 'updateChatName' && cmd !== 'updateChatAvatar') {
+      cmd !== 'stream_message' && cmd !== 'recall_message' && cmd !== 'invite_apply' && !packet.payload) {
       return;
     }
     this.lastAck = Date.now();
@@ -152,7 +163,7 @@ export class YunhuSocket {
       this.listener?.connected(this.userId);
     }
     if (!ack) {
-      this.listener?.receive({ command: cmd, chatId: packet.chatId, chatType: packet.chatType,
+      this.listener?.receive({ command: cmd, payload: packet.payload, chatId: packet.chatId, chatType: packet.chatType,
         recvId: packet.recvId, msgId: packet.msgId, delta: packet.delta, message: packet.message ? mapMessage(packet.message) : undefined });
     }
   }

@@ -1,3 +1,5 @@
+import { QiniuTokenAudio } from '../v1/misc/QiniuTokenAudio';
+import { QiniuTokenGroupDisk } from '../v1/misc/QiniuTokenGroupDisk';
 import { hash } from '@kit.CoreFileKit';
 import { ApiClient } from '../../network/ApiClient';
 import { ApiError, ApiErrorKind } from '../../network/ApiError';
@@ -12,10 +14,13 @@ import { FileTicket } from '../v1/misc/FileTicket';
 export enum AttachmentType {
   Image = 2,
   File = 4,
-  Video = 10
+  Video = 10,
+  Audio = 11
 }
 
 export interface UploadSource {
+  groupDisk?: boolean;
+  duration?: number;
   type: AttachmentType;
   name: string;
   path: string;
@@ -27,6 +32,7 @@ export interface UploadSource {
 }
 
 export interface SentAttachment {
+  duration?: number;
   type: AttachmentType;
   name: string;
   key: string;
@@ -69,7 +75,12 @@ export class UploadObject {
   async execute(source: UploadSource, onProgress?: (percent: number) => void): Promise<SentAttachment> {
     const video = source.type === AttachmentType.Video;
     const file = source.type === AttachmentType.File;
-    const ticket = video ? new VideoTicket(this.client) : file ? new FileTicket(this.client) : new ImageTicket(this.client);
+    if (source.groupDisk && !file) {
+      throw new ApiError(ApiErrorKind.Encode, '群文件上传需要文件类型');
+    }
+    const ticket = source.groupDisk ? new QiniuTokenGroupDisk(this.client) :
+      source.type === AttachmentType.Audio ? new QiniuTokenAudio(this.client) :
+      video ? new VideoTicket(this.client) : file ? new FileTicket(this.client) : new ImageTicket(this.client);
     const digest = (await hash.hash(source.path, 'md5')).toLowerCase();
     const key = (file ? 'disk/' : '') + digest + '.' + (source.extension || 'dat');
     const token = await ticket.execute();
@@ -80,7 +91,7 @@ export class UploadObject {
       throw new ApiError(ApiErrorKind.Decode, '上传结果与所选附件不一致');
     }
     return {
-      type: source.type, name: source.name, size: source.size, mime: source.mime, extension: source.extension,
+      type: source.type, duration: source.duration, name: source.name, size: source.size, mime: source.mime, extension: source.extension,
       key: key, hash: receipt.hash, width: receipt.avinfo?.video?.width || source.width,
       height: receipt.avinfo?.video?.height || source.height,
       imageUrl: source.type === AttachmentType.Image ? HostConfig.messageImageUrl(key) : ''

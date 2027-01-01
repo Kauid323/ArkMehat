@@ -5,6 +5,8 @@ import { ApiClient } from '../network/ApiClient';
 import { ConversationApi } from './v1/conversation/ConversationApi';
 import { MediaApi } from './media/MediaApi';
 import { UserApi } from './v1/user/UserApi';
+import { FriendApi } from './v1/friend/FriendApi';
+import { SearchApi } from './v1/search/SearchApi';
 
 export class YunhuApi {
   readonly bot: BotApi;
@@ -13,6 +15,8 @@ export class YunhuApi {
   readonly media: MediaApi;
   readonly user: UserApi;
   readonly conversation: ConversationApi;
+  readonly friend: FriendApi;
+  readonly search: SearchApi;
 
   constructor(client: ApiClient) {
     this.bot = new BotApi(client);
@@ -21,5 +25,7 @@ export class YunhuApi {
     this.media = new MediaApi(client);
     this.user = new UserApi(client);
     this.conversation = new ConversationApi(client);
+    this.friend = new FriendApi(client);
+    this.search = new SearchApi(client);
   }
 }

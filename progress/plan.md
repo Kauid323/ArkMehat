@@ -340,6 +340,7 @@ WebSocket 事件
 - [ ] 冷启动先读缓存再刷新；验证账号 A/B 切换不串数据、退出后无残留订阅。
 - [x] 新增 `ConversationApi.dismissNotification`（JSON，聊天页面可见且位于底部时提交已读）。
 - [ ] 按“一文件一端点”增加 `sortChange` 等已核对端点。
+- [x] 接入会话排序/删除、消息撤回、联系人申请/删除/免打扰，以及首页和聊天记录搜索端点；均注册到 `YunhuApi`。
 
 ### P2 · 消息收发与同步
 
@@ -351,7 +352,7 @@ WebSocket 事件
 - [x] 原图拒绝单指平移识别，将横滑交给 Swiper；放大后平移。阅读历史时从按下到惯性结束暂停自动回底，WS 与补拉原地更新列表。待真机验证。
 - [x] 图片、视频、拍照和文件发送：系统选择器单选，yhclient 分端点申请上传凭证，NetworkKit multipart 上传后校验回执，再携带 MediaInfo 发送。消息结果未知时按原 ID 查询，手动重试复用上传结果。
 - [x] 选择附件后先插入本地气泡，准备时显示遮罩和等待环，上传时按 NetworkKit dataSendProgress 显示环形进度，确认后按原 ID 合并。占位行不参与已读、分页和发送结果查询。
-- [ ] 新增 RecallMsg、ListMessageBySeq、其他多媒体收发；真机确认附件上传、重试去重及图片交互。
+- [x] 新增 `RecallMsg` 撤回端点；`ListMessageBySeq`、其他多媒体收发和真机确认仍待完成。
 - [x] 账号级 WebSocket 与 Sync：按云湖协议以 JSON 登录、发送心跳，用 WSHeader.cmd 和 Any.value 解码二进制推送。断线退避重连，账号释放时取消连接和同步。
 - [x] 参考 [Yhchat_MD3](https://github.com/Kauid323/Yhchat_MD3) 的私聊路由与编辑合并，区分收件人和对方 ID；按消息 ID 追加流式片段，合并撤回、屏蔽与编辑。会话摘要、顺序、未读和 @ 状态以合并请求后的服务端列表为准。
 - [x] 内存 ConversationStore 与每个已打开会话的 ChatSync 游标：重连后按 previous_msg_id 补拉到上次确认的位置，合并后推进；持久化仍归 P1。

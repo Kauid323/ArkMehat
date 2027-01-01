@@ -1,5 +1,7 @@
 import { Motion } from './Motion';
 import type { ChatMessage } from 'yhclient';
+import type { Mention, MessagePart } from '../store/Mentions';
+import type { ChatViewModel } from '../viewmodel/ChatViewModel';
 import { PendingMessage, messageKey } from '../store/MessageStore';
 import { UploadPreview } from './UploadPreview';
 import { Avatar } from './Avatar';
@@ -43,6 +45,34 @@ class QuoteParts {
 @ComponentV2
 export struct MessageRow {
   @Require @Param item: ChatMessage;
+  @Require @Param model: ChatViewModel;
+  @Event onMention: (target: Mention) => void = () => {};
+  @Local parts: MessagePart[] = [];
+  private mentionVersion: number = 0;
+
+  aboutToAppear(): void {
+    this.resolveMentions();
+  }
+
+  aboutToDisappear(): void {
+    this.mentionVersion++;
+  }
+
+  @Monitor('item')
+  resolveMentions(): void {
+    const version = ++this.mentionVersion;
+    const row = this.item;
+    if (this.parts.length) {
+      this.parts = [];
+    }
+    if (!row.recalled && row.content?.at?.length && row.text.includes('@')) {
+      this.model.mentions.resolve(row, this.model.store.items).then((parts: MessagePart[]) => {
+        if (version === this.mentionVersion && this.item === row) {
+          this.parts = parts;
+        }
+      });
+    }
+  }
   @Require @Param selfId: string;
   @Param groupChat: boolean = false;
   @Param peerAvatar: string = '';
@@ -159,13 +189,33 @@ export struct MessageRow {
             Stack() {
               ChatImage({ url: this.item.imageUrl, preview: true, menu: () => { this.messageMenu(); },
                 onOpen: () => { this.onImage(this.item); } })
-            }.width(Math.min(170, 196 * this.aspect)).aspectRatio(this.aspect).borderRadius(Motion.field).clip(true)
+            }.width(this.item.contentType === 7 ? 120 : Math.min(170, 196 * this.aspect))
+            .aspectRatio(this.aspect).borderRadius(Motion.field).clip(true)
             .geometryTransition('photo:' + messageKey(this.item), { follow: true }).transition(TransitionEffect.OPACITY)
           } else if (this.fileInfo && this.fileTask) {
             FileCard({ info: this.fileInfo, task: this.fileTask, mine: this.rightSide })
               .bindContextMenu(this.messageMenu(), ResponseType.LongPress)
           } else {
-            Text(this.item.text, { controller: this.textController })
+            Text(undefined, { controller: this.textController }) {
+              if (this.parts.length) {
+                ForEach(this.parts, (part: MessagePart) => {
+                  if (part.target) {
+                    Span(part.text).fontWeight(FontWeight.Medium)
+                      .fontColor(this.rightSide ? Color.White : $r('app.color.accent_solid'))
+                      .decoration({ type: TextDecorationType.Underline })
+                      .onClick(() => {
+                        if (part.target) {
+                          this.onMention(part.target);
+                        }
+                      })
+                  } else {
+                    Span(part.text)
+                  }
+                }, (part: MessagePart, index: number) => index + ':' + (part.target?.id ?? '') + ':' + part.text)
+              } else {
+                Span(this.item.text)
+              }
+            }
               .fontSize(Motion.body).wordBreak(WordBreak.BREAK_WORD)
               .copyOption(CopyOptions.LocalDevice).textSelectable(TextSelectableMode.SELECTABLE_FOCUSABLE)
               .draggable(true).editMenuOptions(this.textMenu)

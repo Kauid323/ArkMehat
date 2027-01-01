@@ -4,11 +4,21 @@ import { exportImage } from '../storage/ImageExport';
 import type { ChatMessage } from 'yhclient';
 import { ChatImage } from '../components/ChatImage';
 import { MessageStore, messageKey } from '../store/MessageStore';
+import type { Sticker } from '../store/Stickers';
+
+export interface ViewerPhoto {
+  key: string;
+  imageUrl: string;
+  sticker?: Sticker;
+}
 
 @ComponentV2
 export struct ImageViewer {
   @Require @Param store: MessageStore;
   @Require @Param initialKey: string;
+  @Param gallery?: ViewerPhoto[];
+  @Param canSend: boolean = false;
+  @Event onSend: (sticker: Sticker) => void = () => {};
   @Event onClose: () => void = () => {};
   @Consumer() images: ImageStore = new ImageStore();
   @Consumer() statusInset: number = 0;
@@ -30,13 +40,15 @@ export struct ImageViewer {
   private viewportHeight: number = 0;
 
   @Computed
-  get photos(): ChatMessage[] {
-    return this.store.items.filter((item: ChatMessage) => !!item.imageUrl && !item.recalled && item.position !== 'center');
+  get photos(): ViewerPhoto[] {
+    return this.gallery ?? this.store.items.filter((item: ChatMessage) =>
+      !!item.imageUrl && !item.recalled && item.position !== 'center')
+      .map((item: ChatMessage): ViewerPhoto => { return { key: messageKey(item), imageUrl: item.imageUrl ?? '' }; });
   }
 
   @Computed
   get currentIndex(): number {
-    return this.photos.findIndex((item: ChatMessage) => messageKey(item) === (this.selected || this.initialKey));
+    return this.photos.findIndex((item: ViewerPhoto) => item.key === (this.selected || this.initialKey));
   }
 
   private limit(value: number, extent: number): number {
@@ -153,11 +165,11 @@ export struct ImageViewer {
     Stack({ alignContent: Alignment.Top }) {
       if (this.currentIndex >= 0) {
         Swiper() {
-          Repeat<ChatMessage>(this.photos)
-            .each((row: RepeatItem<ChatMessage>) => {
-              this.photo(row.index, row.item.imageUrl ?? '')
+          Repeat<ViewerPhoto>(this.photos)
+            .each((row: RepeatItem<ViewerPhoto>) => {
+              this.photo(row.index, row.item.imageUrl)
             })
-            .key((item: ChatMessage) => messageKey(item))
+            .key((item: ViewerPhoto) => item.key)
             .virtualScroll()
         }.width('100%').height('100%').index(this.currentIndex)
         .geometryTransition('photo:' + (this.selected || this.initialKey)).transition(TransitionEffect.OPACITY)
@@ -169,7 +181,7 @@ export struct ImageViewer {
             this.setZoom(1);
             this.zoomCenterX = 0;
             this.zoomCenterY = 0;
-            this.selected = messageKey(next);
+            this.selected = next.key;
           }
         })
         Row({ space: 12 }) {
@@ -181,6 +193,15 @@ export struct ImageViewer {
             SymbolGlyph($r('sys.symbol.share')).fontSize(21).fontColor([Color.White])
           }.width(42).height(42).padding(0).backgroundColor('#99000000').accessibilityText('分享图片')
           .onClick(() => { this.exportCurrent(true); })
+          if (this.gallery) {
+            Button('发送').height(42).backgroundColor($r('app.color.accent_solid')).fontColor(Color.White)
+              .enabled(this.canSend).onClick(() => {
+                const sticker = this.photos[this.currentIndex]?.sticker;
+                if (sticker && this.canSend) {
+                  this.onSend(sticker);
+                }
+              })
+          }
         }.position({ right: 16, bottom: this.navigationInset + 20 }).enabled(!this.busy)
       } else {
         Text('图片已不可用').fontColor(Color.White).textAlign(TextAlign.Center).width('100%').height('100%')
@@ -190,7 +211,12 @@ export struct ImageViewer {
           SymbolGlyph($r('sys.symbol.xmark')).fontSize(19).fontColor([Color.White])
         }.width(40).height(40).padding(0).backgroundColor('#88000000').accessibilityText('关闭图片')
         .onClick(() => { this.onClose(); })
-        Blank()
+        if (this.gallery) {
+          Text(this.photos[this.currentIndex]?.sticker?.name ?? '').layoutWeight(1).fontColor(Color.White)
+            .fontSize(16).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).margin({ left: 12, right: 12 })
+        } else {
+          Blank()
+        }
         if (this.currentIndex >= 0) {
           Text(`${this.currentIndex + 1} / ${this.photos.length}`).fontColor(Color.White).fontSize(14)
             .padding({ left: 12, right: 12, top: 6, bottom: 6 }).backgroundColor('#88000000').borderRadius(16)

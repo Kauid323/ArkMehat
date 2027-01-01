@@ -1,4 +1,5 @@
 import { http } from '@kit.NetworkKit';
+import type { BusinessError } from '@kit.BasicServicesKit';
 import { ApiError, ApiErrorKind } from '../ApiError';
 import { HttpMethod } from '../RequestContext';
 import type { HttpTransport, TransportProvider, TransportRequest, TransportResponse } from './HttpTransport';
@@ -43,7 +44,7 @@ export class NativeHttpTransport implements HttpTransport {
           { name: 'key', contentType: 'text/plain', data: form.key },
           { name: 'file', contentType: form.mime, filePath: form.path, remoteFileName: form.key.split('/').pop() }
         ];
-      } else if (request.method === HttpMethod.POST) {
+      } else if (request.method === HttpMethod.POST && request.body.byteLength > 0) {
         options.extraData = request.body.buffer.slice(
           request.body.byteOffset,
           request.body.byteOffset + request.body.byteLength
@@ -96,10 +97,13 @@ export class NativeHttpTransport implements HttpTransport {
         throw error;
       }
       const message = error instanceof Error ? error.message : String(error);
-      if (message.toLowerCase().indexOf('timeout') >= 0) {
+      const code = (error as BusinessError)?.code;
+      if (code === 2300028 || message.toLowerCase().indexOf('timeout') >= 0) {
         throw new ApiError(ApiErrorKind.Timeout, '请求超时');
       }
-      throw new ApiError(ApiErrorKind.Network, '网络请求失败，请检查网络连接');
+      const reason = code === 2300006 ? '无法解析服务器地址' : code === 2300007 ? '无法连接服务器' :
+        code === 2300060 ? '服务器证书验证失败' : code === 401 ? '网络请求参数无效' : '网络请求失败';
+      throw new ApiError(ApiErrorKind.Network, code ? reason + '（' + code + '）' : reason);
     } finally {
       request.cancelToken.offCancel(cancelListener);
       destroyClient();

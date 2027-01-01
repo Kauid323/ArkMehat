@@ -1,4 +1,7 @@
-import type { ChatMessage, MessageContent, SentAttachment } from 'yhclient';
+import type { ChatMessage, MessageContent } from 'yhclient';
+import { Sticker } from './Stickers';
+import type { ChatAttachment } from './Stickers';
+import type { DraftMention } from './Mentions';
 
 @ObservedV2
 export class PendingMessage {
@@ -75,13 +78,29 @@ export class MessageStore {
   @Trace replyTo?: ChatMessage;
   outgoingReply?: ChatMessage;
   @Trace draft: string = '';
+  @Trace draftMentions: DraftMention[] = [];
+  private mentionSerial: number = 0;
+  outgoingMentions: DraftMention[] = [];
+
+  nextMentionKey(): number {
+    return ++this.mentionSerial;
+  }
+
+  outgoingContent(): MessageContent | undefined {
+    if (!this.outgoingReply && !this.outgoingMentions.length) {
+      return undefined;
+    }
+    const reply = this.outgoingReply;
+    return { parent: reply ? reply.nickname + ': ' + reply.text : undefined,
+      at: Array.from(new Set<string>(this.outgoingMentions.map(mark => mark.target.id))) };
+  }
   @Trace delivery: Delivery = Delivery.Sent;
   @Trace sendError: string = '';
   @Trace hasEarlier: boolean = true;
   outgoingId: string = '';
   outgoingText: string = '';
   @Trace pendingMessage?: PendingMessage;
-  @Trace outgoingAttachment?: SentAttachment;
+  @Trace outgoingAttachment?: ChatAttachment;
 
   onLive?: (appended: boolean) => void;
   onLocalSend?: () => void;
@@ -157,7 +176,7 @@ export class MessageStore {
   }
 
 
-  beginText(selfId: string): void {
+  beginMessage(selfId: string): void {
     const row = this.localRow(selfId, this.outgoingId, 0);
     this.pendingMessage = new PendingMessage('', row);
     this.items.push(row);
@@ -206,8 +225,10 @@ export class MessageStore {
       }
     }
     const attachment = this.outgoingAttachment;
-    let content: MessageContent | undefined = undefined;
-    if (attachment?.type === 4) {
+    let content: MessageContent | undefined = this.outgoingContent();
+    if (attachment instanceof Sticker) {
+      content = attachment.content;
+    } else if (attachment?.type === 4) {
       content = { fileName: attachment.name, fileUrl: attachment.key, fileSize: attachment.size };
     } else if (attachment?.type === 2) {
       content = { imageName: attachment.key, imageWidth: attachment.width, imageHeight: attachment.height };
@@ -220,10 +241,11 @@ export class MessageStore {
       msgId: msgId, sequence: sequence, senderId: id, senderType: 1,
       nickname: previous?.nickname || '我', avatarUrl: previous?.avatarUrl || '', position: 'right',
       contentType: attachment?.type ?? 1,
-      text: attachment ? (attachment.type === 2 ? '[图片]' :
+      text: attachment ? (attachment instanceof Sticker ? '[表情]' : attachment.type === 2 ? '[图片]' :
         attachment.type === 4 ? '[文件] ' + attachment.name : '[视频]') : this.outgoingText,
       imageUrl: attachment?.imageUrl ?? '',
-      imageWidth: attachment?.width ?? 0, imageHeight: attachment?.height ?? 0,
+      imageWidth: attachment instanceof Sticker ? 0 : attachment?.width ?? 0,
+      imageHeight: attachment instanceof Sticker ? 0 : attachment?.height ?? 0,
       parentId: this.outgoingReply?.msgId,
       quote: this.outgoingReply ? this.outgoingReply.nickname + ': ' + this.outgoingReply.text : '', sendTime: this.pendingMessage?.row.sendTime ?? Date.now(), updateTime: 0,
       edited: false, recalled: false, content: content
@@ -344,13 +366,14 @@ export class MessageStore {
   }
 
   fail(status: Delivery, reason: string): void {
-    if (!this.outgoingAttachment) {
+    if (!this.outgoingAttachment || this.outgoingAttachment instanceof Sticker) {
       this.removePending();
     }
     this.delivery = status;
     this.sendError = reason;
-    if (!this.draft) {
+    if (!this.outgoingAttachment && !this.draft) {
       this.draft = this.outgoingText;
+      this.draftMentions = this.outgoingMentions;
       this.replyTo = this.outgoingReply;
     }
   }
@@ -359,10 +382,12 @@ export class MessageStore {
     this.removePending();
     if (this.delivery !== Delivery.Sending && this.draft === this.outgoingText) {
       this.draft = '';
+      this.draftMentions = [];
     }
     this.outgoingReply = undefined;
     this.outgoingId = '';
     this.outgoingText = '';
+    this.outgoingMentions = [];
     this.outgoingAttachment = undefined;
     this.sendError = '';
     this.delivery = Delivery.Sent;

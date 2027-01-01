@@ -2,6 +2,9 @@ import { gradientTitle, titleAction } from '../components/GradientTitle';
 import { ActionIcon } from '../components/ActionIcon';
 import { Avatar } from '../components/Avatar';
 import { ImageViewer } from './ImageViewer';
+import type { ViewerPhoto } from './ImageViewer';
+import { StickerPanel } from '../components/StickerPanel';
+import type { Sticker, StickerPack } from '../store/Stickers';
 import { Motion } from '../components/Motion';
 import { HdsNavDestination, hdsEffect } from '@kit.UIDesignKit';
 import { curves, uiMaterial } from '@kit.ArkUI';
@@ -9,6 +12,9 @@ import { deviceInfo } from '@kit.BasicServicesKit';
 import type { ChatMessage, ChatSearchItem, Conversation } from 'yhclient';
 import { PlusButton } from '../components/PlusButton';
 import { MessageRow } from '../components/MessageRow';
+import { MentionChip } from '../components/MentionChip';
+import { updateMentions } from '../store/Mentions';
+import type { DraftMention, Mention } from '../store/Mentions';
 import { HISTORY_PAGE_SIZE } from '../sync/ChatSync';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
 import type { DetailTarget } from '../viewmodel/DetailViewModel';
@@ -19,10 +25,10 @@ import { notifications } from '../notification/NotificationService';
 
 const DRAWER_HEIGHT: number = 104;
 
-class ComposerMaterial implements AttributeModifier<RowAttribute> {
-  applyNormalAttribute(row: RowAttribute): void {
+class ComposerMaterial implements AttributeModifier<ColumnAttribute> {
+  applyNormalAttribute(column: ColumnAttribute): void {
     if (deviceInfo.apiAvailable('26.0.0')) {
-      row.systemMaterial(new uiMaterial.ImmersiveMaterial({
+      column.systemMaterial(new uiMaterial.ImmersiveMaterial({
         style: uiMaterial.ImmersiveStyle.REGULAR, interactive: true, applyShadow: true, colorInvert: true
       }));
     }
@@ -34,9 +40,12 @@ export struct ChatPage {
   @Require @Param model: ChatViewModel;
   @Local preview: boolean = false;
   @Local previewKey: string = '';
+  @Local stickerGallery?: ViewerPhoto[];
   @Event onDetail: (target: DetailTarget) => void = () => {};
   @Local awayFromEnd: boolean = false;
   private scroller: ListScroller = new ListScroller();
+  private composerController: TextAreaController = new TextAreaController();
+  private mentionScroller: Scroller = new Scroller();
   private active: boolean = false;
   private retryEarlier: boolean = false;
 
@@ -55,6 +64,13 @@ export struct ChatPage {
   @Local lightY: number = 0;
   @Local glow: number = 0;
   @Local drawerOpen: boolean = false;
+  @Local stickersOpen: boolean = false;
+  @Local chatHeight: number = 760;
+  @Computed
+  get stickerHeight(): number {
+    return Math.max(150, Math.min(491, Math.round(this.chatHeight * 0.59),
+      this.chatHeight - this.statusInset - this.bottomInset - 164));
+  }
   @Local composerHeight: number = 48;
 
   @Computed
@@ -149,13 +165,18 @@ export struct ChatPage {
     }
   }
 
-  private showImage(key: string): void {
+  private showImage(key: string, pack?: StickerPack): void {
     if (this.preview) {
       return;
     }
     this.getUIContext().getFocusController().clearFocus();
     this.previewKey = key;
-    this.setDrawer(false);
+    this.stickerGallery = pack?.items.map((item: Sticker): ViewerPhoto => {
+      return { key: item.previewKey, imageUrl: item.imageUrl, sticker: item };
+    });
+    if (!pack) {
+      this.setDrawer(false);
+    }
     Motion.expand(this.getUIContext(), () => { this.preview = true; });
   }
 
@@ -352,7 +373,8 @@ export struct ChatPage {
         Repeat<ChatMessage>(this.model.store.items)
           .each((row: RepeatItem<ChatMessage>) => {
             ListItem() {
-              MessageRow({ item: row.item, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
+              MessageRow({ item: row.item, model: this.model, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
+                onMention: (target: Mention) => { this.mentionMenu(target); },
                 peerAvatar: this.model.chat.avatarUrl,
                 onAction: (action: string, item: ChatMessage) => { this.messageAction(action, item); },
                 pending: this.model.store.pendingMessage?.row.msgId === row.item.msgId ? this.model.store.pendingMessage : undefined,
@@ -453,24 +475,90 @@ export struct ChatPage {
       .opacity(this.glow).hitTestBehavior(HitTestMode.None)
   }
 
-  private editDraft(text: string): void {
+  private async mentionMenu(target: Mention): Promise<void> {
+    const model = this.model;
+    const ui = this.getUIContext();
+    let index: number;
+    try {
+      const choice = await ui.getPromptAction().showActionMenu({ title: '@' + target.name, buttons: [
+        { text: '@Ta', color: $r('app.color.accent_solid') },
+        { text: '进入会话详情', color: $r('sys.color.ohos_id_color_text_primary') }
+      ] });
+      index = choice.index;
+    } catch (_) {
+      return;
+    }
+    if (!this.visible || model !== this.model) {
+      return;
+    }
+    if (index === 1) {
+      this.onDetail({ id: target.id, type: target.type, name: target.name, avatarUrl: target.avatarUrl });
+    } else if (index === 0) {
+      const store = model.store;
+      const prefix = store.draft && !/\s$/.test(store.draft) ? store.draft + ' ' : store.draft;
+      this.editDraft(prefix + '@' + target.name + ' ');
+      store.draftMentions.push({ key: store.nextMentionKey(), offset: prefix.length, target: target });
+      model.mentions.remember(target);
+      this.setDrawer(false);
+      ui.getFocusController().requestFocus('chat-composer-' + model.chat.chatId);
+      this.composerController.caretPosition(store.draft.length);
+    }
+  }
+
+  private removeMention(key: number): void {
     const store = this.model.store;
+    const mark = store.draftMentions.find(item => item.key === key);
+    if (!mark || !store.draft.startsWith('@' + mark.target.name, mark.offset)) {
+      return;
+    }
+    // Remove this occurrence by range, even when two adjacent mentions have identical text.
+    let start = mark.offset;
+    let end = start + 1 + mark.target.name.length;
+    if (store.draft[end] === ' ') {
+      end++;
+    }
+    if (end === store.draft.length && start > 0 && store.draft[start - 1] === ' ') {
+      start--;
+    }
+    const caret = this.composerController.getCaretOffset().index;
+    const marks: DraftMention[] = [];
+    for (const other of store.draftMentions) {
+      if (other.key !== key) {
+        marks.push({ key: other.key, target: other.target,
+          offset: other.offset >= end ? other.offset - (end - start) : other.offset });
+      }
+    }
+    this.editDraft(store.draft.slice(0, start) + store.draft.slice(end), marks);
+    this.composerController.caretPosition(caret <= start ? caret : Math.max(start, caret - (end - start)));
+  }
+
+  private editDraft(text: string, marks?: DraftMention[]): void {
+    const store = this.model.store;
+    store.draftMentions = marks ?? updateMentions(store.draft, text, store.draftMentions);
     store.draft = text;
     if (store.delivery !== Delivery.Sending && !store.sendError && text !== store.outgoingText) {
       store.delivery = Delivery.Pending;
     }
   }
 
-  private setDrawer(open: boolean): void {
-    if (this.drawerOpen === open) {
+  private setDrawer(open: boolean, stickers: boolean = false): void {
+    if (this.drawerOpen === open && this.stickersOpen === stickers) {
       return;
     }
-    if (open) {
+    if (open || stickers) {
       this.getUIContext().getFocusController().clearFocus();
     }
-    this.getUIContext().animateTo({ duration: open ? 300 : 230, curve: Curve.EaseInOut }, () => {
+    if (stickers) {
+      this.model.loadStickers();
+    }
+    const follow = this.following();
+    this.getUIContext().animateTo({ duration: open || stickers ? 300 : 230, curve: Curve.EaseInOut }, () => {
       this.drawerOpen = open;
+      this.stickersOpen = stickers;
     });
+    if (follow && this.model.store.items.length) {
+      this.scheduleFollow(false);
+    }
   }
 
   @Builder
@@ -557,14 +645,48 @@ export struct ChatPage {
         .backgroundColor($r('app.color.profile_card')).borderRadius(12)
     }
     Stack() {
-      Row({ space: 4 }) {
-        TextArea({ text: this.model.store.draft, placeholder: '输入消息' })
-          .layoutWeight(1).fontSize(Motion.body).lineHeight(22).maxLines(5)
-          .padding({ left: 12, right: 4, top: 7, bottom: 7 }).backgroundColor(Color.Transparent)
-          .onFocus(() => { this.setDrawer(false); })
-          .onChange((text: string) => { this.setDrawer(false); this.editDraft(text); })
-        this.composerAction()
-      }.alignItems(VerticalAlign.Bottom).padding(4).borderRadius(22)
+      Column() {
+        Scroll(this.mentionScroller) {
+          Row({ space: 6 }) {
+            ForEach(this.model.store.draftMentions, (mark: DraftMention) => {
+              MentionChip({ target: mark.target, onRemove: () => { this.removeMention(mark.key); } })
+                .transition(Motion.reveal())
+            }, (mark: DraftMention) => mark.key.toString())
+          }.padding({ left: 6, right: 6 })
+          .onAreaChange((before: Area, after: Area) => {
+            if (Number(after.width) > Number(before.width)) {
+              this.mentionScroller.scrollEdge(Edge.End);
+            }
+          })
+        }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+        .align(Alignment.Start).width('100%').clip(true)
+        .height(this.model.store.draftMentions.length ? 40 : 0)
+        .opacity(this.model.store.draftMentions.length ? 1 : 0)
+        .animation({ duration: 220, curve: Curve.EaseOut })
+        Row({ space: 4 }) {
+          TextArea({ text: this.model.store.draft, placeholder: '输入消息', controller: this.composerController })
+            .id('chat-composer-' + this.model.chat.chatId)
+            .layoutWeight(1).fontSize(Motion.body).lineHeight(22).maxLines(5)
+            .padding({ left: 12, right: 4, top: 7, bottom: 7 }).backgroundColor(Color.Transparent)
+            .onFocus(() => { this.setDrawer(false); })
+            .onChange((text: string) => { this.setDrawer(false); this.editDraft(text); })
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph(this.stickersOpen ? $r('sys.symbol.face_smiling_fill') : $r('sys.symbol.face_smiling'))
+              .fontSize(22).fontWeight(FontWeight.Medium)
+              .fontColor([this.stickersOpen ? $r('app.color.accent_solid') : $r('sys.color.ohos_id_color_text_primary')])
+          }.width(36).height(36).padding(0).backgroundColor(Color.Transparent).focusOnTouch(false)
+          .accessibilityText(this.stickersOpen ? '收起表情包' : '展开表情包')
+          .onClick(() => { this.setDrawer(false, !this.stickersOpen); })
+          this.composerAction()
+        }.alignItems(VerticalAlign.Bottom).width('100%')
+        Stack({ alignContent: Alignment.Top }) {
+          if (this.stickersOpen) {
+            StickerPanel({ model: this.model, onPreview: (pack: StickerPack, item: Sticker) => {
+              this.showImage(item.previewKey, pack);
+            } }).width('100%').height(this.stickerHeight).transition(TransitionEffect.OPACITY)
+          }
+        }.width('100%').height(this.stickersOpen ? this.stickerHeight : 0).clip(true)
+      }.width('100%').padding(4).borderRadius(22)
       .attributeModifier(this.material)
       .visualEffect(new hdsEffect.HdsEffectBuilder().pointLight({
         sourceType: this.glow > 0 ? hdsEffect.PointLightSourceType.SOFT : hdsEffect.PointLightSourceType.NONE,
@@ -757,9 +879,17 @@ export struct ChatPage {
           }.width('100%').layoutWeight(1)
         }.width('100%').height(LayoutPolicy.matchParent)
         if (this.preview) {
-          ImageViewer({ store: this.model.store, initialKey: this.previewKey, onClose: () => { this.closeImage(); } })
+          ImageViewer({ store: this.model.store, initialKey: this.previewKey, gallery: this.stickerGallery,
+            canSend: this.model.canSendSticker, onSend: (item: Sticker) => {
+              if (this.preview && this.visible && this.model.canSendSticker) {
+                this.closeImage();
+                this.model.send(item);
+              }
+            },
+            onClose: () => { this.closeImage(); } })
         }
       }.width('100%').height(LayoutPolicy.matchParent)
+      .onAreaChange((_before: Area, area: Area) => { this.chatHeight = Number(area.height); })
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     }
     .hideTitleBar(this.preview)
@@ -778,7 +908,7 @@ export struct ChatPage {
         this.closeImage();
         return true;
       }
-      if (!this.drawerOpen) {
+      if (!this.drawerOpen && !this.stickersOpen) {
         return false;
       }
       this.setDrawer(false);
@@ -800,6 +930,7 @@ export struct ChatPage {
       this.visible = false;
       notifications.clearActiveChat(this.model.chat.chatType, this.model.chat.chatId);
       this.drawerOpen = false;
+      this.stickersOpen = false;
       this.touching = false;
       this.scrolling = false;
       this.autoFollow = false;

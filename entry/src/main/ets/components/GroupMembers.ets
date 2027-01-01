@@ -11,6 +11,7 @@ export struct GroupMembers {
   @Require @Param model: DetailViewModel;
   @Require @Param scroller: ListScroller;
   @Param invite: boolean = false;
+  @Param refreshRevision: number = 0;
   @Param endOffset: number = 0;
   @Event onMember: (target: DetailTarget) => void = () => {};
   @Local query: string = '';
@@ -19,7 +20,6 @@ export struct GroupMembers {
   @Local busy: boolean = false;
   @Local error: string = '';
   @Local more: boolean = false;
-  @Local total: number = 0;
   private disposed: boolean = false;
   private version: number = 0;
   private page: number = 0;
@@ -44,6 +44,11 @@ export struct GroupMembers {
       (item.name.toLowerCase().includes(word) || item.chatId.includes(word)));
   }
 
+  @Monitor('refreshRevision')
+  refreshMembers(): void {
+    this.search(this.query);
+  }
+
   private search(word: string, delay: number = 0): void {
     this.query = word;
     this.model.notice = '';
@@ -57,7 +62,6 @@ export struct GroupMembers {
     clearTimeout(this.timer);
     this.members = [];
     this.page = 0;
-    this.total = 0;
     this.more = false;
     this.busy = true;
     this.error = '';
@@ -79,7 +83,6 @@ export struct GroupMembers {
       const fresh = freshRows<GroupListMemberGroupMember>(this.members, data.members, item => item.user?.userId || '');
       this.members = this.members.concat(fresh);
       this.page = page;
-      this.total = data.membersTotal || this.members.length;
       this.more = fresh.length > 0 && (data.membersTotal ? page * 30 < data.membersTotal : data.members.length === 30);
     } catch (error) {
       if (version === this.version) {
@@ -141,13 +144,6 @@ export struct GroupMembers {
     Column({ space: 10 }) {
       Search({ value: this.query, placeholder: this.invite ? '搜索好友或机器人' : '搜索群成员' })
         .onChange((word: string) => { this.search(word, 280); }).onSubmit(() => { this.search(this.query); })
-      Row() {
-        Text(this.invite ? '可邀请 · ' + this.candidates.length : (this.query ? '搜索结果' : '全部成员') + ' · ' + this.total)
-          .fontSize(14).opacity(0.65).layoutWeight(1)
-        if (!this.invite) {
-          ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '刷新成员' }).onClick(() => { this.search(this.query); })
-        }
-      }.width('100%')
       if (this.model.notice) {
         Text(this.model.notice).fontSize(14)
       }

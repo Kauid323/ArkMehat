@@ -1,5 +1,5 @@
 import { HdsNavDestination } from '@kit.UIDesignKit';
-import { gradientTitle } from '../components/GradientTitle';
+import { gradientTitle, titleAction } from '../components/GradientTitle';
 import { PageLink } from '../components/PageLink';
 import { ActionIcon } from '../components/ActionIcon';
 import { ContactTools } from '../components/ContactsTab';
@@ -17,6 +17,7 @@ export struct DetailPage {
   @Event onChat: () => void = () => {};
   @Event onMember: (target: DetailTarget) => void = () => {};
   @Local input: string = '';
+  @Local memberRefresh: number = 0;
   @Param mode: string = '';
   @Event onOperation: (name: string) => void = () => {};
   @Consumer() bottomInset: number = 0;
@@ -163,6 +164,7 @@ export struct DetailPage {
     HdsNavDestination() {
       if (this.mode === 'members' || this.mode === 'invite') {
         GroupMembers({ model: this.model, scroller: this.scroller, invite: this.mode === 'invite',
+          refreshRevision: this.memberRefresh,
           endOffset: this.bottomInset + 12, onMember: this.onMember })
       } else if (this.mode === '入群申请' && this.model.canManage) {
         ContactTools({ session: this.model.session, groupId: this.model.target.id, scroller: this.scroller,
@@ -197,7 +199,9 @@ export struct DetailPage {
           }.width('100%').padding({ left: 16, right: 16, top: 18, bottom: this.bottomInset + 20 })
         }.width('100%').height('100%').align(Alignment.Top)
       }
-    }.titleBar(gradientTitle(this.pageTitle()))
+    }.titleBar(gradientTitle(this.pageTitle(), this.mode === 'members' ? [
+      titleAction('刷新成员', $r('sys.symbol.arrow_clockwise'), () => { this.memberRefresh++; })
+    ] : []))
     .bindToScrollable([this.scroller])
     .backgroundColor($r('app.color.start_window_background'))
   }

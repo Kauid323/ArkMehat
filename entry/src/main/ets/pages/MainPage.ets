@@ -93,7 +93,9 @@ export struct MainPage {
 
   @Computed
   get barGap(): number {
-    return Math.max(this.bottomInset, BAR_GAP) + 8;
+    const normal = Math.max(this.bottomInset, BAR_GAP) + 8;
+    const floating = Math.max(this.bottomInset, 12);
+    return normal + (floating - normal) * this.floatProgress;
   }
 
   @Computed

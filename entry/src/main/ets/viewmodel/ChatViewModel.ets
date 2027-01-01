@@ -6,6 +6,9 @@ import { ChatSync } from '../sync/ChatSync';
 import type { SessionScope, SentAttachment, UploadSource } from 'yhclient';
 import { Delivery, MessageStore } from '../store/MessageStore';
 import { MessageSender } from '../store/MessageSender';
+import { MentionResolver } from '../store/Mentions';
+import { stickerPacks } from '../store/Stickers';
+import type { ChatAttachment, StickerPack } from '../store/Stickers';
 import { AttachmentAction, selectAttachment, withAttachment } from '../storage/AttachmentPicker';
 import type { common } from '@kit.AbilityKit';
 
@@ -13,6 +16,7 @@ import type { common } from '@kit.AbilityKit';
 export class ChatViewModel {
   readonly chat: Conversation;
   readonly store: MessageStore;
+  readonly mentions: MentionResolver;
   readonly sync: ChatSync;
   @Trace preparing: boolean = false;
   @Trace attachmentError: string = '';
@@ -29,6 +33,7 @@ export class ChatViewModel {
     this.sync = sync;
     this.chat = sync.chat;
     this.store = sync.store;
+    this.mentions = new MentionResolver(session);
     this.sender = new MessageSender(session, this.chat, this.store);
     this.onExpired = onExpired;
   }
@@ -184,7 +189,36 @@ export class ChatViewModel {
     }
   }
 
-  async send(attachment?: SentAttachment): Promise<boolean> {
+  @Trace packs: StickerPack[] = [];
+  @Trace stickerTab: number = 0;
+  @Trace loadingPacks: boolean = false;
+  @Trace packError: string = '';
+
+  @Computed
+  get canSendSticker(): boolean {
+    return !this.loading && !this.preparing && !this.store.sendError && !this.store.outgoingAttachment &&
+      this.store.delivery !== Delivery.Sending;
+  }
+
+  async loadStickers(): Promise<void> {
+    if (!this.session.isActive() || this.loadingPacks || this.packs.length) {
+      return;
+    }
+    this.loadingPacks = true;
+    this.packError = '';
+    try {
+      const result = await this.session.api.sticker.list.execute();
+      if (this.session.isActive()) {
+        this.packs = stickerPacks(result);
+      }
+    } catch (error) {
+      this.packError = actionError(this.session, error as Error, this.onExpired);
+    } finally {
+      this.loadingPacks = false;
+    }
+  }
+
+  async send(attachment?: ChatAttachment): Promise<boolean> {
     if (!this.session.isActive() || this.loading || this.preparing || this.store.delivery === Delivery.Sending ||
       (!attachment && (!this.store.draft.trim() || this.store.outgoingAttachment))) {
       return false;

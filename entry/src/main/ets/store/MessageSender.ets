@@ -1,6 +1,8 @@
 import { util } from '@kit.ArkTS';
 import { ApiError, ApiErrorKind } from 'yhclient';
-import type { Conversation, SessionScope, SentAttachment } from 'yhclient';
+import type { Conversation, SessionScope } from 'yhclient';
+import { Sticker } from './Stickers';
+import type { ChatAttachment } from './Stickers';
 import { Delivery, MessageStore } from './MessageStore';
 
 export class MessageSender {
@@ -33,18 +35,21 @@ export class MessageSender {
     }
   }
 
-  async send(selfId: string, attachment?: SentAttachment): Promise<void> {
+  async send(selfId: string, attachment?: ChatAttachment): Promise<void> {
     const state = this.store;
     if (!this.session.isActive() || (!attachment && !state.draft.trim()) || state.delivery === Delivery.Sending) {
       return;
     }
     const reuse = !!state.outgoingId && (attachment ? attachment === state.outgoingAttachment :
-      !state.outgoingAttachment && state.replyTo?.msgId === state.outgoingReply?.msgId && state.draft === state.outgoingText);
+      !state.outgoingAttachment && state.replyTo?.msgId === state.outgoingReply?.msgId && state.draft === state.outgoingText &&
+      state.draftMentions.length === state.outgoingMentions.length && state.draftMentions.every((mark, i) =>
+        mark.target.id === state.outgoingMentions[i].target.id && mark.offset === state.outgoingMentions[i].offset));
     const retry = reuse && state.delivery === Delivery.Uncertain;
     if (!reuse) {
       state.outgoingReply = attachment ? undefined : state.replyTo;
       state.outgoingAttachment = attachment;
       state.outgoingText = attachment ? '' : state.draft;
+      state.outgoingMentions = attachment ? [] : state.draftMentions;
       state.outgoingId = state.pendingMessage?.row.msgId ?? util.generateRandomUUID().replace(/-/g, '');
       state.delivery = Delivery.Pending;
     }
@@ -54,7 +59,10 @@ export class MessageSender {
     if (!attachment) {
       state.replyTo = undefined;
       state.draft = '';
-      state.beginText(selfId);
+      state.draftMentions = [];
+    }
+    if (!attachment || attachment instanceof Sticker) {
+      state.beginMessage(selfId);
     }
     // Even an explicit retry rechecks the original id first and keeps it on resubmission.
     if (retry && (await this.lookup() || state.find(state.outgoingId))) {
@@ -71,8 +79,9 @@ export class MessageSender {
       const result = await this.session.api.msg.sendMessage.execute({
         chatId: this.chat.chatId, chatType: this.chat.chatType, msgId: state.outgoingId, text: state.outgoingText,
         parentId: state.outgoingReply?.msgId,
-        content: state.outgoingReply ? { parent: state.outgoingReply.nickname + ': ' + state.outgoingReply.text } : undefined,
-        attachment: attachment
+        contentType: attachment?.type,
+        content: attachment instanceof Sticker ? attachment.content : state.outgoingContent(),
+        attachment: attachment instanceof Sticker ? undefined : attachment
       });
       sequence = result.sequence;
     } catch (error) {

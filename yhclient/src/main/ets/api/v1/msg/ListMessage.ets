@@ -62,7 +62,7 @@ function displayText(msg: MessageProto): string {
 }
 
 export function mapMessage(msg: MessageProto): ChatMessage {
-  const imageUrl = msg.contentType === 2 && !msg.recallTime ?
+  const imageUrl = (msg.contentType === 2 || msg.contentType === 7) && !msg.recallTime ?
     HostConfig.messageImageUrl(msg.imageUrl) || HostConfig.messageImageUrl(msg.imageName) : '';
   return {
     sender: msg.sender, parentId: msg.recallTime ? undefined : msg.parentId,

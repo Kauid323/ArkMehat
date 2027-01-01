@@ -11,6 +11,7 @@ export struct ConversationList {
   @Event onOpen: (item: Conversation) => void = () => {};
   @Event onDetail: (item: Conversation) => void = () => {};
   @Require @Param scroller: ListScroller;
+  @Event onTopChange: (show: boolean) => void = () => {};
   @Param endOffset: number = 0;
   @Require @Param viewModel: ConversationViewModel;
   @Local offsets: Map<string, number> = new Map();
@@ -19,6 +20,16 @@ export struct ConversationList {
   private first: number = 0;
   private last: number = -1;
   private scrolling: boolean = false;
+  private showingTop: boolean = false;
+
+  private updateTopAction(): void {
+    // Count actual rows so larger fonts don't change the threshold.
+    const show = this.first >= 4 && this.scroller.currentOffset().yOffset > 0;
+    if (show !== this.showingTop) {
+      this.showingTop = show;
+      this.onTopChange(show);
+    }
+  }
 
   aboutToAppear(): void {
     this.viewModel.store.onRefresh = (apply: () => void) => {
@@ -33,6 +44,10 @@ export struct ConversationList {
   aboutToDisappear(): void {
     this.frame++;
     this.viewModel.store.onRefresh = undefined;
+    if (this.showingTop) {
+      this.showingTop = false;
+      this.onTopChange(false);
+    }
   }
 
   private animateRows(before: Conversation[], after: Conversation[]): void {
@@ -156,7 +171,9 @@ export struct ConversationList {
     .onScrollIndex((first: number, last: number) => {
       this.first = Math.max(0, first);
       this.last = last;
+      this.updateTopAction();
     })
+    .onDidScroll(() => { this.updateTopAction(); })
     .onScrollStart(() => { this.scrolling = true; })
     .onScrollStop(() => { this.scrolling = false; })
     .divider({ strokeWidth: 0.5, startMargin: 62, color: $r('sys.color.ohos_id_color_list_separator') })

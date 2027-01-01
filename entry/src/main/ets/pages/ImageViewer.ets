@@ -17,9 +17,13 @@ export struct ImageViewer {
   @Local zoom: number = 1;
   @Local dx: number = 0;
   @Local dy: number = 0;
+  @Local zoomCenterX: number = 0;
+  @Local zoomCenterY: number = 0;
   private startZoom: number = 1;
   private startX: number = 0;
   private startY: number = 0;
+  private panVelocityX: number = 0;
+  private panVelocityY: number = 0;
   private viewportWidth: number = 0;
   private viewportHeight: number = 0;
 
@@ -82,25 +86,53 @@ export struct ImageViewer {
   photo(index: number, url: string) {
     Stack() {
       ChatImage({ url: url })
-        .scale({ x: index === this.currentIndex ? this.zoom : 1, y: index === this.currentIndex ? this.zoom : 1 })
+        .scale({ x: index === this.currentIndex ? this.zoom : 1, y: index === this.currentIndex ? this.zoom : 1,
+          centerX: this.zoomCenterX, centerY: this.zoomCenterY })
         .translate({ x: index === this.currentIndex ? this.dx : 0, y: index === this.currentIndex ? this.dy : 0 })
     }.width('100%').height('100%').clip(true)
     .onAreaChange((oldArea: Area, area: Area) => {
       this.viewportWidth = Number(area.width);
       this.viewportHeight = Number(area.height);
+      this.zoomCenterX = this.viewportWidth / 2;
+      this.zoomCenterY = this.viewportHeight / 2;
       this.setZoom(this.zoom);
     })
     .parallelGesture(GestureGroup(GestureMode.Exclusive,
       PinchGesture().onActionStart(() => { this.startZoom = this.zoom; })
-        .onActionUpdate((event: GestureEvent) => { this.setZoom(this.startZoom * event.scale); }),
+        .onActionUpdate((event: GestureEvent) => {
+          this.zoomCenterX = event.pinchCenterX;
+          this.zoomCenterY = event.pinchCenterY;
+          this.setZoom(this.startZoom * event.scale);
+        })
+        .onActionEnd(() => {
+          if (this.zoom < 1.05) {
+            this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
+              this.setZoom(1);
+            });
+          }
+        }),
       PanGesture().tag('photoPan').onActionStart(() => {
         this.startX = this.dx;
         this.startY = this.dy;
+        this.panVelocityX = 0;
+        this.panVelocityY = 0;
       }).onActionUpdate((event: GestureEvent) => {
         if (this.zoom > 1) {
           this.dx = this.limit(this.startX + event.offsetX, this.viewportWidth);
           this.dy = this.limit(this.startY + event.offsetY, this.viewportHeight);
+          this.panVelocityX = event.velocityX;
+          this.panVelocityY = event.velocityY;
         }
+      }).onActionEnd(() => {
+        if (this.zoom <= 1 || (!this.panVelocityX && !this.panVelocityY)) {
+          return;
+        }
+        const inertiaX = Math.max(-180, Math.min(180, this.panVelocityX * 0.12));
+        const inertiaY = Math.max(-180, Math.min(180, this.panVelocityY * 0.12));
+        this.getUIContext().animateTo({ duration: 260, curve: Curve.EaseOut }, () => {
+          this.dx = this.limit(this.dx + inertiaX, this.viewportWidth);
+          this.dy = this.limit(this.dy + inertiaY, this.viewportHeight);
+        });
       }),
       TapGesture({ count: 2 }).onAction(() => {
         this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
@@ -133,6 +165,8 @@ export struct ImageViewer {
             const next = this.photos[index];
             if (next && index !== this.currentIndex) {
               this.setZoom(1);
+              this.zoomCenterX = 0;
+              this.zoomCenterY = 0;
               this.selected = messageKey(next);
             }
           })

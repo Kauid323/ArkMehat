@@ -8,6 +8,8 @@ export struct MessageRow {
   @Require @Param selfId: string;
   @Param groupChat: boolean = false;
   @Param showTime: boolean = false;
+  @Param entering: boolean = false;
+  @Event onEnter: (id: string) => void = () => {};
   @Event onImage: (item: ChatMessage) => void = () => {};
   @Event onSender: (item: ChatMessage) => void = () => {};
 
@@ -94,6 +96,14 @@ export struct MessageRow {
             this.avatar()
           }
         }.width('100%').alignItems(VerticalAlign.Top).justifyContent(this.rightSide ? FlexAlign.End : FlexAlign.Start)
+        .translate({ y: this.entering ? 26 : 0 })
+        .scale({ x: this.entering ? 0.88 : 1, y: this.entering ? 0.88 : 1, centerX: '100%', centerY: '100%' })
+        .opacity(this.entering ? 0.15 : 1)
+        .onVisibleAreaChange([0], (visible: boolean) => {
+          if (visible && this.entering) {
+            this.onEnter(this.item.msgId);
+          }
+        })
       }
     }.width('100%').padding({ left: 10, right: 10, top: 3, bottom: 3 })
   }

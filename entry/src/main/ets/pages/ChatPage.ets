@@ -3,6 +3,7 @@ import { uiMaterial } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import type { ChatMessage } from 'yhclient';
 import { MessageRow } from '../components/MessageRow';
+import { RowFrame } from '../components/RowFrame';
 import { HISTORY_PAGE_SIZE } from '../sync/ChatSync';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
 import type { DetailTarget } from '../viewmodel/DetailViewModel';
@@ -49,9 +50,29 @@ export struct ChatPage {
   private touching: boolean = false;
   private scrolling: boolean = false;
   private firstVisible: number = -1;
+  @Local entering: Set<string> = new Set<string>();
+
+  private playSend(id: string): void {
+    if (!this.entering.has(id)) {
+      return;
+    }
+    this.getUIContext().postFrameCallback(new RowFrame(() => {
+      if (!this.active || !this.entering.has(id)) {
+        return;
+      }
+      this.getUIContext().animateTo({ duration: 320, curve: Curve.EaseOut }, () => {
+        this.entering.delete(id);
+      });
+    }));
+  }
 
   aboutToAppear(): void {
     this.active = true;
+    this.model.store.onLocalInsert = (id: string) => {
+      if (this.visible) {
+        this.entering.add(id);
+      }
+    };
     this.model.store.onAppend = (apply: () => void) => {
       if (this.visible && this.mounted && this.model.store.items.length && !this.scroller.isAtEnd()) {
         this.awayFromEnd = true;
@@ -76,6 +97,7 @@ export struct ChatPage {
 
   aboutToDisappear(): void {
     this.model.store.onLive = undefined;
+    this.model.store.onLocalInsert = undefined;
     this.model.store.onAppend = undefined;
     this.active = false;
     clearTimeout(this.readTimer);
@@ -155,6 +177,7 @@ export struct ChatPage {
           .each((row: RepeatItem<ChatMessage>) => {
             ListItem() {
               MessageRow({ item: row.item, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
+                entering: this.entering.has(row.item.msgId), onEnter: (id: string) => { this.playSend(id); },
                 showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.onImage(messageKey(item)); },
                 onSender: (item: ChatMessage) => {
                   this.onDetail({ id: item.senderId, type: item.senderType, name: item.nickname, avatarUrl: item.avatarUrl });
@@ -383,6 +406,7 @@ export struct ChatPage {
     })
     .onHidden(() => {
       this.visible = false;
+      this.entering.clear();
       this.touching = false;
       this.scrolling = false;
       this.glow = 0;

@@ -27,6 +27,7 @@ export class MessageStore {
   outgoingText: string = '';
 
   onLive?: () => void;
+  onLocalInsert?: (id: string) => void;
   onAppend?: (apply: () => void) => void;
   private blocked: Set<string> = new Set();
 
@@ -150,6 +151,10 @@ export class MessageStore {
         item.msgId = item.msgId || old.msgId;
         item.sequence = item.sequence || old.sequence;
         item.sendTime = item.sendTime || old.sendTime;
+      }
+      // HTTP acknowledgement, socket echo and timeout lookup all converge here before confirm clears the ID.
+      if (!old && !earlier && this.outgoingId && item.msgId === this.outgoingId) {
+        this.onLocalInsert?.(item.msgId);
       }
       add(item);
     }

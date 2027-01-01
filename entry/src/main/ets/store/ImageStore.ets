@@ -4,17 +4,9 @@ import { buffer, util } from '@kit.ArkTS';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import type { SessionScope } from 'yhclient';
 
-function avatarName(url: string): string {
-  const path = url.split(/[?#]/)[0];
-  if (!/^https?:\/\/[^/]+\//i.test(path)) {
-    return '';
-  }
-  const name = path.substring(path.lastIndexOf('/') + 1);
-  if (!name || name === '.' || name === '..') {
-    return '';
-  }
-  const key = encodeURIComponent(name);
-  return key.length <= 220 ? key : '';
+function avatarUrl(value: string): string {
+  const url = value.trim();
+  return url.startsWith('//') ? 'https:' + url : url;
 }
 
 async function digest(value: string): Promise<string> {
@@ -50,11 +42,11 @@ export class ImageStore {
   }
 
   cachedAvatar(url: string): image.PixelMap | undefined {
-    return this.session?.isActive() ? this.avatars.get(avatarName(url)) : undefined;
+    return this.session?.isActive() ? this.avatars.get(avatarUrl(url)) : undefined;
   }
 
   async avatar(root: string, url: string): Promise<image.PixelMap | undefined> {
-    const key = avatarName(url);
+    const key = avatarUrl(url);
     const session = this.session;
     if (!key || !session || !this.current(session)) {
       return undefined;
@@ -63,7 +55,7 @@ export class ImageStore {
     if (pending) {
       return pending;
     }
-    const task = this.decodeAvatar(root, url, key, session);
+    const task = this.decodeAvatar(root, key, session);
     this.decoding.set(key, task);
     try {
       return await task;
@@ -74,9 +66,9 @@ export class ImageStore {
     }
   }
 
-  private async decodeAvatar(root: string, url: string, key: string,
+  private async decodeAvatar(root: string, key: string,
     session: SessionScope): Promise<image.PixelMap | undefined> {
-    const uri = await this.uri(root, url);
+    const uri = await this.uri(root, key);
     if (!uri || !this.current(session)) {
       return undefined;
     }
@@ -106,8 +98,8 @@ export class ImageStore {
 
   async uri(cacheDir: string, url: string, message: boolean = false): Promise<string> {
     const session = this.session;
-    const name = message ? 'msg:' + await digest(url) : avatarName(url);
-    if (!session || !this.current(session) || !name) {
+    const name = (message ? 'msg:' : 'avatar-') + await digest(url);
+    if (!session || !this.current(session) || !url) {
       return '';
     }
     const existing = this.pending.get(name);

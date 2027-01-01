@@ -104,9 +104,8 @@ export class AddressBookList extends ProtoEndpoint<FriendAddressBookListRequest,
 
   encodeRequest(request: FriendAddressBookListRequest): Uint8Array {
     const writer = new ProtoWriter();
-    if (request.hash !== undefined) {
-      writer.writeString(2, request.hash);
-    }
+    // A full fetch has no previous hash. Keep a non-empty protobuf POST body.
+    writer.writeString(2, request.hash ?? '');
     return writer.toBytes();
   }
 

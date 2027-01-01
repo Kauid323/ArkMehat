@@ -59,7 +59,7 @@ export class DetailViewModel {
   }
 
   async run(action: string, text: string = ''): Promise<void> {
-    if (this.busy || !this.session.isActive()) {
+    if (this.busy || !this.session.isActive() || (action === 'more' && !this.more)) {
       return;
     }
     const api = this.session.api;

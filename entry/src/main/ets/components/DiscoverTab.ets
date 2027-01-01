@@ -1,3 +1,5 @@
+import { ActionIcon } from './ActionIcon';
+import { PageTail } from './PageTail';
 import { ChatImage } from './ChatImage';
 import { articleBlocks } from '../viewmodel/ArticleBlocks';
 import type { ArticleBlock } from '../viewmodel/ArticleBlocks';
@@ -46,7 +48,7 @@ export struct DiscoverTab {
   }
 
   private async load(next: boolean = false): Promise<void> {
-    if (this.busy) {
+    if (this.busy || (next && !this.more)) {
       return;
     }
     this.busy = true;
@@ -107,7 +109,7 @@ export struct DiscoverTab {
   }
 
   private async update(action: string): Promise<void> {
-    if (this.posting) {
+    if (this.posting || (action === 'more' && (!this.moreComments || !this.opened))) {
       return;
     }
     this.posting = true;
@@ -158,7 +160,7 @@ export struct DiscoverTab {
         const data = await api.commentCommentList.execute({ postId: id, size: 20, page: page });
         this.comments = page === 1 ? data.comments ?? [] : this.comments.concat(data.comments ?? []);
         this.commentPage = page;
-        this.moreComments = !!data.comments?.length && this.comments.length < (data.total ?? 0);
+        this.moreComments = !!data.comments?.length && (data.total ? this.comments.length < data.total : data.comments.length === 20);
       }
     } catch (error) {
       this.postError = actionError(this.session, error as Error, this.onExpired);
@@ -175,7 +177,10 @@ export struct DiscoverTab {
           ListItem() {
             Column({ space: 10 }) {
               Text(this.post.title || '文章').fontSize(Motion.heading).fontWeight(FontWeight.Bold)
-              Text(this.post.senderNickname || '').fontSize(14).opacity(0.65)
+              Row({ space: 8 }) {
+                Avatar({ url: this.post.senderAvatar || '', name: this.post.senderNickname || '', avatarSize: 30 })
+                Text(this.post.senderNickname || '').fontSize(14).opacity(0.65)
+              }
               ForEach(this.blocks, (block: ArticleBlock, i: number) => {
                 if (block.image) {
                   Stack() {
@@ -190,12 +195,11 @@ export struct DiscoverTab {
                 }
               })
               Row() {
-                Button((this.post.isLiked ? '已赞 ' : '点赞 ') + (this.post.likeNum ?? 0))
-                  .buttonStyle(this.post.isLiked ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.TEXTUAL)
+                ActionIcon({ icon: $r('sys.symbol.heart'), label: this.post.isLiked ? '取消点赞' : '点赞', selected: !!this.post.isLiked })
                   .scale({ x: this.reaction === 'like' ? 1.1 : 1, y: this.reaction === 'like' ? 1.1 : 1 })
                   .onClick(() => { this.update('like'); })
-                Button(this.post.isCollected ? '取消收藏' : '收藏')
-                  .buttonStyle(this.post.isCollected ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.TEXTUAL)
+                Text(String(this.post.likeNum ?? 0)).fontSize(Motion.caption)
+                ActionIcon({ icon: $r('sys.symbol.star'), label: this.post.isCollected ? '取消收藏' : '收藏', selected: !!this.post.isCollected })
                   .scale({ x: this.reaction === 'collect' ? 1.1 : 1, y: this.reaction === 'collect' ? 1.1 : 1 })
                   .onClick(() => { this.update('collect'); })
               }.enabled(!this.posting)
@@ -205,14 +209,17 @@ export struct DiscoverTab {
           }
           ForEach(this.comments, (item: CommunityCommentCommentListResultCommentsItem) => {
             ListItem() {
-              Column({ space: 5 }) {
-                Text(item.senderNickname || '').fontSize(Motion.caption).opacity(0.65)
-                Text(item.content || '').copyOption(CopyOptions.LocalDevice)
-              }.alignItems(HorizontalAlign.Start)
+              Row({ space: 10 }) {
+                Avatar({ url: item.senderAvatar || '', name: item.senderNickname || '', avatarSize: 32 })
+                Column({ space: 5 }) {
+                  Text(item.senderNickname || '').fontSize(Motion.caption).opacity(0.65)
+                  Text(item.content || '').copyOption(CopyOptions.LocalDevice)
+                }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+              }.alignItems(VerticalAlign.Top)
             }
           })
-          if (this.moreComments) {
-            ListItem() { Button('更多评论').onClick(() => { this.update('more'); }) }
+          if (this.moreComments && !this.posting && !this.postError) {
+            ListItem() { PageTail({ onNext: () => { this.update('more'); } }) }
           }
         } else if (this.posting) {
           ListItem() { LoadingRows({ label: '正在读取文章' }) }
@@ -226,7 +233,7 @@ export struct DiscoverTab {
       if (this.post) {
         Row({ space: 8 }) {
           TextInput({ text: this.reply, placeholder: '写评论' }).layoutWeight(1).onChange((s: string) => { this.reply = s; })
-          Button('发布').enabled(!!this.reply.trim()).onClick(() => { this.update('reply'); })
+          ActionIcon({ icon: $r('sys.symbol.arrow_up'), label: '发布' }).enabled(!!this.reply.trim()).onClick(() => { this.update('reply'); })
         }.enabled(!this.posting)
       }
     }.width('100%').height('100%').padding(18)
@@ -243,8 +250,12 @@ export struct DiscoverTab {
   @Builder
   lakeCard(item: LakesideListResultListItem) {
     Column({ space: 8 }) {
-      Text((['', '群聊', '分区', '文章', '产品'][item.type || 0] || '湖畔') + '  ·  ' +
-        (item.publisher?.nickname || item.source?.senderNickname || item.sourceId || '')).fontSize(Motion.caption).opacity(0.6)
+      Row({ space: 8 }) {
+        Avatar({ url: item.publisher?.avatarUrl || item.source?.senderAvatar || item.source?.avatarUrl || item.source?.avatar || '',
+          name: item.publisher?.nickname || item.source?.senderNickname || item.source?.nickname || '湖', avatarSize: 30 })
+        Text((['', '群聊', '分区', '文章', '产品'][item.type || 0] || '湖畔') + '  ·  ' +
+          (item.publisher?.nickname || item.source?.senderNickname || item.sourceId || '')).fontSize(Motion.caption).opacity(0.6).layoutWeight(1)
+      }
       Text(item.source?.nickname || item.source?.title || item.source?.name || item.content?.name || item.sourceId || '')
         .fontSize(18).fontWeight(FontWeight.Medium)
       Text(item.content?.caption || item.source?.introduction || item.content?.description || item.content?.introduction ||
@@ -322,8 +333,8 @@ export struct DiscoverTab {
             ListItem() { LoadingRows({ label: this.lake ? '正在加载湖畔' : '正在加载社区' }) }
           } else if (this.busy) {
             ListItem() { LoadingProgress().width(28).height(28) }
-          } else if (this.more) {
-            ListItem() { Button('加载更多').width('100%').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.load(true); }) }
+          } else if (this.more && !this.error) {
+            ListItem() { PageTail({ onNext: () => { this.load(true); } }) }
           } else if (!this.error && !(this.lake ? this.entries.length : this.posts.length)) {
             ListItem() { Text('暂无内容').opacity(0.6).width('100%').textAlign(TextAlign.Center) }
           }

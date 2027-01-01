@@ -1,3 +1,4 @@
+import { ActionIcon } from './ActionIcon';
 import { unifiedDataChannel } from '@kit.ArkData';
 import { transferableImage } from '../storage/ImageExport';
 import { ImageStore } from '../store/ImageStore';
@@ -84,14 +85,12 @@ export struct ChatImage {
           .onError(() => { this.failed = true; })
       }
       if (this.failed) {
-        Button('重新加载').fontSize(13).height(32).onClick(() => { this.load(); })
+        ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重新加载' }).onClick(() => { this.load(); })
       } else if (!this.ready) {
         LoadingProgress().width(24).height(24).color($r('sys.color.ohos_id_color_text_secondary'))
       }
-      if (this.preview && !this.failed) {
-        Row().width('100%').height('100%').accessibilityText('查看大图')
-          .hitTestBehavior(HitTestMode.Transparent).onClick(() => { this.onOpen(); })
-      }
     }.width('100%').height('100%')
+    .accessibilityText(this.preview ? '查看大图' : '图片')
+    .onClick(this.preview && !this.failed ? () => { this.onOpen(); } : undefined)
   }
 }

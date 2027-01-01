@@ -1,3 +1,5 @@
+import { ActionIcon } from '../components/ActionIcon';
+import { PageTail } from '../components/PageTail';
 import { Portrait } from '../components/Portrait';
 import { Motion } from '../components/Motion';
 import type { GroupListMemberGroupMember } from 'yhclient';
@@ -53,7 +55,7 @@ export struct DetailPage {
       if (item.userLevel > 0) {
         Text(item.userLevel === 100 ? '群主' : '管理员').fontSize(12).opacity(0.65)
       } else if (this.model.owner || this.model.admin) {
-        Button('管理').buttonStyle(ButtonStyleMode.TEXTUAL).bindMenu([
+        ActionIcon({ icon: $r('sys.symbol.more'), label: '管理' }).bindMenu([
           { value: '禁言 10 分钟', action: () => { this.model.run('mute', item.user?.userId || ''); } },
           { value: '解除禁言', action: () => { this.model.run('unmute', item.user?.userId || ''); } },
           { value: '移出群聊', action: () => { this.confirm('移出 ' + item.user?.nickname + '？', 'remove', item.user?.userId || ''); } }
@@ -66,18 +68,18 @@ export struct DetailPage {
   operations() {
     Column({ space: 10 }) {
       Row({ space: 8 }) {
-        Button('发消息').layoutWeight(1).onClick(() => { this.onChat(); })
+        ActionIcon({ icon: $r('sys.symbol.message'), label: '发消息' }).onClick(() => { this.onChat(); })
         Button(this.model.target.type === 2 ? '申请入群' : '申请添加').layoutWeight(1)
           .buttonStyle(ButtonStyleMode.NORMAL).onClick(() => { this.switchMode('apply'); })
       }.width('100%')
       if (this.model.target.type === 2) {
         Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
-          Button('群成员').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.switchMode('members'); })
-          Button('邀请好友').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.switchMode('invite'); })
-          Button('修改群昵称').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.switchMode('nickname'); })
+          ActionIcon({ icon: $r('sys.symbol.person_2'), label: '群成员' }).onClick(() => { this.switchMode('members'); })
+          ActionIcon({ icon: $r('sys.symbol.plus'), label: '邀请好友' }).onClick(() => { this.switchMode('invite'); })
+          ActionIcon({ icon: $r('sys.symbol.pencil'), label: '修改群昵称' }).onClick(() => { this.switchMode('nickname'); })
         }
       } else {
-        Button('删除联系人').role(ButtonRole.ERROR).buttonStyle(ButtonStyleMode.TEXTUAL)
+        ActionIcon({ icon: $r('sys.symbol.trash'), label: '删除联系人' })
           .onClick(() => { this.confirm('删除联系人 ' + this.model.name + '？', 'delete', ''); })
       }
       if (this.model.notice) {
@@ -87,14 +89,15 @@ export struct DetailPage {
         Search({ value: this.model.memberSearch, placeholder: '查找群成员' }).searchButton('查找')
           .onChange((s: string) => { this.model.memberSearch = s; }).onSubmit(() => { this.model.run('members'); })
         ForEach(this.model.members, (item: GroupListMemberGroupMember) => { this.member(item) })
-        if (this.model.more) {
-          Button('更多成员').onClick(() => { this.model.run('more'); })
+        if (this.model.more && !this.model.busy && !this.model.notice) {
+          PageTail({ onNext: () => { this.model.run('more'); } })
         }
       } else if (this.mode) {
         Row({ space: 6 }) {
           TextInput({ text: this.input, placeholder: this.mode === 'apply' ? '申请留言（选填）' : this.mode === 'invite' ? '好友云湖 ID' : '新群昵称' })
             .layoutWeight(1).onChange((s: string) => { this.input = s; })
-          Button(this.mode === 'nickname' ? '保存' : '发送').enabled(this.mode === 'apply' || !!this.input.trim())
+          ActionIcon({ icon: this.mode === 'nickname' ? $r('sys.symbol.checkmark') : $r('sys.symbol.arrow_up'),
+            label: this.mode === 'nickname' ? '保存' : '发送' }).enabled(this.mode === 'apply' || !!this.input.trim())
             .onClick(() => { this.model.run(this.mode, this.input); })
         }.transition(Motion.reveal())
       }
@@ -129,7 +132,7 @@ export struct DetailPage {
             LoadingProgress().width(24).height(24)
           } else if (this.model.error) {
             Text(this.model.error).fontSize(14).opacity(0.7)
-            Button('重试').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.model.load(); })
+            ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试' }).onClick(() => { this.model.load(); })
           }
         }.width('100%').padding({ left: 16, right: 16, top: 18, bottom: this.bottomInset + 20 })
       }.width('100%').height('100%').align(Alignment.Top)

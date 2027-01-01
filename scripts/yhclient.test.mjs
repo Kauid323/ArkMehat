@@ -801,3 +801,51 @@ test('手机号图形验证和发短信使用公开接口，不发送滑块字�
   assert.deepEqual(JSON.parse(Buffer.from(sms.body).toString()), request);
   api.dispose();
 });
+
+test('通讯录全量请求、分组头像和增量 hash', async () => {
+  const body = new ProtoWriter();
+  body.writeMessage(1, header(1));
+  for (const type of [1, 2, 3]) {
+    const entry = new ProtoWriter();
+    entry.writeString(1, '42');
+    entry.writeString(3, 'https://example.org/' + type + '/avatar.png');
+    entry.writeString(8, '昵称' + type);
+    const group = new ProtoWriter();
+    group.writeMessage(2, entry.toBytes());
+    group.writeInt32(3, type);
+    body.writeMessage(2, group.toBytes());
+  }
+  body.writeString(3, 'abc');
+  const transport = new FakeTransport(async () => ok(body.toBytes()));
+  const session = createSession(transport);
+  const endpoint = session.api.friend.addressBookList;
+  const book = await endpoint.execute({});
+  assert.deepEqual([...transport.requests[0].body], [18, 0]);
+  assert.equal(transport.requests[0].headers.token, 'token-1');
+  assert.deepEqual(book.list.map(group => group.chatType), [1, 2, 3]);
+  assert.equal(book.list[1].list[0].nickname, '昵称2');
+  assert.equal(book.list[1].list[0].avatarUrl, 'https://example.org/2/avatar.png');
+  assert.deepEqual([...endpoint.encodeRequest({ hash: book.hash })], [18, 3, 97, 98, 99]);
+  session.dispose();
+});
+
+test('推送、补拉和历史插入不触发本地发送定位', () => {
+  const store = new MessageStore();
+  const items = store.items;
+  let sends = 0;
+  let live = 0;
+  store.onLocalSend = () => sends++;
+  store.onLive = () => live++;
+  const row = n => ({ msgId: String(n), sequence: n, sendTime: n, senderId: '42', senderType: 1, text: '消息' });
+  store.merge([row(2)], false);
+  store.push(row(3), 'push_message');
+  store.merge([row(3), row(4)], false, true);
+  store.merge([row(1)], true);
+  assert.equal(store.items, items);
+  assert.deepEqual(items.map(item => item.sequence), [1, 2, 3, 4]);
+  assert.equal(live, 2);
+  assert.equal(sends, 0);
+  store.outgoingId = 'local';
+  store.beginText('me');
+  assert.equal(sends, 1);
+});

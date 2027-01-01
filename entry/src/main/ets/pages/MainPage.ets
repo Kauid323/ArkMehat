@@ -12,7 +12,7 @@ import type { ChatViewModel } from '../viewmodel/ChatViewModel';
 import type { DetailTarget } from '../viewmodel/DetailViewModel';
 
 const BAR_HEIGHT: number = 56;
-const BAR_GAP: number = 28;
+const BAR_GAP: number = 14;
 
 @ComponentV2
 export struct MainPage {
@@ -63,15 +63,14 @@ export struct MainPage {
   }
 
   @Builder
-  tabIcon(index: number, label: string, symbol: Resource) {
+  tabIcon(index: number, label: string, icon: Resource) {
     Column({ space: 2 }) {
-      SymbolGlyph(symbol).fontSize(23)
-        .fontColor([this.selected === index ? $r('sys.color.ohos_id_color_activated') : $r('sys.color.ohos_id_color_text_secondary')])
-        .symbolEffect(new BounceSymbolEffect(EffectScope.WHOLE, EffectDirection.UP), this.selected === index)
-      Text(label).fontSize(11).maxLines(1).maxFontScale(1.35).textOverflow({ overflow: TextOverflow.Ellipsis })
+      Image(icon).width(24).height(24).objectFit(ImageFit.Contain).draggable(false)
+        .fillColor(this.selected === index ? $r('sys.color.ohos_id_color_activated') : $r('sys.color.ohos_id_color_text_secondary'))
+      Text(label).width('100%').height(18).textAlign(TextAlign.Center).fontSize(11).maxLines(1).maxFontScale(1.35)
         .fontColor(this.selected === index ? $r('sys.color.ohos_id_color_activated') : $r('sys.color.ohos_id_color_text_secondary'))
-    }.width('100%').height(BAR_HEIGHT).justifyContent(FlexAlign.Center).accessibilityGroup(true)
-    .accessibilityText(label + (this.selected === index ? '，已选中' : ''))
+    }.width('100%').height(BAR_HEIGHT).alignItems(HorizontalAlign.Center).justifyContent(FlexAlign.Center)
+    .accessibilityGroup(true).accessibilityText(label + (this.selected === index ? '，已选中' : ''))
   }
 
   build() {
@@ -81,19 +80,19 @@ export struct MainPage {
           ConversationTab({ viewModel: this.viewModel, endOffset: this.endOffset, onOpen: this.onOpen, onDetail: this.onDetail })
         }
         .expandSafeArea([SafeAreaType.SYSTEM], this.floating ? [SafeAreaEdge.BOTTOM] : [])
-        .tabBar(this.tabIcon(0, '会话', $r('sys.symbol.message')))
+        .tabBar(this.tabIcon(0, '会话', $r('app.media.tab_chats')))
         TabContent() {
           ContactsTab({ session: this.session, endOffset: this.endOffset, onDetail: this.onDetail,
             onOpen: this.onOpen, onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
-        }.tabBar(this.tabIcon(1, '联系人', $r('sys.symbol.person_2')))
+        }.tabBar(this.tabIcon(1, '联系人', $r('app.media.tab_contacts')))
         TabContent() {
           DiscoverTab({ session: this.session, lake: false, endOffset: this.endOffset, onDetail: this.onDetail,
             onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
-        }.tabBar(this.tabIcon(2, '社区', $r('sys.symbol.share')))
+        }.tabBar(this.tabIcon(2, '社区', $r('app.media.tab_community')))
         TabContent() {
           DiscoverTab({ session: this.session, lake: true, endOffset: this.endOffset, onDetail: this.onDetail,
             onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
-        }.tabBar(this.tabIcon(3, '湖畔', $r('sys.symbol.compass')))
+        }.tabBar(this.tabIcon(3, '湖畔', $r('app.media.tab_lake')))
         TabContent() {
           ProfileTab({
             session: this.session,
@@ -103,7 +102,7 @@ export struct MainPage {
             onStyleChange: (value: boolean) => { this.setFloating(value); },
             onSignOut: this.onSignOut
           })
-        }.tabBar(this.tabIcon(4, '我的', $r('sys.symbol.person')))
+        }.tabBar(this.tabIcon(4, '我的', $r('app.media.tab_profile')))
       }
       .onChange((index: number) => { Motion.change(this.getUIContext(), () => { this.selected = index; }); })
       .barPosition(BarPosition.End)

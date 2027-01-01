@@ -1,3 +1,5 @@
+import { ActionIcon } from './ActionIcon';
+import { PageTail } from './PageTail';
 import { Motion, LoadingRows } from './Motion';
 import { actionError, conversation } from '../viewmodel/Actions';
 import { Avatar } from './Avatar';
@@ -37,7 +39,7 @@ export struct ContactsTab {
   }
 
   private async load(next: boolean = false): Promise<void> {
-    if (this.busy) {
+    if (this.busy || (next && (this.mode !== 1 || !this.more))) {
       return;
     }
     const api = this.session.api;
@@ -47,9 +49,15 @@ export struct ContactsTab {
     try {
       const rows: Conversation[] = [];
       if (this.mode === 0) {
+        const seen = new Set<string>();
         const book = await api.friend.addressBookList.execute({});
         for (const section of book.list) {
           for (const entry of section.list) {
+            const key = section.chatType + ':' + entry.id;
+            if (!entry.id || seen.has(key)) {
+              continue;
+            }
+            seen.add(key);
             rows.push(conversation(entry.id, section.chatType, entry.name || entry.nickname, entry.avatarUrl));
           }
         }
@@ -61,7 +69,7 @@ export struct ContactsTab {
         const visible = data.friendRequests.filter(item => item.ignore !== 1);
         this.requests = next ? this.requests.concat(visible) : visible;
         this.page = page;
-        this.more = data.total ? page * 30 < data.total : data.friendRequests.length === 30;
+        this.more = data.friendRequests.length > 0 && (data.total ? page * 30 < data.total : data.friendRequests.length === 30);
       } else if (word) {
         const found = await api.search.home.execute({ word: word });
         for (const group of found.list) {
@@ -69,7 +77,15 @@ export struct ContactsTab {
             rows.push(conversation(hit.friendId, hit.friendType, hit.name || hit.nickname, hit.avatarUrl));
           }
         }
-        this.results = rows;
+        const ids = new Set<string>();
+        this.results = rows.filter(item => {
+          const key = item.chatType + ':' + item.chatId;
+          if (!item.chatId || ids.has(key)) {
+            return false;
+          }
+          ids.add(key);
+          return true;
+        });
         this.searched = word.toLowerCase();
       }
     } catch (error) {
@@ -105,13 +121,16 @@ export struct ContactsTab {
   @Builder
   requestRow(item: FriendRequestListFriendRequestItem) {
     Column({ space: 6 }) {
-      Text(item.senderNickname + (item.groupName ? ' · ' + item.groupName : '')).fontWeight(FontWeight.Medium)
+      Row({ space: 10 }) {
+        Avatar({ name: item.senderNickname, url: item.senderAvatarUrl || item.groupAvatarUrl, avatarSize: 34 })
+        Text(item.senderNickname + (item.groupName ? ' · ' + item.groupName : '')).fontWeight(FontWeight.Medium).layoutWeight(1)
+      }
       Text(item.remark || item.createTimeText).fontSize(14).opacity(0.7)
       if (!item.agree && item.senderId !== this.session.accountId) {
         Row({ space: 6 }) {
-          Button('同意').onClick(() => { this.respond(item.requestId, 1); })
-          Button('拒绝').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.respond(item.requestId, 2); })
-          Button('忽略').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.respond(item.requestId, 0); })
+          ActionIcon({ icon: $r('sys.symbol.checkmark'), label: '同意' }).onClick(() => { this.respond(item.requestId, 1); })
+          ActionIcon({ icon: $r('sys.symbol.xmark'), label: '拒绝' }).onClick(() => { this.respond(item.requestId, 2); })
+          ActionIcon({ icon: $r('sys.symbol.eye_slash'), label: '忽略' }).onClick(() => { this.respond(item.requestId, 0); })
         }.enabled(!this.busy)
       } else {
         Text(['等待处理', '已同意', '已拒绝', '已过期', '已解散'][item.agree] || '已处理').fontSize(Motion.caption).opacity(0.6)
@@ -145,15 +164,27 @@ export struct ContactsTab {
         if (this.error) {
           Text(this.error).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning'))
         }
-        List({ space: 8 }) {
-          if (this.mode === 1) {
+        if (this.busy && !(this.mode === 1 ? this.requests.length : this.rows.length)) {
+          LoadingRows({ label: '正在加载联系人' })
+        } else if (!this.error && !(this.mode === 1 ? this.requests.length : this.rows.length) && !(this.mode === 1 && this.more)) {
+          Text(this.mode === 2 && (!this.query.trim() || this.searched !== this.query.trim().toLowerCase()) ?
+            '输入名称或云湖 ID 后搜索' : this.mode === 1 ? '暂无申请' : '暂无匹配结果')
+            .width('100%').textAlign(TextAlign.Center).margin({ top: 40 }).opacity(0.6)
+        } else if (this.mode === 1) {
+          List({ space: 8 }) {
             ForEach(this.requests, (item: FriendRequestListFriendRequestItem) => {
               ListItem() { this.requestRow(item) }.transition(Motion.reveal())
             }, (item: FriendRequestListFriendRequestItem) => String(item.requestId))
-            if (this.more) {
-              ListItem() { Button('加载更多').onClick(() => { this.load(true); }) }
+            if (this.busy) {
+              ListItem() { LoadingProgress().width(28).height(28) }
+            } else if (this.more && !this.error) {
+              ListItem() {
+                PageTail({ onNext: () => { this.load(true); } })
+              }
             }
-          } else {
+          }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset)
+        } else {
+          List({ space: 8 }) {
             Repeat<Conversation>(this.rows).each((row: RepeatItem<Conversation>) => {
               ListItem() {
                 Row({ space: 12 }) {
@@ -164,23 +195,12 @@ export struct ContactsTab {
                     Text((['', '用户', '群聊', '机器人'][row.item.chatType] || '') + ' · ' + row.item.chatId)
                       .fontSize(12).opacity(0.6)
                   }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-                  Button('资料').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.onDetail(row.item); })
+                  ActionIcon({ icon: $r('sys.symbol.person'), label: '资料' }).onClick(() => { this.onDetail(row.item); })
                 }.width('100%').padding({ top: 6, bottom: 6 })
               }.onClick(() => { this.mode === 0 ? this.onOpen(row.item) : this.onDetail(row.item); })
-            }).virtualScroll()
-          }
-          if (this.busy && !(this.mode === 1 ? this.requests.length : this.rows.length)) {
-            ListItem() { LoadingRows({ label: '正在加载联系人' }) }
-          } else if (this.busy) {
-            ListItem() { LoadingProgress().width(28).height(28) }
-          } else if (!this.error && !(this.mode === 1 ? this.requests.length : this.rows.length)) {
-            ListItem() {
-              Text(this.mode === 2 && (!this.query.trim() || this.searched !== this.query.trim().toLowerCase()) ?
-                '输入名称或云湖 ID 后搜索' : this.mode === 1 ? '暂无申请' : '暂无匹配结果')
-                .width('100%').textAlign(TextAlign.Center).margin({ top: 40 }).opacity(0.6)
-            }
-          }
-        }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset)
+            }).key((item: Conversation) => item.chatType + ':' + item.chatId).virtualScroll()
+          }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset)
+        }
       }.padding({ left: 16, right: 16 }).height('100%')
     }.title('联系人').menus([{ value: '刷新', icon: $r('sys.symbol.arrow_clockwise'), action: () => { this.load(); } }])
     .mode(NavigationMode.Stack)

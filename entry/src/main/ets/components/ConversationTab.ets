@@ -1,3 +1,4 @@
+import { ActionIcon } from './ActionIcon';
 import { Motion, LoadingRows } from './Motion';
 import { PlusButton } from './PlusButton';
 import type { Conversation } from 'yhclient';
@@ -37,7 +38,7 @@ export struct ConversationTab {
           Row({ space: 6 }) {
             Search({ value: this.viewModel.query, placeholder: '搜索名称或云湖 ID' })
               .layoutWeight(1).constraintSize({ minHeight: 40 }).onChange((value: string) => { this.viewModel.query = value; })
-            Button('取消').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => {
+            ActionIcon({ icon: $r('sys.symbol.xmark'), label: '取消' }).onClick(() => {
               this.viewModel.query = '';
               Motion.change(this.getUIContext(), () => { this.searching = false; });
             })
@@ -55,7 +56,7 @@ export struct ConversationTab {
         } else {
           Column() {
             if (this.viewModel.store.message) {
-              Button('重新加载').onClick(() => { this.viewModel.load(); })
+              ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重新加载' }).onClick(() => { this.viewModel.load(); })
             } else {
               Text(this.viewModel.query ? '未找到会话' : '暂无会话')
                 .fontSize(14).opacity(0.6)

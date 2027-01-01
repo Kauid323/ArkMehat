@@ -44,7 +44,7 @@ export class MessageStore {
   @Trace outgoingAttachment?: SentAttachment;
 
   onLive?: () => void;
-  onInsert?: (apply: () => void, atEnd: boolean) => void;
+  onLocalSend?: () => void;
   private blocked: Set<string> = new Set();
 
   find(id: string): ChatMessage | undefined {
@@ -121,18 +121,12 @@ export class MessageStore {
     this.merge([item], false, true);
   }
 
-  private insert(apply: () => void, atEnd: boolean): void {
-    if (this.onInsert) {
-      this.onInsert(apply, atEnd);
-    } else {
-      apply();
-    }
-  }
 
   beginText(selfId: string): void {
     const row = this.localRow(selfId, this.outgoingId, 0);
     this.pendingMessage = new PendingMessage('', row);
-    this.insert(() => { this.items.push(row); }, true);
+    this.items.push(row);
+    this.onLocalSend?.();
   }
 
   beginMedia(selfId: string, msgId: string, uri: string, type: number, name: string): PendingMessage {
@@ -141,7 +135,8 @@ export class MessageStore {
     row.text = name;
     const pending = new PendingMessage(uri, row);
     this.pendingMessage = pending;
-    this.insert(() => { this.items.push(row); }, true);
+    this.items.push(row);
+    this.onLocalSend?.();
     return pending;
   }
 
@@ -244,7 +239,7 @@ export class MessageStore {
       const firstOlder = prefix.find((item: ChatMessage) => !!item.msgId);
       this.hasEarlier = !!firstOlder && firstOlder.msgId !== cursor;
       if (prefix.length) {
-        this.insert(() => { this.items.splice(0, 0, ...prefix); }, false);
+        this.items.splice(0, 0, ...prefix);
       }
       return;
     }
@@ -254,30 +249,23 @@ export class MessageStore {
       this.hasEarlier = !!first && (!earlier || first.msgId !== cursor);
     }
     // Preserve Repeat's visible anchor for socket appends and their subsequent HTTP reconciliation.
-    const apply = (): void => {
-      const offset = earlier && this.items.length ?
-        merged.findIndex((item: ChatMessage) => messageKey(item) === messageKey(this.items[0])) : 0;
-      if (offset > 0) {
-        this.items.splice(0, 0, ...merged.slice(0, offset));
-      }
-      const common = Math.min(this.items.length, merged.length);
-      for (let i = Math.max(0, offset); i < common; i++) {
-        if (this.items[i] !== merged[i]) {
-          this.items[i] = merged[i];
-        }
-      }
-      if (common < merged.length) {
-        this.items.push(...merged.slice(common));
-      } else if (common < this.items.length) {
-        this.items.splice(common);
-      }
-    };
-    const latest = merged[merged.length - 1];
-    if (merged.length > this.items.length) {
-      this.insert(apply, !earlier && (!previous || messageKey(latest) !== messageKey(previous)));
-    } else {
-      apply();
+    const offset = earlier && this.items.length ?
+      merged.findIndex((item: ChatMessage) => messageKey(item) === messageKey(this.items[0])) : 0;
+    if (offset > 0) {
+      this.items.splice(0, 0, ...merged.slice(0, offset));
     }
+    const common = Math.min(this.items.length, merged.length);
+    for (let i = Math.max(0, offset); i < common; i++) {
+      if (this.items[i] !== merged[i]) {
+        this.items[i] = merged[i];
+      }
+    }
+    if (common < merged.length) {
+      this.items.push(...merged.slice(common));
+    } else if (common < this.items.length) {
+      this.items.splice(common);
+    }
+    const latest = merged[merged.length - 1];
     if (live && latest && (!previous || (messageKey(previous) !== messageKey(latest) &&
       compareMessages(previous, latest) < 0))) {
       this.onLive?.();

@@ -1,3 +1,5 @@
+import { ActionIcon } from '../components/ActionIcon';
+import { Avatar } from '../components/Avatar';
 import { ImageViewer } from './ImageViewer';
 import { Motion } from '../components/Motion';
 import { BlurStrategy, HdsNavDestination, ScrollEffectType, hdsEffect, hdsMaterial } from '@kit.UIDesignKit';
@@ -36,6 +38,8 @@ export struct ChatPage {
   private active: boolean = false;
   private retryEarlier: boolean = false;
 
+  private arrivalTimer: number = -1;
+  private initialPosition: boolean = true;
   private mounted: boolean = false;
   private visible: boolean = false;
   @Local hasNew: boolean = false;
@@ -60,34 +64,28 @@ export struct ChatPage {
 
   aboutToAppear(): void {
     this.active = true;
-    this.model.store.onInsert = (apply: () => void, atEnd: boolean) => {
-      if (this.visible && this.mounted && this.model.store.items.length && !this.scroller.isAtEnd()) {
-        this.awayFromEnd = true;
+    // Only a local send may request a scroll. Socket pushes and sync merges never do.
+    this.model.store.onLocalSend = () => {
+      if (this.visible && !this.preview) {
+        this.bottom(true);
       }
-      // History backfill and covered chats should not replay the arrival effect.
-      if (!atEnd || this.preview || !this.visible || !this.mounted || this.scrolling) {
-        apply();
-        return;
-      }
-      const follow = atEnd && this.visible && this.mounted && this.following();
-      this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
-        apply();
-        if (follow) {
-          this.bottom();
-        }
-      });
     };
     this.model.store.onLive = () => {
-      if (!this.following()) {
-        this.hasNew = true;
-      }
+      this.hasNew = true;
+      clearTimeout(this.arrivalTimer);
+      this.arrivalTimer = setTimeout(() => {
+        if (this.active) {
+          this.updatePosition();
+        }
+      }, 32);
     };
     this.load(false);
   }
 
   aboutToDisappear(): void {
     this.model.store.onLive = undefined;
-    this.model.store.onInsert = undefined;
+    this.model.store.onLocalSend = undefined;
+    clearTimeout(this.arrivalTimer);
     this.active = false;
     clearTimeout(this.readTimer);
   }
@@ -96,6 +94,7 @@ export struct ChatPage {
     if (this.preview) {
       return;
     }
+    this.getUIContext().getFocusController().clearFocus();
     this.previewKey = key;
     this.setDrawer(false);
     Motion.expand(this.getUIContext(), () => { this.preview = true; });
@@ -108,10 +107,6 @@ export struct ChatPage {
     }
   }
 
-  @Builder
-  viewer() {
-    ImageViewer({ store: this.model.store, initialKey: this.previewKey, onClose: () => { this.closeImage(); } })
-  }
 
   private following(): boolean {
     return !this.preview && !this.touching && !this.scrolling && !this.awayFromEnd;
@@ -156,22 +151,21 @@ export struct ChatPage {
       return;
     }
     this.retryEarlier = earlier;
-    const hadMessages = this.model.store.items.length > 0;
-    if (await this.model.load(earlier) && this.following()) {
-      if (!earlier && hadMessages) {
-        this.bottom();
-      } else if (this.active && this.visible && this.mounted && this.scroller.isAtEnd()) {
-        this.reachedEnd();
-      }
+    if (await this.model.load(earlier) && !earlier) {
+      this.positionInitial();
+    }
+  }
+
+  private positionInitial(): void {
+    if (this.initialPosition && this.visible && this.mounted && !this.model.loading && !this.model.error) {
+      this.initialPosition = false;
+      this.bottom();
     }
   }
 
   private async submit(): Promise<void> {
     this.retryEarlier = false;
-    const wasReadingHistory = this.awayFromEnd;
-    if (await this.model.send() && wasReadingHistory && this.visible && this.awayFromEnd) {
-      this.bottom(true);
-    }
+    await this.model.send();
   }
 
   private timeBreak(index: number): boolean {
@@ -204,12 +198,13 @@ export struct ChatPage {
           })
           .key((item: ChatMessage) => messageKey(item))
           .virtualScroll()
-      }.width('100%').height('100%').stackFromEnd(true).maintainVisibleContentPosition(true)
+      }.width('100%').height('100%').maintainVisibleContentPosition(true)
       .contentEndOffset(this.composerInset + 4).contentStartOffset(this.model.error ? 4 : this.statusInset + 56)
-      .onAppear(() => { this.mounted = true; })
+      .onAppear(() => { this.mounted = true; this.positionInitial(); })
       .onDisAppear(() => { this.mounted = false; })
       .onTouch((event: TouchEvent) => {
         if (event.type === TouchType.Down) {
+          this.initialPosition = false;
           this.touching = true;
           this.setDrawer(false);
         } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
@@ -368,9 +363,9 @@ export struct ChatPage {
       Row() {
         Text(this.model.store.sendError + ' · ' + this.model.store.outgoingAttachment.name)
           .layoutWeight(1).fontSize(Motion.caption).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-        Button('重试').buttonStyle(ButtonStyleMode.TEXTUAL).enabled(!this.model.loading)
+        ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试' }).enabled(!this.model.loading)
           .onClick(() => { this.model.send(this.model.store.outgoingAttachment); })
-        Button('放弃').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.model.store.confirm(); })
+        ActionIcon({ icon: $r('sys.symbol.xmark'), label: '放弃' }).onClick(() => { this.model.store.confirm(); })
       }.padding({ left: 10 }).backgroundColor($r('app.color.profile_card')).borderRadius(12)
     } else if (this.model.store.sendError) {
       Text(this.model.store.draft === this.model.store.outgoingText ? this.model.store.sendError :
@@ -481,7 +476,7 @@ export struct ChatPage {
         .fontSize(19).fontWeight(FontWeight.Medium)
       if (this.mode === 'edit') {
         TextArea({ text: this.input }).height(140).onChange((s: string) => { this.input = s; })
-        Button('保存').enabled(!!this.input.trim() && !this.model.working).onClick(() => { this.applyAction('edit', this.chosen); })
+        ActionIcon({ icon: $r('sys.symbol.checkmark'), label: '保存' }).enabled(!!this.input.trim() && !this.model.working).onClick(() => { this.applyAction('edit', this.chosen); })
       } else if (this.mode === 'search') {
         Search({ value: this.input, placeholder: '输入关键词' }).searchButton('搜索')
           .onChange((s: string) => { this.input = s; })
@@ -494,13 +489,16 @@ export struct ChatPage {
         LoadingProgress().width(24).height(24)
       }
       if (this.model.contextRows.length) {
-        Button('返回搜索结果').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.model.contextRows = []; })
+        ActionIcon({ icon: $r('sys.symbol.arrow_left'), label: '返回搜索结果' }).onClick(() => { this.model.contextRows = []; })
       }
       List({ space: 8 }) {
         if (this.mode === 'forward') {
           ForEach(this.model.targets, (chat: Conversation) => {
             ListItem() {
-              Text(chat.name).width('100%').padding(14)
+              Row({ space: 10 }) {
+                Avatar({ name: chat.name, url: chat.avatarUrl })
+                Text(chat.name).layoutWeight(1)
+              }.width('100%').padding(12)
             }.onClick(() => {
               this.getUIContext().showAlertDialog({ message: '转发给 ' + chat.name + '？',
                 primaryButton: { value: '取消', action: () => {} },
@@ -510,17 +508,23 @@ export struct ChatPage {
         } else if (this.model.contextRows.length) {
           ForEach(this.model.contextRows, (row: ChatMessage) => {
             ListItem() {
-              Text(row.nickname + '：' + (row.recalled ? '消息已撤回' : row.text)).padding(12).width('100%')
-                .backgroundColor(row.msgId === this.focusId ? $r('app.color.accent_soft') : Color.Transparent).borderRadius(12)
+              Row({ space: 10 }) {
+                Avatar({ name: row.nickname, url: row.avatarUrl, avatarSize: 32 })
+                Text(row.nickname + '：' + (row.recalled ? '消息已撤回' : row.text)).layoutWeight(1)
+              }.padding(12).width('100%')
+              .backgroundColor(row.msgId === this.focusId ? $r('app.color.accent_soft') : Color.Transparent).borderRadius(12)
             }
           })
         } else {
           ForEach(this.model.matches, (hit: ChatSearchItem) => {
             ListItem() {
-              Column({ space: 6 }) {
-                Text(hit.name + ' · ' + hit.timeText).fontSize(12).opacity(0.65)
-                Text(hit.content).maxLines(3)
-              }.alignItems(HorizontalAlign.Start).width('100%').padding(10)
+              Row({ space: 10 }) {
+                Avatar({ name: hit.name, url: hit.avatarUrl, avatarSize: 32 })
+                Column({ space: 6 }) {
+                  Text(hit.name + ' · ' + hit.timeText).fontSize(12).opacity(0.65)
+                  Text(hit.content).maxLines(3)
+                }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+              }.width('100%').padding(10)
             }.onClick(() => { this.locate(hit); })
           })
         }
@@ -562,49 +566,57 @@ export struct ChatPage {
 
   build() {
     HdsNavDestination() {
-      Column() {
-        if (this.model.error) {
-          Row({ space: 6 }) {
-            Text(this.model.error).layoutWeight(1).fontSize(Motion.caption).fontColor($r('sys.color.ohos_id_color_warning'))
-            Button('重试').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.load(this.retryEarlier); })
-          }.width('100%').padding({ left: 16, right: 8, top: this.statusInset + 56 })
-        }
-        Stack({ alignContent: Alignment.Bottom }) {
-          this.messageListView()
-          if (!this.model.store.items.length) {
-            Column() {
-              if (this.model.loading) {
-                LoadingProgress().width(28).height(28)
-              } else if (!this.model.error) {
-                Text('暂无消息').fontSize(14).opacity(0.6)
-              }
-            }.width('100%').height('100%').justifyContent(FlexAlign.Center)
-            .onClick(() => { this.setDrawer(false); })
+      Stack() {
+        Column() {
+          if (this.model.error) {
+            Row({ space: 6 }) {
+              Text(this.model.error).layoutWeight(1).fontSize(Motion.caption).fontColor($r('sys.color.ohos_id_color_warning'))
+              ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试' }).onClick(() => { this.load(this.retryEarlier); })
+            }.width('100%').padding({ left: 16, right: 8, top: this.statusInset + 56 })
           }
-          Column() {
+          Stack({ alignContent: Alignment.Bottom }) {
+            this.messageListView()
+            if (!this.model.store.items.length) {
+              Column() {
+                if (this.model.loading) {
+                  LoadingProgress().width(28).height(28)
+                } else if (!this.model.error) {
+                  Text('暂无消息').fontSize(14).opacity(0.6)
+                }
+              }.width('100%').height('100%').justifyContent(FlexAlign.Center)
+              .onClick(() => { this.setDrawer(false); })
+            }
             Column() {
-              if (this.model.store.replyTo) {
-                Row() {
-                  Text(this.model.store.replyTo.nickname + '：' + this.model.store.replyTo.text)
-                    .layoutWeight(1).maxLines(1).fontSize(14).textOverflow({ overflow: TextOverflow.Ellipsis })
-                  Button('取消引用').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { Motion.change(this.getUIContext(), () => { this.model.store.replyTo = undefined; }); })
-                }.padding({ left: 14 }).backgroundColor($r('app.color.profile_card')).borderRadius(16)
-                .transition(Motion.reveal())
-              }
-              this.composer()
-            }.width('100%').onAreaChange((_old: Area, area: Area) => {
-              this.composerHeight = Number(area.height);
-            })
-            this.attachments()
-          }.margin({ left: 12, right: 12, bottom: this.keyboardVisible ? 4 : this.bottomInset + 2 })
-        }.width('100%').layoutWeight(1)
+              Column() {
+                if (this.model.store.replyTo) {
+                  Row() {
+                    Text(this.model.store.replyTo.nickname + '：' + this.model.store.replyTo.text)
+                      .layoutWeight(1).maxLines(1).fontSize(14).textOverflow({ overflow: TextOverflow.Ellipsis })
+                    ActionIcon({ icon: $r('sys.symbol.xmark'), label: '取消引用' }).onClick(() => { Motion.change(this.getUIContext(), () => { this.model.store.replyTo = undefined; }); })
+                  }.padding({ left: 14 }).backgroundColor($r('app.color.profile_card')).borderRadius(16)
+                  .transition(Motion.reveal())
+                }
+                this.composer()
+              }.width('100%').onAreaChange((_old: Area, area: Area) => {
+                this.composerHeight = Number(area.height);
+              })
+              this.attachments()
+            }.margin({ left: 12, right: 12, bottom: this.keyboardVisible ? 4 : this.bottomInset + 2 })
+          }.width('100%').layoutWeight(1)
+        }.width('100%').height(LayoutPolicy.matchParent)
+        if (this.preview) {
+          ImageViewer({ store: this.model.store, initialKey: this.previewKey, onClose: () => { this.closeImage(); } })
+        }
       }.width('100%').height(LayoutPolicy.matchParent)
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     }
-    .bindContentCover(this.preview, this.viewer(), { modalTransition: ModalTransition.NONE,
-      onWillDismiss: () => { this.closeImage(); } })
+    .hideTitleBar(this.preview)
     .bindSheet($$this.panel, this.actionPanel(), { height: SheetSize.LARGE, showClose: true })
     .onBackPressed(() => {
+      if (this.preview) {
+        this.closeImage();
+        return true;
+      }
       if (!this.drawerOpen) {
         return false;
       }
@@ -613,9 +625,8 @@ export struct ChatPage {
     })
     .onShown(() => {
       this.visible = true;
-      if (!this.awayFromEnd) {
-        this.bottom();
-      }
+      this.positionInitial();
+      this.updatePosition();
     })
     .onHidden(() => {
       this.visible = false;

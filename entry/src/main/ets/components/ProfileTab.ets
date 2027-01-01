@@ -1,3 +1,4 @@
+import { ActionIcon } from './ActionIcon';
 import { Motion, LoadingRows } from './Motion';
 import { actionError } from '../viewmodel/Actions';
 import { deviceId } from '../store/Installation';
@@ -95,7 +96,7 @@ export struct ProfileTab {
   account() {
     Column({ space: 8 }) {
       Row() {
-        Button('修改昵称').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => {
+        ActionIcon({ icon: $r('sys.symbol.pencil'), label: '修改昵称' }).onClick(() => {
           Motion.change(this.getUIContext(), () => { this.editing = !this.editing; });
           this.nickname = this.info?.nickname || '';
         })
@@ -110,7 +111,7 @@ export struct ProfileTab {
       if (this.editing) {
         Row({ space: 8 }) {
           TextInput({ text: this.nickname, placeholder: '新昵称' }).layoutWeight(1).onChange((s: string) => { this.nickname = s; })
-          Button('保存').enabled(!!this.nickname.trim()).onClick(() => { this.updateAccount('nickname'); })
+          ActionIcon({ icon: $r('sys.symbol.checkmark'), label: '保存' }).enabled(!!this.nickname.trim()).onClick(() => { this.updateAccount('nickname'); })
         }.transition(Motion.reveal())
       }
       if (this.expanded) {

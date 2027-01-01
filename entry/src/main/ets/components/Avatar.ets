@@ -6,6 +6,7 @@ export struct Avatar {
   @Require @Param url: string;
   @Require @Param name: string;
   @Param avatarSize: number = 38;
+  @Event onPhoto: (photo: image.PixelMap) => void = () => {};
   @Consumer() images: ImageStore = new ImageStore();
   @Local photo: image.PixelMap | undefined = undefined;
   private generation: number = 0;
@@ -27,11 +28,16 @@ export struct Avatar {
     const current = ++this.generation;
     const context = this.getUIContext().getHostContext();
     this.photo = this.images.cachedAvatar(this.url);
-    if (!this.photo && context && this.url) {
+    if (this.photo) {
+      this.onPhoto(this.photo);
+    } else if (context && this.url) {
       try {
         const photo = await this.images.avatar(context.cacheDir, this.url);
         if (current === this.generation) {
           this.photo = photo;
+          if (photo) {
+            this.onPhoto(photo);
+          }
         }
       } catch (error) {
         // Retain the initial when offline or if the image cannot be decoded.

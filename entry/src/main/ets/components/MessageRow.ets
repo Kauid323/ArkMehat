@@ -1,4 +1,3 @@
-import { pasteboard } from '@kit.BasicServicesKit';
 import { Motion } from './Motion';
 import type { ChatMessage } from 'yhclient';
 import { PendingMessage, messageKey } from '../store/MessageStore';
@@ -8,6 +7,11 @@ import { ChatImage } from './ChatImage';
 import { FileCard } from './FileCard';
 import { fileTransfer, parseFileInfo } from '../store/FileTransfer';
 import type { FileInfo, FileTransferTask } from '../store/FileTransfer';
+
+interface MessageAction {
+  key: string;
+  label: string;
+}
 
 class QuoteParts {
   author: string = '';
@@ -150,15 +154,21 @@ export struct MessageRow {
         Column({ space: 3 }) {
           if (this.pending && this.pending.uri) {
             UploadPreview({ pending: this.pending, failed: this.failed })
+              .bindContextMenu(this.messageMenu(), ResponseType.LongPress)
           } else if (this.item.imageUrl) {
             Stack() {
-              ChatImage({ url: this.item.imageUrl, preview: true, allowDrag: false, onOpen: () => { this.onImage(this.item); } })
+              ChatImage({ url: this.item.imageUrl, preview: true, menu: () => { this.messageMenu(); },
+                onOpen: () => { this.onImage(this.item); } })
             }.width(Math.min(170, 196 * this.aspect)).aspectRatio(this.aspect).borderRadius(Motion.field).clip(true)
             .geometryTransition('photo:' + messageKey(this.item), { follow: true }).transition(TransitionEffect.OPACITY)
           } else if (this.fileInfo && this.fileTask) {
             FileCard({ info: this.fileInfo, task: this.fileTask, mine: this.rightSide })
+              .bindContextMenu(this.messageMenu(), ResponseType.LongPress)
           } else {
-            Text(this.item.text).fontSize(Motion.body).wordBreak(WordBreak.BREAK_WORD)
+            Text(this.item.text, { controller: this.textController })
+              .fontSize(Motion.body).wordBreak(WordBreak.BREAK_WORD)
+              .copyOption(CopyOptions.LocalDevice).textSelectable(TextSelectableMode.SELECTABLE_FOCUSABLE)
+              .draggable(true).editMenuOptions(this.textMenu)
               .fontColor(this.rightSide ? Color.White : $r('sys.color.ohos_id_color_text_primary'))
           }
         }.alignItems(HorizontalAlign.Start)
@@ -168,40 +178,55 @@ export struct MessageRow {
           this.rightSide ? $r('app.color.accent_solid') : $r('app.color.profile_card'))
       }.alignItems(this.rightSide ? HorizontalAlign.End : HorizontalAlign.Start)
       .constraintSize({ maxWidth: '100%' })
-      .bindContextMenu(this.messageMenu(), ResponseType.LongPress)
       if (this.item.edited) {
         Text('已编辑').fontSize(11).opacity(0.5)
       }
     }.alignItems(this.rightSide ? HorizontalAlign.End : HorizontalAlign.Start).constraintSize({ maxWidth: '80%' })
   }
 
-  private async copyText(): Promise<void> {
-    const prompt = this.getUIContext().getPromptAction();
-    try {
-      await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.item.text));
-      prompt.showToast({ message: '已复制' });
-    } catch (error) {
-      prompt.showToast({ message: '复制失败' });
+  private textController: TextController = new TextController();
+
+  private actions(): MessageAction[] {
+    const actions: MessageAction[] = [];
+    if (this.item.msgId && !this.pending && !this.failed) {
+      actions.push({ key: 'reply', label: '引用' }, { key: 'forward', label: '转发' });
+      if (this.item.senderId === this.selfId && this.item.senderType === 1) {
+        if (this.item.contentType === 1 && !this.item.instructionInfo) {
+          actions.push({ key: 'edit', label: '编辑' });
+        }
+        actions.push({ key: 'recall', label: '撤回' });
+      }
     }
+    actions.push({ key: 'search', label: '查找聊天记录' });
+    return actions;
   }
+
+  private textMenu: EditMenuOptions = {
+    onCreateMenu: (items: TextMenuItem[]): TextMenuItem[] => {
+      this.actions().forEach((action: MessageAction) => {
+        items.push({ id: TextMenuItemId.of('ark.message.' + action.key), content: action.label });
+      });
+      return items;
+    },
+    onMenuItemClick: (item: TextMenuItem, _range: TextRange): boolean => {
+      const action = this.actions().find((entry: MessageAction) =>
+        item.id.equals(TextMenuItemId.of('ark.message.' + entry.key)));
+      if (!action) {
+        return false;
+      }
+      // System commands operate on the selection; chat commands always target the whole message.
+      this.textController.closeSelectionMenu();
+      this.onAction(action.key, this.item);
+      return true;
+    }
+  };
 
   @Builder
   messageMenu() {
     Menu() {
-      if (this.item.text && !this.item.imageUrl && !this.hasFile) {
-        MenuItem({ content: '复制' }).onClick(() => { this.copyText(); })
-      }
-      if (this.item.msgId && !this.pending && !this.failed) {
-        MenuItem({ content: '引用' }).onClick(() => { this.onAction('reply', this.item); })
-        MenuItem({ content: '转发' }).onClick(() => { this.onAction('forward', this.item); })
-        if (this.item.senderId === this.selfId && this.item.senderType === 1) {
-          if (this.item.contentType === 1 && !this.item.instructionInfo) {
-            MenuItem({ content: '编辑' }).onClick(() => { this.onAction('edit', this.item); })
-          }
-          MenuItem({ content: '撤回' }).onClick(() => { this.onAction('recall', this.item); })
-        }
-      }
-      MenuItem({ content: '查找聊天记录' }).onClick(() => { this.onAction('search', this.item); })
+      ForEach(this.actions(), (action: MessageAction) => {
+        MenuItem({ content: action.label }).onClick(() => { this.onAction(action.key, this.item); })
+      }, (action: MessageAction) => action.key)
     }
   }
 

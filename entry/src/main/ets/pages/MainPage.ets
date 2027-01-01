@@ -1,3 +1,4 @@
+import { UIUtils } from '@kit.ArkUI';
 import { HdsTabs, HdsTabsFloatingStyle, hdsMaterial } from '@kit.UIDesignKit';
 import { ContactsTab } from '../components/ContactsTab';
 import { DiscoverTab } from '../components/DiscoverTab';
@@ -27,6 +28,8 @@ export struct MainPage {
   @Consumer() statusInset: number = 0;
   @Consumer() bottomInset: number = 0;
   @Local floating: boolean = false;
+  @Local morphing: boolean = false;
+  private styleVersion: number = 0;
   @Local saveError: boolean = false;
   private settings: preferences.Preferences | undefined = undefined;
 
@@ -43,7 +46,19 @@ export struct MainPage {
   }
 
   private async setFloating(value: boolean): Promise<void> {
-    this.floating = value;
+    if (value === this.floating) {
+      return;
+    }
+    const version = ++this.styleVersion;
+    // Keep the native floating bar mounted until its side margins finish expanding back to zero.
+    UIUtils.applySync(() => { this.morphing = true; });
+    this.getUIContext().animateTo({ duration: 300, curve: Curve.EaseInOut, onFinish: () => {
+      if (version === this.styleVersion) {
+        this.morphing = false;
+      }
+    } }, () => {
+      UIUtils.applySync(() => { this.floating = value; });
+    });
     this.saveError = !this.settings;
     if (this.settings) {
       try {
@@ -57,20 +72,21 @@ export struct MainPage {
 
   @Computed
   get barGap(): number {
-    return Math.max(this.bottomInset, BAR_GAP);
+    return Math.max(this.bottomInset, BAR_GAP) + 8;
   }
 
   @Computed
   get endOffset(): number {
-    return this.floating ? FLOATING_HEIGHT + this.barGap + 8 : 0;
+    return this.floating || this.morphing ? FLOATING_HEIGHT + this.barGap + 8 : 0;
   }
 
   @Computed
   get floatingStyle(): HdsTabsFloatingStyle | undefined {
-    if (!this.floating) {
+    if (!this.floating && !this.morphing) {
       return undefined;
     }
     return {
+      barSideMargin: this.floating ? (this.wideLayout || this.splitWidth < 600 ? 16 : this.splitWidth < 840 ? 24 : 32) : 0,
       barBottomMargin: this.barGap,
       gradientMask: { maskColor: Color.Transparent },
       systemMaterialEffect: {
@@ -84,7 +100,8 @@ export struct MainPage {
     Row() {
       HdsTabs({ barPosition: BarPosition.End }) {
         TabContent() {
-          ConversationTab({ endOffset: this.endOffset, viewModel: this.viewModel, onOpen: this.onOpen, onDetail: this.onDetail })
+          ConversationTab({ session: this.session, onExpired: () => { this.onSignOut('登录已失效，请重新登录'); },
+            endOffset: this.endOffset, viewModel: this.viewModel, onOpen: this.onOpen, onDetail: this.onDetail })
         }.tabBar(new BottomTabBarStyle($r('app.media.tab_chats'), '会话'))
         TabContent() {
           ContactsTab({ endOffset: this.endOffset, session: this.session, onDetail: this.onDetail,
@@ -111,13 +128,13 @@ export struct MainPage {
       }
       .vertical(false)
       .scrollable(false)
-      .animationDuration(0)
-      .barOverlap(this.floating)
+      .animationDuration(300)
+      .barOverlap(this.floating || this.morphing)
       .barBackgroundBlurStyle(BlurStyle.NONE)
       .barFloatingStyle(this.floatingStyle)
       .width(this.wideLayout ? (this.splitWidth >= 900 ? 380 : 320) : '100%').height(LayoutPolicy.matchParent)
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.BOTTOM])
-      .padding({ top: this.statusInset, bottom: this.floating ? 0 : this.barGap })
+      .padding({ top: this.statusInset, bottom: this.floating || this.morphing ? 0 : this.barGap })
       .backgroundColor($r('app.color.start_window_background'))
       if (this.wideLayout) {
         Divider().vertical(true).strokeWidth(1).color($r('sys.color.ohos_id_color_list_separator'))

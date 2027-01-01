@@ -1,3 +1,5 @@
+import { HdsNavigation, HdsNavigationTitleMode, HdsNavDestination } from '@kit.UIDesignKit';
+import { gradientTitle, titleAction } from './GradientTitle';
 import { UIUtils } from '@kit.ArkUI';
 import { i18n } from '@kit.LocalizationKit';
 import { ContactEntry, ContactIndex, sortContacts } from '../viewmodel/ContactIndex';
@@ -24,6 +26,7 @@ export struct ContactsTab {
   @Local category: number = 0;
   @Local slideOffset: number = 0;
   @Local selectedLetter: number = 0;
+  private toolsScroller: ListScroller = new ListScroller();
   private paths: NavPathStack = new NavPathStack();
   private scroller: ListScroller = new ListScroller();
   private reload: boolean = false;
@@ -49,13 +52,15 @@ export struct ContactsTab {
       const seen = new Set<string>();
       const book = await this.session.api.friend.addressBookList.execute({});
       for (const section of book.list) {
+        const type = section.chatType || (section.title === '用户' ? 1 :
+          section.title.includes('群聊') ? 2 : section.title === '机器人' ? 3 : 0);
         for (const entry of section.list) {
-          const key = section.chatType + ':' + entry.id;
+          const key = type + ':' + entry.id;
           if (!entry.id || seen.has(key)) {
             continue;
           }
           seen.add(key);
-          rows.push(conversation(entry.id, section.chatType, entry.name || entry.nickname, entry.avatarUrl));
+          rows.push(conversation(entry.id, type, entry.name || entry.nickname, entry.avatarUrl));
         }
       }
       const index = i18n.getInstance('zh-CN');
@@ -91,26 +96,12 @@ export struct ContactsTab {
 
   @Builder
   tools(name: string) {
-    NavDestination() {
-      ContactTools({ endOffset: this.endOffset, session: this.session, mode: name === '全局搜索' ? 2 : 1, onDetail: this.onDetail,
+    HdsNavDestination() {
+      ContactTools({ endOffset: this.endOffset, session: this.session, mode: 1, scroller: this.toolsScroller, onDetail: this.onDetail,
         onExpired: this.onExpired, onChanged: () => { this.load(); } })
-    }.title(name).backgroundColor($r('app.color.start_window_background'))
-  }
-
-  @Builder
-  contact(item: Conversation) {
-    Row({ space: 10 }) {
-      Avatar({ name: item.name, url: item.avatarUrl })
-        .accessibilityText(item.name + '的资料').onClick(() => { this.onDetail(item); })
-      Column({ space: 4 }) {
-        Text(item.name).fontSize(16).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text((['', '用户', '群聊', '机器人'][item.chatType] || '联系人') + ' · ' + item.chatId)
-          .fontSize(12).opacity(0.6).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-      }.alignItems(HorizontalAlign.Start).layoutWeight(1).accessibilityGroup(true)
-      .constraintSize({ minHeight: 48 }).justifyContent(FlexAlign.Center)
-      .accessibilityDescription('打开会话').onClick(() => { this.onOpen(item); })
-      ActionIcon({ icon: $r('sys.symbol.person'), label: item.name + '的资料' }).onClick(() => { this.onDetail(item); })
-    }.width('100%').padding({ top: 5, bottom: 5 })
+    }.titleBar(gradientTitle(name))
+    .bindToScrollable([this.toolsScroller])
+    .backgroundColor($r('app.color.start_window_background'))
   }
 
   @Builder
@@ -124,7 +115,20 @@ export struct ContactsTab {
                 Text(row.item.letter).fontSize(14).fontWeight(FontWeight.Medium).opacity(0.65)
                   .width('100%').padding({ top: 8, bottom: 4 })
               }
-              this.contact(row.item.item)
+              // Repeat recycles rows across filters. Read row.item in each binding, including click handlers.
+              Row({ space: 10 }) {
+                Avatar({ name: row.item.item.name, url: row.item.item.avatarUrl })
+                  .accessibilityText(row.item.item.name + '的资料').onClick(() => { this.onDetail(row.item.item); })
+                Column({ space: 4 }) {
+                  Text(row.item.item.name).fontSize(16).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                  Text((['', '用户', '群聊', '机器人'][row.item.item.chatType] || '联系人') + ' · ' + row.item.item.chatId)
+                    .fontSize(12).opacity(0.6).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                }.alignItems(HorizontalAlign.Start).layoutWeight(1).accessibilityGroup(true)
+                .constraintSize({ minHeight: 48 }).justifyContent(FlexAlign.Center)
+                .accessibilityDescription('打开会话').onClick(() => { this.onOpen(row.item.item); })
+                ActionIcon({ icon: $r('sys.symbol.person'), label: row.item.item.name + '的资料' })
+                  .onClick(() => { this.onDetail(row.item.item); })
+              }.width('100%').padding({ top: 5, bottom: 5 })
             }.width('100%')
           }
         }).key((entry: ContactEntry) => entry.item.chatType + ':' + entry.item.chatId).virtualScroll()
@@ -150,22 +154,8 @@ export struct ContactsTab {
     }.width('100%').layoutWeight(1)
   }
 
-  @Builder
-  titleActions() {
-    Row() {
-      ActionIcon({ icon: $r('sys.symbol.magnifyingglass'), label: '全局搜索' }).onClick(() => {
-        this.paths.pushPath({ name: '全局搜索' });
-      })
-      ActionIcon({ icon: $r('sys.symbol.person_badge_plus'), label: '好友与入群申请' }).onClick(() => {
-        this.paths.pushPath({ name: '好友与入群申请' });
-      })
-      ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '刷新通讯录' }).enabled(!this.busy)
-        .onClick(() => { if (!this.busy) { this.load(); } })
-    }.padding({ left: 4, right: 8 })
-  }
-
   build() {
-    Navigation(this.paths) {
+    HdsNavigation(this.paths) {
       Column({ space: 10 }) {
         Search({ value: this.query, placeholder: '搜索名称或云湖 ID' })
           .onChange((value: string) => { this.query = value; this.resetPosition(); })
@@ -183,21 +173,28 @@ export struct ContactsTab {
           } else if (this.busy) {
             LoadingRows({ label: '正在加载联系人' })
           } else if (!this.error) {
-            Text(this.query.trim() ? '暂无匹配结果' : '暂无联系人').opacity(0.6).margin({ top: 40 })
+            Text(this.query.trim() ? '暂无匹配结果' : ['暂无联系人', '暂无用户', '暂无群聊', '暂无机器人'][this.category])
+              .opacity(0.6).margin({ top: 40 })
           }
         }.width('100%').layoutWeight(1)
         .translate({ x: this.slideOffset }).opacity(this.slideOffset === 0 ? 1 : 0.55)
       }.height('100%').padding({ left: 16, right: 16 })
-    }.title('联系人').navDestination(this.tools)
-    .menus(this.titleActions)
+    }.titleBar(gradientTitle('联系人', [
+      titleAction('好友与入群申请', $r('sys.symbol.person_badge_plus'), () => {
+        this.paths.pushPath({ name: '好友与入群申请' });
+      }),
+      titleAction('刷新通讯录', $r('sys.symbol.arrow_clockwise'), () => { this.load(); }, !this.busy)
+    ]))
+    .bindToScrollable([this.scroller]).navDestination(this.tools)
     .mode(NavigationMode.Stack)
-    .titleMode(NavigationTitleMode.Free)
+    .titleMode(HdsNavigationTitleMode.FREE)
     .backgroundColor($r('app.color.start_window_background'))
   }
 }
 
 @ComponentV2
-struct ContactTools {
+export struct ContactTools {
+  @Require @Param scroller: ListScroller;
   @Require @Param session: SessionScope;
   @Param endOffset: number = 0;
   @Event onDetail: (item: Conversation) => void = () => {};
@@ -318,7 +315,7 @@ struct ContactTools {
         Search({ value: this.query, placeholder: '搜索用户、群聊、机器人' })
           .onChange((value: string) => { this.query = value; })
           .onSubmit(() => { if (this.mode === 2) { this.load(); } })
-          .searchButton(this.mode === 2 ? '搜索' : '').transition(Motion.reveal())
+          .defaultFocus(this.mode === 2).searchButton(this.mode === 2 ? '搜索' : '').transition(Motion.reveal())
       }
       if (this.error) {
         Row() {
@@ -333,7 +330,7 @@ struct ContactTools {
           '输入名称或云湖 ID 后搜索' : this.mode === 1 ? '暂无申请' : '暂无匹配结果')
           .width('100%').textAlign(TextAlign.Center).margin({ top: 40 }).opacity(0.6)
       } else if (this.mode === 1) {
-        List({ space: 8 }) {
+        List({ space: 8, scroller: this.scroller }) {
           ForEach(this.requests, (item: FriendRequestListFriendRequestItem) => {
             ListItem() { this.requestRow(item) }.transition(Motion.reveal())
           }, (item: FriendRequestListFriendRequestItem) => String(item.requestId))
@@ -346,7 +343,7 @@ struct ContactTools {
           }
         }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset)
       } else {
-        List({ space: 8 }) {
+        List({ space: 8, scroller: this.scroller }) {
           Repeat<Conversation>(this.rows).each((row: RepeatItem<Conversation>) => {
             ListItem() {
               Row({ space: 12 }) {

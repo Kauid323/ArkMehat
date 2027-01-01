@@ -10,6 +10,7 @@ import type { Conversation } from 'yhclient';
 export struct ConversationList {
   @Event onOpen: (item: Conversation) => void = () => {};
   @Event onDetail: (item: Conversation) => void = () => {};
+  @Require @Param scroller: ListScroller;
   @Param endOffset: number = 0;
   @Require @Param viewModel: ConversationViewModel;
   @Local offsets: Map<string, number> = new Map();
@@ -112,7 +113,7 @@ export struct ConversationList {
   }
 
   build() {
-    List() {
+    List({ scroller: this.scroller }) {
       Repeat<Conversation>(this.viewModel.conversations)
         .each((row: RepeatItem<Conversation>) => {
           ListItem() {

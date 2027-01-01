@@ -1,12 +1,19 @@
+import { HdsNavigation, HdsNavigationTitleMode, HdsNavDestination } from '@kit.UIDesignKit';
+import { gradientTitle, titleAction } from './GradientTitle';
 import { ActionIcon } from './ActionIcon';
 import { Motion, LoadingRows } from './Motion';
-import { PlusButton } from './PlusButton';
-import type { Conversation } from 'yhclient';
+import { ContactTools } from './ContactsTab';
+import type { Conversation, SessionScope } from 'yhclient';
 import { ConversationList } from './ConversationList';
 import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
 
 @ComponentV2
 export struct ConversationTab {
+  @Require @Param session: SessionScope;
+  @Event onExpired: () => void = () => {};
+  private paths: NavPathStack = new NavPathStack();
+  private scroller: ListScroller = new ListScroller();
+  private searchScroller: ListScroller = new ListScroller();
   @Param endOffset: number = 0;
   @Require @Param viewModel: ConversationViewModel;
   @Event onOpen: (item: Conversation) => void = () => {};
@@ -21,18 +28,17 @@ export struct ConversationTab {
   }
 
   @Builder
-  titleActions() {
-    Row() {
-      PlusButton({ label: '会话操作' })
-        .bindMenu([
-          { value: '查找会话', action: () => { Motion.change(this.getUIContext(), () => { this.searching = true; }); } },
-          { value: '同步会话', action: () => { this.viewModel.store.loadPins(); this.viewModel.load(); } }
-        ])
-    }.padding({ left: 8, right: 16 })
+  globalSearch(name: string) {
+    HdsNavDestination() {
+      ContactTools({ endOffset: this.endOffset, session: this.session, mode: 2, scroller: this.searchScroller,
+        onDetail: this.onDetail, onExpired: this.onExpired })
+    }.titleBar(gradientTitle(name))
+    .bindToScrollable([this.searchScroller])
+    .backgroundColor($r('app.color.start_window_background'))
   }
 
   build() {
-    Navigation() {
+    HdsNavigation(this.paths) {
       Column() {
         if (this.searching) {
           Row({ space: 6 }) {
@@ -50,7 +56,7 @@ export struct ConversationTab {
             .padding({ left: 14, right: 14, top: 4, bottom: 4 })
         }
         if (this.viewModel.conversations.length > 0) {
-          ConversationList({ viewModel: this.viewModel, endOffset: this.endOffset, onOpen: this.onOpen, onDetail: this.onDetail }).layoutWeight(1)
+          ConversationList({ scroller: this.scroller, viewModel: this.viewModel, endOffset: this.endOffset, onOpen: this.onOpen, onDetail: this.onDetail }).layoutWeight(1)
         } else if (this.viewModel.store.loading) {
           LoadingRows({ label: '正在加载会话' })
         } else {
@@ -65,10 +71,20 @@ export struct ConversationTab {
         }
       }.width('100%').height('100%')
     }
+    .navDestination(this.globalSearch)
     .mode(NavigationMode.Stack)
-    .title('会话', { backgroundColor: $r('app.color.start_window_background') })
-    .titleMode(NavigationTitleMode.Free)
-    .menus(this.titleActions)
+    .titleBar(gradientTitle('会话', [
+      titleAction('全局搜索', $r('sys.symbol.magnifyingglass'), () => { this.paths.pushPath({ name: '全局搜索' }); }),
+      titleAction('查找会话', $r('sys.symbol.magnifyingglass'), () => {
+        Motion.change(this.getUIContext(), () => { this.searching = true; });
+      }),
+      titleAction('同步会话', $r('sys.symbol.arrow_clockwise'), () => {
+        this.viewModel.store.loadPins();
+        this.viewModel.load();
+      })
+    ], 2))
+    .bindToScrollable([this.scroller])
+    .titleMode(HdsNavigationTitleMode.FREE)
     .backgroundColor($r('app.color.start_window_background'))
   }
 }

@@ -1,8 +1,9 @@
+import { gradientTitle, titleAction } from '../components/GradientTitle';
 import { ActionIcon } from '../components/ActionIcon';
 import { Avatar } from '../components/Avatar';
 import { ImageViewer } from './ImageViewer';
 import { Motion } from '../components/Motion';
-import { BlurStrategy, HdsNavDestination, ScrollEffectType, hdsEffect, hdsMaterial } from '@kit.UIDesignKit';
+import { HdsNavDestination, hdsEffect } from '@kit.UIDesignKit';
 import { curves, uiMaterial } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import type { ChatMessage, ChatSearchItem, Conversation } from 'yhclient';
@@ -707,38 +708,6 @@ export struct ChatPage {
     }
   }
 
-  private titleOptions(): Record<string, Object> {
-    const title: Record<string, Object> = { 'mainTitle': this.model.chat.name };
-    const latest: Record<string, Object> = {
-      'label': '回到最新消息', 'icon': $r('sys.symbol.arrow_down'), 'action': () => { this.bottom(true); }
-    };
-    const sync: Record<string, Object> = {
-      'label': '同步消息', 'icon': $r('sys.symbol.arrow_clockwise'), 'action': () => { this.load(false); }
-    };
-    const detail: Record<string, Object> = {
-      'label': '会话详情', 'icon': $r('sys.symbol.person'), 'action': () => {
-        const chat = this.model.chat;
-        this.onDetail({ id: chat.chatId, type: chat.chatType, name: chat.name, avatarUrl: chat.avatarUrl });
-      }
-    };
-    const search: Record<string, Object> = {
-      'label': '查找聊天记录', 'icon': $r('sys.symbol.magnifyingglass'), 'action': () => { this.showPanel('search'); }
-    };
-    const items: Record<string, Object>[] = [{ 'content': detail }, { 'content': search }, { 'content': latest }, { 'content': sync }];
-    const menu: Record<string, Object> = { 'value': items, 'maxCount': 1 };
-    const content: Record<string, Object> = { 'title': title, 'menu': menu };
-    const material: Record<string, Object> = {
-      'materialType': hdsMaterial.MaterialType.ADAPTIVE, 'materialLevel': hdsMaterial.MaterialLevel.ADAPTIVE
-    };
-    const scroll: Record<string, Object> = {
-      'enableScrollEffect': true, 'scrollEffectType': ScrollEffectType.GRADIENT_BLUR
-    };
-    const style: Record<string, Object> = {
-      'blurStrategy': BlurStrategy.ENABLE, 'systemMaterialEffect': material, 'scrollEffectOpts': scroll
-    };
-    return { 'avoidLayoutSafeArea': true, 'enableComponentSafeArea': false, 'content': content, 'style': style };
-  }
-
   build() {
     HdsNavDestination() {
       Stack() {
@@ -833,7 +802,15 @@ export struct ChatPage {
       this.focusTimer = -1;
       this.glow = 0;
     })
-    .titleBar(this.titleOptions())
+    .titleBar(gradientTitle(this.model.chat.name, [
+      titleAction('会话详情', $r('sys.symbol.person'), () => {
+        const chat = this.model.chat;
+        this.onDetail({ id: chat.chatId, type: chat.chatType, name: chat.name, avatarUrl: chat.avatarUrl });
+      }),
+      titleAction('查找聊天记录', $r('sys.symbol.magnifyingglass'), () => { this.showPanel('search'); }),
+      titleAction('回到最新消息', $r('sys.symbol.arrow_down'), () => { this.bottom(true); }),
+      titleAction('同步消息', $r('sys.symbol.arrow_clockwise'), () => { this.load(false); })
+    ], 1, true))
     .bindToScrollable([this.scroller])
     .backgroundColor($r('app.color.start_window_background'))
   }

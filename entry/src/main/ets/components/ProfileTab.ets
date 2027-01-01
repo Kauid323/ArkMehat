@@ -1,3 +1,5 @@
+import { HdsNavigation, HdsNavigationTitleMode, HdsNavDestination } from '@kit.UIDesignKit';
+import { gradientTitle, titleAction } from './GradientTitle';
 import { PageLink } from './PageLink';
 import { ActionIcon } from './ActionIcon';
 import { Motion, LoadingRows } from './Motion';
@@ -92,12 +94,14 @@ export struct ProfileTab {
     }
   }
 
+  private homeScroller: Scroller = new Scroller();
+  private accountScroller: Scroller = new Scroller();
   private paths: NavPathStack = new NavPathStack();
 
   @Builder
   account(name: string) {
-    NavDestination() {
-      Scroll() {
+    HdsNavDestination() {
+      Scroll(this.accountScroller) {
         Column({ space: 12 }) {
           if (name === '修改昵称') {
             Row({ space: 8 }) {
@@ -143,7 +147,9 @@ export struct ProfileTab {
           }
         }.width('100%').padding({ left: 16, right: 16, top: 16, bottom: 16 + this.endOffset }).enabled(!this.saving)
       }.height('100%').width('100%').align(Alignment.Top)
-    }.title(name).backgroundColor($r('app.color.start_window_background'))
+    }.titleBar(gradientTitle(name))
+    .bindToScrollable([this.accountScroller])
+    .backgroundColor($r('app.color.start_window_background'))
   }
 
   @Builder
@@ -191,19 +197,9 @@ export struct ProfileTab {
     .padding({ left: 16, right: 8, top: 3, bottom: 3 })
   }
 
-  @Builder
-  actions() {
-    if (this.loading) {
-      LoadingProgress().width(20).height(20).margin({ right: 12 })
-    } else {
-      SymbolGlyph($r('sys.symbol.more')).fontSize(22).padding(10).accessibilityText('更多')
-        .bindMenu([{ value: '更新个人资料', action: () => { this.refresh(); } }])
-    }
-  }
-
   build() {
-    Navigation(this.paths) {
-      Scroll() {
+    HdsNavigation(this.paths) {
+      Scroll(this.homeScroller) {
         Column({ space: 16 }) {
           if (this.info) {
             this.details(this.info)
@@ -232,9 +228,11 @@ export struct ProfileTab {
     }
     .navDestination(this.account)
     .mode(NavigationMode.Stack)
-    .title('我的', { backgroundColor: $r('app.color.start_window_background') })
-    .titleMode(NavigationTitleMode.Free)
-    .menus(this.actions)
+    .titleBar(gradientTitle('我的', [
+      titleAction('更新个人资料', $r('sys.symbol.arrow_clockwise'), () => { this.refresh(); }, !this.loading)
+    ]))
+    .bindToScrollable([this.homeScroller])
+    .titleMode(HdsNavigationTitleMode.FREE)
     .backgroundColor($r('app.color.start_window_background'))
     .onVisibleAreaChange([0], (visible: boolean) => {
       if (!visible) {

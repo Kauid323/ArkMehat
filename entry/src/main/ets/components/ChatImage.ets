@@ -7,7 +7,7 @@ import { ImageStore } from '../store/ImageStore';
 export struct ChatImage {
   @Consumer() images: ImageStore = new ImageStore();
   @Require @Param url: string;
-  @Param allowDrag: boolean = true;
+  @BuilderParam menu?: () => void;
   @Param preview: boolean = false;
   @Event onOpen: () => void = () => {};
   @Local uri: string = '';
@@ -66,7 +66,8 @@ export struct ChatImage {
     Stack() {
       if (this.uri && !this.failed) {
         Image(this.uri).width('100%').height('100%').objectFit(ImageFit.Contain)
-          .autoResize(this.preview).draggable(this.ready && this.allowDrag)
+          .autoResize(this.preview).draggable(this.ready)
+          .bindContextMenuWithResponse(this.menu, { preview: MenuPreviewMode.IMAGE })
           .onPreDrag((status: PreDragStatus) => {
             if (status === PreDragStatus.ACTION_DETECTING_STATUS && !this.dragUri) {
               this.prepareDrag();

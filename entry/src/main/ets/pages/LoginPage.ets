@@ -1,3 +1,5 @@
+import { HdsNavigation, HdsNavigationTitleMode } from '@kit.UIDesignKit';
+import { gradientTitle } from '../components/GradientTitle';
 import { common } from '@kit.AbilityKit';
 import { Motion } from '../components/Motion';
 import { deviceId } from '../store/Installation';
@@ -207,9 +209,11 @@ export struct LoginPage {
     }
   }
 
+  private scroller: Scroller = new Scroller();
+
   build() {
-    Navigation() {
-      Scroll() {
+    HdsNavigation() {
+      Scroll(this.scroller) {
         Column({ space: 12 }) {
           Row({ space: 10 }) {
             Image($r('app.media.app_icon')).width(52).height(52).borderRadius(Motion.field)
@@ -266,8 +270,9 @@ export struct LoginPage {
       }.width('100%').height('100%').padding({ left: 24, right: 24 })
     }
     .mode(NavigationMode.Stack)
-    .title('登录', { backgroundColor: $r('app.color.start_window_background') })
-    .titleMode(NavigationTitleMode.Free)
+    .titleBar(gradientTitle('登录'))
+    .bindToScrollable([this.scroller])
+    .titleMode(HdsNavigationTitleMode.FREE)
     .backgroundColor($r('app.color.start_window_background'))
   }
 }

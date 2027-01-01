@@ -1,3 +1,5 @@
+import { HdsNavDestination } from '@kit.UIDesignKit';
+import { gradientTitle } from '../components/GradientTitle';
 import { PageLink } from '../components/PageLink';
 import { ActionIcon } from '../components/ActionIcon';
 import { PageTail } from '../components/PageTail';
@@ -125,9 +127,11 @@ export struct DetailPage {
     }.enabled(!this.model.busy).width('100%').padding(12).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
   }
 
+  private scroller: Scroller = new Scroller();
+
   build() {
-    NavDestination() {
-      Scroll() {
+    HdsNavDestination() {
+      Scroll(this.scroller) {
         Column({ space: 14 }) {
           if (!this.mode) {
             Portrait({ name: this.model.name, url: this.model.avatarUrl, avatarSize: 80, sharedId: 'detail-avatar' })
@@ -156,7 +160,8 @@ export struct DetailPage {
           }
         }.width('100%').padding({ left: 16, right: 16, top: 18, bottom: this.bottomInset + 20 })
       }.width('100%').height('100%').align(Alignment.Top)
-    }.title(this.pageTitle())
+    }.titleBar(gradientTitle(this.pageTitle()))
+    .bindToScrollable([this.scroller])
     .padding({ top: this.statusInset })
     .backgroundColor($r('app.color.start_window_background'))
   }

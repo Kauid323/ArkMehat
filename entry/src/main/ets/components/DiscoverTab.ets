@@ -1,3 +1,6 @@
+import { LakeCard } from './LakeCard';
+import { HdsNavigation, HdsNavigationTitleMode, HdsNavDestination } from '@kit.UIDesignKit';
+import { gradientTitle, titleAction } from './GradientTitle';
 import { SegmentBar } from './SegmentBar';
 import { SubHeaderV2, SubHeaderV2OperationItem, SubHeaderV2OperationType, SubHeaderV2Title } from '@kit.ArkUI';
 import { LAKE_TITLES, LakeSection, LakeSource } from '../viewmodel/LakeSource';
@@ -29,6 +32,9 @@ export struct DiscoverTab {
   private readonly sections: LakeSection[] = LAKE_TITLES.map((_title: string, index: number) => new LakeSection(index));
   private lakeRequest: number = 0;
   private feed: LakeSource = new LakeSource();
+  private homeScroller: ListScroller = new ListScroller();
+  private articleScroller: ListScroller = new ListScroller();
+  private detailScroller: Scroller = new Scroller();
   private lakeScroller: Scroller = new Scroller();
   @Local lakeCount: number = 0;
   @Local columns: number = 2;
@@ -248,11 +254,11 @@ export struct DiscoverTab {
 
   @Builder
   destination(name: string) {
-    NavDestination() {
+    HdsNavDestination() {
       if (name === '文章详情') {
         this.articleContent()
       } else if (name === '湖畔详情') {
-        Scroll() {
+        Scroll(this.detailScroller) {
           if (this.selectedLakeItem) {
             this.lakeCard(this.selectedLakeItem, false)
           }
@@ -260,13 +266,15 @@ export struct DiscoverTab {
       } else {
         this.lakeBrowser(name === '搜索湖畔')
       }
-    }.title(name).backgroundColor($r('app.color.start_window_background'))
+    }.titleBar(gradientTitle(name))
+    .bindToScrollable([name === '文章详情' ? this.articleScroller : name === '湖畔详情' ? this.detailScroller : this.lakeScroller])
+    .backgroundColor($r('app.color.start_window_background'))
   }
 
   @Builder
   articleContent() {
     Column({ space: 10 }) {
-      List({ space: 14 }) {
+      List({ space: 14, scroller: this.articleScroller }) {
         if (this.post) {
           ListItem() {
             Column({ space: 10 }) {
@@ -390,23 +398,8 @@ export struct DiscoverTab {
 
   @Builder
   lakeCard(item: LakesideListResultListItem, preview: boolean) {
-    Column({ space: 8 }) {
-      Row({ space: 8 }) {
-        Avatar({ url: item.publisher?.avatarUrl || item.source?.senderAvatar || item.source?.avatarUrl || item.source?.avatar || item.content?.icon || '',
-          name: item.publisher?.nickname || item.source?.senderNickname || item.source?.nickname || '湖', avatarSize: 24 })
-        Text((['', '群聊', '分区', '文章', '产品'][item.type || 0] || '湖畔') + '  ·  ' +
-          (item.publisher?.nickname || item.source?.senderNickname || item.sourceId || '')).fontSize(12).opacity(0.6).layoutWeight(1).maxLines(preview ? 1 : 2).textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      Text(item.source?.nickname || item.source?.title || item.source?.name || item.content?.name || item.sourceId || '')
-        .fontSize(16).fontWeight(FontWeight.Medium).maxLines(preview ? 2 : 3).textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text(item.content?.caption || item.source?.introduction || item.content?.description || item.content?.introduction ||
-        item.source?.content || (item.type === 2 ? (item.source?.postNum ?? 0) + ' 篇文章' : '')).fontSize(14).maxLines(preview ? 2 : 8)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-      if (!preview && item.content?.url) {
-        Text(item.content.url).copyOption(CopyOptions.LocalDevice).fontSize(12).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-    }.width('100%').height(preview ? '100%' : undefined).alignItems(HorizontalAlign.Start)
-    .justifyContent(FlexAlign.Start).padding(12).borderRadius(Motion.card).backgroundColor($r('app.color.profile_card'))
+    LakeCard({ item: item, preview: preview })
+    .width('100%').height(preview ? '100%' : undefined)
     .accessibilityGroup(preview || item.type === 1 || item.type === 3)
     .accessibilityDescription(item.type === 1 ? '查看群聊资料' : item.type === 3 ? '打开文章' : preview ? '查看详情' : '')
     .scale({ x: this.pressed && this.pressed === item.sourceId ? 0.98 : 1,
@@ -440,13 +433,13 @@ export struct DiscoverTab {
         })]
       })
       if (section.items.length > 0) {
-        List({ space: 12 }) {
+        List({ space: 10 }) {
           ForEach(section.items, (item: LakesideListResultListItem) => {
             ListItem() {
               this.lakeCard(item, true)
-            }.width('74%').constraintSize({ maxWidth: 300 }).height('100%')
+            }.width('64%').constraintSize({ maxWidth: 252 }).height('100%')
           })
-        }.listDirection(Axis.Horizontal).scrollBar(BarState.Off).width('100%').height('156fp')
+        }.listDirection(Axis.Horizontal).scrollBar(BarState.Off).width('100%').height('128fp')
         .contentStartOffset(16).contentEndOffset(16)
       } else if (section.loading) {
         LoadingProgress().width(28).height(28).margin(24).accessibilityText('正在加载' + LAKE_TITLES[section.tab])
@@ -465,7 +458,7 @@ export struct DiscoverTab {
 
   @Builder
   lakeHome() {
-    List({ space: 12 }) {
+    List({ space: 12, scroller: this.homeScroller }) {
       ForEach(this.sections, (section: LakeSection) => {
         ListItem() {
           this.lakeSection(section)
@@ -512,7 +505,7 @@ export struct DiscoverTab {
       Search({ value: this.query, placeholder: '搜索社区文章' }).searchButton('搜索')
         .onChange((s: string) => { this.query = s; }).onSubmit(() => { this.load(); })
       this.loadError()
-      List({ space: 12 }) {
+      List({ space: 12, scroller: this.homeScroller }) {
         ForEach(this.posts, (post: ArticleRow) => {
           ListItem() {
             Column({ space: 10 }) {
@@ -547,30 +540,21 @@ export struct DiscoverTab {
     }.height('100%').padding({ left: 16, right: 16 })
   }
 
-  @Builder
-  titleActions() {
-    Row() {
-      if (this.lake) {
-        ActionIcon({ icon: $r('sys.symbol.magnifyingglass'), label: '搜索湖畔' })
-          .onClick(() => { this.openLake(0, true); })
-      }
-      ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '刷新' })
-        .onClick(() => { this.refresh(); })
-    }.padding({ left: 4, right: 8 })
-  }
-
   build() {
-    Navigation(this.paths) {
+    HdsNavigation(this.paths) {
       if (this.lake) {
         this.lakeHome()
       } else {
         this.community()
       }
-    }.title(this.lake ? '湖畔' : '社区')
-    .menus(this.titleActions)
+    }.titleBar(gradientTitle(this.lake ? '湖畔' : '社区', this.lake ? [
+      titleAction('搜索湖畔', $r('sys.symbol.magnifyingglass'), () => { this.openLake(0, true); }),
+      titleAction('刷新湖畔', $r('sys.symbol.arrow_clockwise'), () => { this.refresh(); })
+    ] : [titleAction('刷新社区', $r('sys.symbol.arrow_clockwise'), () => { this.refresh(); }, !this.busy)]))
+    .bindToScrollable([this.homeScroller])
     .navDestination(this.destination)
     .mode(NavigationMode.Stack)
-    .titleMode(NavigationTitleMode.Free)
+    .titleMode(HdsNavigationTitleMode.FREE)
     .backgroundColor($r('app.color.start_window_background'))
   }
 }

@@ -9,6 +9,8 @@ import { ChatViewModel } from '../viewmodel/ChatViewModel';
 import type { DetailTarget } from '../viewmodel/DetailViewModel';
 import { Delivery, messageKey } from '../store/MessageStore';
 
+const DRAWER_HEIGHT: number = 104;
+
 class ComposerMaterial implements AttributeModifier<RowAttribute> {
   applyNormalAttribute(row: RowAttribute): void {
     if (deviceInfo.apiAvailable('26.0.0')) {
@@ -39,11 +41,12 @@ export struct ChatPage {
   @Local lightX: number = 0;
   @Local lightY: number = 0;
   @Local glow: number = 0;
+  @Local drawerOpen: boolean = false;
   @Local composerHeight: number = 48;
 
   @Computed
   get composerInset(): number {
-    return this.composerHeight + (this.keyboardVisible ? 4 : this.bottomInset + 2);
+    return this.composerHeight + (this.drawerOpen ? DRAWER_HEIGHT : 0) + (this.keyboardVisible ? 4 : this.bottomInset + 2);
   }
   private readTimer: number = -1;
   private initialLoad: boolean = true;
@@ -196,6 +199,7 @@ export struct ChatPage {
       .onTouch((event: TouchEvent) => {
         if (event.type === TouchType.Down) {
           this.touching = true;
+          this.setDrawer(false);
         } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
           this.touching = false;
           this.updatePosition();
@@ -269,6 +273,49 @@ export struct ChatPage {
     }
   }
 
+  private setDrawer(open: boolean): void {
+    if (this.drawerOpen === open) {
+      return;
+    }
+    if (open) {
+      this.getUIContext().getFocusController().clearFocus();
+    }
+    this.getUIContext().animateTo({ duration: open ? 300 : 230, curve: Curve.EaseInOut }, () => {
+      this.drawerOpen = open;
+    });
+  }
+
+  @Builder
+  attachment(label: string, icon: Resource, tint: string) {
+    Button({ type: ButtonType.Normal }) {
+      Column({ space: 6 }) {
+        SymbolGlyph(icon).fontSize(25).fontColor([tint])
+        Text(label).fontSize(13).fontColor($r('sys.color.ohos_id_color_text_primary'))
+      }
+    }.height(76).layoutWeight(1).padding(0).borderRadius(18)
+    .backgroundColor($r('app.color.profile_card')).accessibilityText(label)
+    .onClick(() => {
+      this.getUIContext().getPromptAction().showToast({ message: label + '功能尚未接入' });
+    })
+  }
+
+  @Builder
+  attachments() {
+    // Keep the panel mounted so closing and reversing mid-animation use the same clipping edge.
+    Stack({ alignContent: Alignment.Top }) {
+      Row({ space: 8 }) {
+        this.attachment('发图', $r('sys.symbol.picture'), '#367DF0')
+        this.attachment('视频', $r('sys.symbol.video'), '#8965DB')
+        this.attachment('拍照', $r('sys.symbol.camera'), '#169980')
+        this.attachment('文件', $r('sys.symbol.folder'), '#D98A27')
+      }.width('100%').height(96).padding(10).borderRadius(22)
+      .backgroundBlurStyle(BlurStyle.BACKGROUND_REGULAR).backgroundColor($r('app.color.composer_surface'))
+      .margin({ top: 8 }).opacity(this.drawerOpen ? 1 : 0)
+      .translate({ y: this.drawerOpen ? 0 : -16 })
+    }.width('100%').height(this.drawerOpen ? DRAWER_HEIGHT : 0).clip(true)
+    .enabled(this.drawerOpen).accessibilityLevel(this.drawerOpen ? 'auto' : 'no-hide-descendants')
+  }
+
   @Builder
   composerAction() {
     Stack() {
@@ -294,12 +341,9 @@ export struct ChatPage {
           SymbolGlyph($r('sys.symbol.plus')).fontSize(22).fontWeight(FontWeight.Medium)
             .fontColor([$r('sys.color.ohos_id_color_text_primary')])
         }.width(36).height(36).padding(0).backgroundColor(Color.Transparent)
-        .accessibilityText('添加常用语')
-        .bindMenu([
-          { value: '你好', action: () => { this.editDraft('你好'); } },
-          { value: '收到', action: () => { this.editDraft('收到'); } },
-          { value: '谢谢', action: () => { this.editDraft('谢谢'); } }
-        ])
+        .accessibilityText(this.drawerOpen ? '收起附件' : '展开附件')
+        .rotate({ angle: this.drawerOpen ? 45 : 0 })
+        .focusOnTouch(false).onClick(() => { this.setDrawer(!this.drawerOpen); })
         .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.7, y: 0.7 }))
           .combine(TransitionEffect.rotate({ z: 1, angle: 45 })).animation({ duration: 180, curve: Curve.EaseOut }))
       }
@@ -321,7 +365,8 @@ export struct ChatPage {
         TextArea({ text: this.model.store.draft, placeholder: '输入消息' })
           .layoutWeight(1).fontSize(15).lineHeight(22).maxLines(5)
           .padding({ left: 12, right: 4, top: 7, bottom: 7 }).backgroundColor(Color.Transparent)
-          .onChange((text: string) => { this.editDraft(text); })
+          .onFocus(() => { this.setDrawer(false); })
+          .onChange((text: string) => { this.setDrawer(false); this.editDraft(text); })
         this.composerAction()
       }.alignItems(VerticalAlign.Bottom).padding(4).borderRadius(22)
       .attributeModifier(this.material)
@@ -386,18 +431,27 @@ export struct ChatPage {
                 Text('暂无消息').fontSize(14).opacity(0.6)
               }
             }.width('100%').height('100%').justifyContent(FlexAlign.Center)
+            .onClick(() => { this.setDrawer(false); })
           }
           Column() {
-            this.composer()
-          }
-          .margin({ left: 12, right: 12, bottom: this.keyboardVisible ? 4 : this.bottomInset + 2 })
-          .onAreaChange((_old: Area, area: Area) => {
-            this.composerHeight = Number(area.height);
-          })
+            Column() {
+              this.composer()
+            }.width('100%').onAreaChange((_old: Area, area: Area) => {
+              this.composerHeight = Number(area.height);
+            })
+            this.attachments()
+          }.margin({ left: 12, right: 12, bottom: this.keyboardVisible ? 4 : this.bottomInset + 2 })
         }.width('100%').layoutWeight(1)
       }.width('100%').height(LayoutPolicy.matchParent)
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     }
+    .onBackPressed(() => {
+      if (!this.drawerOpen) {
+        return false;
+      }
+      this.setDrawer(false);
+      return true;
+    })
     .onShown(() => {
       this.visible = true;
       if (!this.awayFromEnd) {
@@ -406,6 +460,7 @@ export struct ChatPage {
     })
     .onHidden(() => {
       this.visible = false;
+      this.drawerOpen = false;
       this.entering.clear();
       this.touching = false;
       this.scrolling = false;

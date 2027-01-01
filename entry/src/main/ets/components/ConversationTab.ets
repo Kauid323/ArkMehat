@@ -9,6 +9,9 @@ export struct ConversationTab {
   @Event onOpen: (item: Conversation) => void = () => {};
   @Event onDetail: (item: Conversation) => void = () => {};
   @Local searching: boolean = false;
+  @Local lightX: number = 20;
+  @Local lightY: number = 20;
+  @Local pressed: boolean = false;
 
   aboutToAppear(): void {
     if (!this.viewModel.store.items.length) {
@@ -18,7 +21,34 @@ export struct ConversationTab {
 
   @Builder
   titleActions() {
-    SymbolGlyph($r('sys.symbol.plus')).fontSize(22).padding(10).accessibilityText('会话操作')
+    Button({ type: ButtonType.Circle }) {
+      Stack() {
+        Row().width(40).height(40)
+          .radialGradient({ center: [this.lightX, this.lightY], radius: 34,
+            colors: [['#806DA8FF', 0], ['#0076AAFF', 1]] })
+          .opacity(this.pressed ? 1 : 0).hitTestBehavior(HitTestMode.None)
+        SymbolGlyph($r('sys.symbol.plus')).fontSize(21).fontWeight(FontWeight.Medium)
+          .fontColor([$r('sys.color.ohos_id_color_text_primary')])
+      }
+    }.width(40).height(40).padding(0).backgroundColor($r('app.color.composer_surface'))
+      .backgroundBlurStyle(BlurStyle.BACKGROUND_REGULAR).accessibilityText('会话操作')
+      .visualEffect(new hdsEffect.HdsEffectBuilder().pointLight({
+        sourceType: hdsEffect.PointLightSourceType.SOFT,
+        illuminatedType: hdsEffect.PointLightIlluminatedType.DEFAULT_FEATHERING_BORDER
+      }).buildEffect())
+      .onTouch((event: TouchEvent) => {
+        const touch = event.touches[0];
+        if (touch && (event.type === TouchType.Down || event.type === TouchType.Move)) {
+          this.lightX = touch.x;
+          this.lightY = touch.y;
+        }
+        if (event.type !== TouchType.Move) {
+          const down = event.type === TouchType.Down;
+          this.getUIContext().animateTo({ duration: down ? 100 : 260, curve: Curve.EaseOut }, () => {
+            this.pressed = down;
+          });
+        }
+      })
       .bindMenu([
         { value: '查找会话', action: () => { this.searching = true; } },
         { value: '同步会话', action: () => { this.viewModel.load(); } }

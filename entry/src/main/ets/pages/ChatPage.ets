@@ -79,6 +79,13 @@ export struct ChatPage {
         this.bottom(true);
       }
     };
+    this.model.store.onRecall = (apply: () => void) => {
+      if (this.visible && !this.preview) {
+        Motion.change(this.getUIContext(), apply);
+      } else {
+        apply();
+      }
+    };
     this.model.store.onLive = (appended: boolean) => {
       this.hasNew = true;
       if (this.canFollow()) {
@@ -103,6 +110,7 @@ export struct ChatPage {
     notifications.clearActiveChat(this.model.chat.chatType, this.model.chat.chatId);
     this.model.store.onLive = undefined;
     this.model.store.onLocalSend = undefined;
+    this.model.store.onRecall = undefined;
     clearTimeout(this.arrivalTimer);
     this.arrivalTimer = -1;
     clearTimeout(this.focusTimer);

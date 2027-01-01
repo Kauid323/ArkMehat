@@ -85,6 +85,7 @@ export class MessageStore {
 
   onLive?: (appended: boolean) => void;
   onLocalSend?: () => void;
+  onRecall?: (apply: () => void) => void;
   private blocked: Set<string> = new Set();
 
   find(id: string): ChatMessage | undefined {
@@ -305,9 +306,29 @@ export class MessageStore {
       this.items.splice(0, 0, ...merged.slice(0, offset));
     }
     const common = Math.min(this.items.length, merged.length);
+    const recalls: number[] = [];
     for (let i = Math.max(0, offset); i < common; i++) {
-      if (this.items[i] !== merged[i]) {
+      const old = this.items[i];
+      if (old === merged[i]) {
+        continue;
+      }
+      // Animate only a change to an existing row, never a newly loaded recall notice.
+      if (!old.recalled && merged[i].recalled && messageKey(old) === messageKey(merged[i])) {
+        recalls.push(i);
+      } else {
         this.items[i] = merged[i];
+      }
+    }
+    if (recalls.length) {
+      const apply = (): void => {
+        for (const index of recalls) {
+          this.items[index] = merged[index];
+        }
+      };
+      if (this.onRecall) {
+        this.onRecall(apply);
+      } else {
+        apply();
       }
     }
     if (common < merged.length) {

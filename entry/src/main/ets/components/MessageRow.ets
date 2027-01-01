@@ -238,7 +238,10 @@ export struct MessageRow {
       if (this.item.recalled || this.item.contentType === 9 || this.item.position === 'center') {
         Text(this.item.recalled ? (this.rightSide ? '你' : this.item.nickname || '对方') + '撤回了一条消息' : this.item.text)
           .fontSize(Motion.caption).opacity(0.62).textAlign(TextAlign.Center).constraintSize({ maxWidth: '88%' })
-          .margin({ top: 4, bottom: 4 }).transition(Motion.reveal())
+          .margin({ top: 4, bottom: 4 })
+          .transition(this.item.recalled ? TransitionEffect.asymmetric(
+            TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: 4 })),
+            TransitionEffect.IDENTITY) : Motion.reveal())
       } else {
         Row({ space: 6 }) {
           if (!this.rightSide) {
@@ -252,6 +255,10 @@ export struct MessageRow {
             this.avatar()
           }
         }.width('100%').alignItems(VerticalAlign.Top).justifyContent(this.rightSide ? FlexAlign.End : FlexAlign.Start)
+        .transition(TransitionEffect.asymmetric(TransitionEffect.IDENTITY,
+          TransitionEffect.OPACITY.combine(TransitionEffect.scale({
+            x: 0.82, y: 0.82, centerX: this.rightSide ? '100%' : '0%', centerY: '50%'
+          }))))
       }
     }.width('100%').padding({ left: 10, right: 10, top: 3, bottom: 3 })
   }

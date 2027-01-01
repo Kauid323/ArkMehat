@@ -31,6 +31,7 @@ struct Index {
   @Local activeChatKey: string = '';
 
   @Provider() statusInset: number = 0;
+  @Provider() navigationInset: number = 0;
   @Provider() bottomInset: number = 0;
   @Provider() keyboardVisible: boolean = false;
   private hostWindow?: window.Window;
@@ -50,6 +51,7 @@ struct Index {
     // The gesture area includes empty space above the handle. Keep solid navigation bars intact.
     const handle = ui.px2vp(indicator.bottomRect.height);
     const bar = ui.px2vp(system.bottomRect.height);
+    this.navigationInset = Math.max(handle, bar, ui.px2vp(cutout.bottomRect.height));
     this.bottomInset = Math.max(bar > handle ? bar : 0, Math.min(handle, 14), ui.px2vp(cutout.bottomRect.height));
   };
 

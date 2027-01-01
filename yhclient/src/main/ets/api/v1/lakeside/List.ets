@@ -10,6 +10,11 @@ export interface LakesideListRequest {
 }
 
 export interface LakesideListResultListItemContent {
+  name?: string;
+  description?: string;
+  introduction?: string;
+  icon?: string;
+  url?: string;
   caption?: string;
   coverMode?: number;
 }
@@ -22,6 +27,14 @@ export interface LakesideListResultListItemPublisher {
 
 export interface LakesideListResultListItemSource {
   avatarUrl?: string;
+  name?: string;
+  avatar?: string;
+  title?: string;
+  content?: string;
+  senderNickname?: string;
+  senderAvatar?: string;
+  memberNum?: number;
+  postNum?: number;
   chatId?: string;
   headcount?: number;
   introduction?: string;

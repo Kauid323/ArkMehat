@@ -1,0 +1,185 @@
+import { actionError, conversation } from '../viewmodel/Actions';
+import { Avatar } from './Avatar';
+import type { Conversation, SessionScope } from 'yhclient';
+import type { FriendRequestListFriendRequestItem } from 'yhclient';
+
+@ComponentV2
+export struct ContactsTab {
+  @Require @Param session: SessionScope;
+  @Param endOffset: number = 0;
+  @Event onDetail: (item: Conversation) => void = () => {};
+  @Event onExpired: () => void = () => {};
+  @Local busy: boolean = false;
+  @Local error: string = '';
+  @Local query: string = '';
+  @Event onOpen: (item: Conversation) => void = () => {};
+  @Local contacts: Conversation[] = [];
+  @Local results: Conversation[] = [];
+  @Local requests: FriendRequestListFriendRequestItem[] = [];
+  @Local mode: number = 0;
+  @Local page: number = 0;
+  @Local more: boolean = false;
+  @Local searched: string = '';
+  private loaded: boolean = false;
+
+  aboutToAppear(): void {
+    this.load();
+  }
+
+  @Computed
+  get rows(): Conversation[] {
+    const word = this.query.trim().toLowerCase();
+    if (this.mode === 2) {
+      return this.searched === word ? this.results : [];
+    }
+    return this.contacts.filter(item => item.name.toLowerCase().includes(word) || item.chatId.includes(word));
+  }
+
+  private async load(next: boolean = false): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    const api = this.session.api;
+    const word = this.query.trim();
+    this.error = '';
+    this.busy = true;
+    try {
+      const rows: Conversation[] = [];
+      if (this.mode === 0) {
+        const book = await api.friend.addressBookList.execute({});
+        for (const section of book.list) {
+          for (const entry of section.list) {
+            rows.push(conversation(entry.id, section.chatType, entry.name || entry.nickname, entry.avatarUrl));
+          }
+        }
+        this.contacts = rows;
+        this.loaded = true;
+      } else if (this.mode === 1) {
+        const page = next ? this.page + 1 : 1;
+        const data = await api.friend.requestList.execute({ page: page, size: 30 });
+        const visible = data.friendRequests.filter(item => item.ignore !== 1);
+        this.requests = next ? this.requests.concat(visible) : visible;
+        this.page = page;
+        this.more = data.total ? page * 30 < data.total : data.friendRequests.length === 30;
+      } else if (word) {
+        const found = await api.search.home.execute({ word: word });
+        for (const group of found.list) {
+          for (const hit of group.list ?? []) {
+            rows.push(conversation(hit.friendId, hit.friendType, hit.name || hit.nickname, hit.avatarUrl));
+          }
+        }
+        this.results = rows;
+        this.searched = word.toLowerCase();
+      }
+    } catch (error) {
+      this.error = actionError(this.session, error as Error, this.onExpired);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async respond(id: number, choice: number): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.busy = true;
+    this.error = '';
+    try {
+      if (choice === 0) {
+        await this.session.api.friend.ignoreApply.execute({ id: id, ignore: 1 });
+      } else {
+        await this.session.api.friend.agreeApply.execute({ id: id, agree: choice });
+        this.loaded = false;
+      }
+      this.requests = this.requests.filter(item => item.requestId !== id);
+    } catch (error) {
+      this.error = actionError(this.session, error as Error, this.onExpired);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  @Builder
+  requestRow(item: FriendRequestListFriendRequestItem) {
+    Column({ space: 6 }) {
+      Text(item.senderNickname + (item.groupName ? ' · ' + item.groupName : '')).fontWeight(FontWeight.Medium)
+      Text(item.remark || item.createTimeText).fontSize(14).opacity(0.7)
+      if (!item.agree && item.senderId !== this.session.accountId) {
+        Row({ space: 6 }) {
+          Button('同意').onClick(() => { this.respond(item.requestId, 1); })
+          Button('拒绝').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.respond(item.requestId, 2); })
+          Button('忽略').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.respond(item.requestId, 0); })
+        }.enabled(!this.busy)
+      } else {
+        Text(['等待处理', '已同意', '已拒绝', '已过期', '已解散'][item.agree] || '已处理').fontSize(13).opacity(0.6)
+      }
+    }.alignItems(HorizontalAlign.Start).width('100%').padding(14).backgroundColor($r('app.color.profile_card')).borderRadius(18)
+  }
+
+  build() {
+    Navigation() {
+      Column({ space: 10 }) {
+        Row({ space: 4 }) {
+          ForEach(['通讯录', '申请', '全局搜索'], (title: string, i: number) => {
+            Button(title).fontSize(14).layoutWeight(1).height(36)
+              .buttonStyle(this.mode === i ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.TEXTUAL)
+              .onClick(() => {
+                this.mode = i;
+                this.error = '';
+                this.query = '';
+                if (i === 1 || (i === 0 && !this.loaded)) {
+                  this.load();
+                }
+              })
+          })
+        }.width('100%').enabled(!this.busy)
+        if (this.mode !== 1) {
+          Search({ value: this.query, placeholder: this.mode === 0 ? '筛选联系人' : '搜索用户、群聊、机器人' })
+            .onChange((value: string) => { this.query = value; })
+            .onSubmit(() => { if (this.mode === 2) { this.load(); } })
+            .searchButton(this.mode === 2 ? '搜索' : '')
+        }
+        if (this.error) {
+          Text(this.error).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning'))
+        }
+        List({ space: 8 }) {
+          if (this.mode === 1) {
+            ForEach(this.requests, (item: FriendRequestListFriendRequestItem) => {
+              ListItem() { this.requestRow(item) }
+            })
+            if (this.more) {
+              ListItem() { Button('加载更多').onClick(() => { this.load(true); }) }
+            }
+          } else {
+            Repeat<Conversation>(this.rows).each((row: RepeatItem<Conversation>) => {
+              ListItem() {
+                Row({ space: 12 }) {
+                  Avatar({ name: row.item.name, url: row.item.avatarUrl })
+                    .onClick(() => { this.onDetail(row.item); })
+                  Column({ space: 4 }) {
+                    Text(row.item.name).maxLines(1).fontSize(16)
+                    Text((['', '用户', '群聊', '机器人'][row.item.chatType] || '') + ' · ' + row.item.chatId)
+                      .fontSize(12).opacity(0.6)
+                  }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+                  Button('资料').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.onDetail(row.item); })
+                }.width('100%').padding({ top: 6, bottom: 6 })
+              }.onClick(() => { this.mode === 0 ? this.onOpen(row.item) : this.onDetail(row.item); })
+            }).virtualScroll()
+          }
+          if (this.busy) {
+            ListItem() { LoadingProgress().width(28).height(28) }
+          } else if (!this.error && !(this.mode === 1 ? this.requests.length : this.rows.length)) {
+            ListItem() {
+              Text(this.mode === 2 && (!this.query.trim() || this.searched !== this.query.trim().toLowerCase()) ?
+                '输入名称或云湖 ID 后搜索' : this.mode === 1 ? '暂无申请' : '暂无匹配结果')
+                .width('100%').textAlign(TextAlign.Center).margin({ top: 40 }).opacity(0.6)
+            }
+          }
+        }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset)
+      }.padding({ left: 16, right: 16 }).height('100%')
+    }.title('联系人').menus([{ value: '刷新', icon: $r('sys.symbol.arrow_clockwise'), action: () => { this.load(); } }])
+    .mode(NavigationMode.Stack)
+    .titleMode(NavigationTitleMode.Free)
+    .backgroundColor($r('app.color.start_window_background'))
+  }
+}

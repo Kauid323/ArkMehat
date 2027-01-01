@@ -25,7 +25,7 @@ export struct ConversationTab {
           { value: '查找会话', action: () => { this.searching = true; } },
           { value: '同步会话', action: () => { this.viewModel.load(); } }
         ])
-    }.padding({ right: 16 })
+    }.padding({ left: 8, right: 16 })
   }
 
   build() {

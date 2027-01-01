@@ -27,6 +27,8 @@ struct Index {
   private factory: SessionFactory = new SessionFactory();
   private active: boolean = false;
   private signingOut: boolean = false;
+  @Local windowWidth: number = 0;
+  @Local activeChatKey: string = '';
 
   @Provider() statusInset: number = 0;
   @Provider() bottomInset: number = 0;
@@ -167,7 +169,11 @@ struct Index {
         }
       }));
     }
-    this.paths.pushPath({ name: 'Chat', param: key });
+    if (this.windowWidth >= 600) {
+      this.activeChatKey = key;
+    } else {
+      this.paths.pushPath({ name: 'Chat', param: key });
+    }
   }
 
   @Builder
@@ -199,11 +205,19 @@ struct Index {
           MainPage({
             viewModel: this.conversations,
             session: this.session,
+            wideLayout: this.windowWidth >= 600,
+            activeChat: this.activeChatKey ? this.chats.get(this.activeChatKey) : undefined,
             onOpen: (chat: Conversation) => { this.openChat(chat); },
             onDetail: (chat: Conversation) => {
               this.openDetail({ id: chat.chatId, type: chat.chatType, name: chat.name, avatarUrl: chat.avatarUrl });
             },
-            onSignOut: (reason: string) => { this.signOut(reason); }
+            onSignOut: (reason: string) => { this.signOut(reason); },
+            onChatDetail: (target: DetailTarget) => { this.openDetail(target); },
+            onImage: (key: string) => {
+              if (this.activeChatKey) {
+                this.paths.pushPath({ name: 'Image', param: [this.activeChatKey, key] });
+              }
+            }
           })
         }
       }
@@ -222,6 +236,7 @@ struct Index {
     }
     .width('100%').height('100%')
     .backgroundColor($r('app.color.start_window_background'))
+    .onAreaChange((_old: Area, area: Area) => { this.windowWidth = Number(area.width); })
     .expandSafeArea([SafeAreaType.SYSTEM, SafeAreaType.CUTOUT], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 }

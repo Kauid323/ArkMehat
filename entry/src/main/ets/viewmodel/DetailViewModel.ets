@@ -1,4 +1,4 @@
-import { actionError } from './Actions';
+import { freshRows, actionError } from './Actions';
 import type { GroupListMemberGroupMember } from 'yhclient';
 import { ApiError, ApiErrorKind } from 'yhclient';
 import type { SessionScope } from 'yhclient';
@@ -29,6 +29,7 @@ export class DetailViewModel {
   @Trace notice: string = '';
   @Trace members: GroupListMemberGroupMember[] = [];
   @Trace more: boolean = false;
+  @Trace memberRetry: string = '';
   @Trace owner: boolean = false;
   @Trace admin: boolean = false;
   @Trace memberSearch: string = '';
@@ -81,13 +82,16 @@ export class DetailViewModel {
         this.notice = '已修改群昵称';
         await this.load();
       } else if (action === 'members' || action === 'more') {
+        this.memberRetry = '';
         const page = action === 'more' ? this.page + 1 : 1;
         const word = page === 1 ? this.memberSearch.trim() : this.keyword;
         const data = await api.group.listMember.execute({ groupId: id, memberName: word, page: page, size: 30 });
         this.page = page;
         this.keyword = word;
-        this.members = page === 1 ? data.members : this.members.concat(data.members);
-        this.more = !!data.members.length && (data.membersTotal ? this.members.length < data.membersTotal : data.members.length === 30);
+        const fresh = freshRows<GroupListMemberGroupMember>(page === 1 ? [] : this.members, data.members,
+          item => item.user?.userId || '');
+        this.members = page === 1 ? fresh : this.members.concat(fresh);
+        this.more = fresh.length > 0 && (data.membersTotal ? page * 30 < data.membersTotal : data.members.length === 30);
         if (!this.members.length) {
           this.notice = '未找到成员';
         }
@@ -105,6 +109,9 @@ export class DetailViewModel {
         }
       }
     } catch (error) {
+      if (action === 'members' || action === 'more') {
+        this.memberRetry = action;
+      }
       this.notice = actionError(this.session, error as Error, this.expired);
     } finally {
       this.busy = false;

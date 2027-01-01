@@ -181,6 +181,7 @@ export struct ChatPage {
           .each((row: RepeatItem<ChatMessage>) => {
             ListItem() {
               MessageRow({ item: row.item, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
+                peerAvatar: this.model.chat.avatarUrl,
                 pending: this.model.store.pendingMessage?.row.msgId === row.item.msgId ? this.model.store.pendingMessage : undefined,
                 failed: !!this.model.store.sendError && row.item.msgId === this.model.store.outgoingId,
                 showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.showImage(messageKey(item)); },

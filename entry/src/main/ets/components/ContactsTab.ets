@@ -1,7 +1,7 @@
 import { ActionIcon } from './ActionIcon';
 import { PageTail } from './PageTail';
 import { Motion, LoadingRows } from './Motion';
-import { actionError, conversation } from '../viewmodel/Actions';
+import { freshRows, actionError, conversation } from '../viewmodel/Actions';
 import { Avatar } from './Avatar';
 import type { Conversation, SessionScope } from 'yhclient';
 import type { FriendRequestListFriendRequestItem } from 'yhclient';
@@ -24,6 +24,8 @@ export struct ContactsTab {
   @Local more: boolean = false;
   @Local searched: string = '';
   private loaded: boolean = false;
+  private lastRequestPage: string = '';
+  private retryNext: boolean = false;
 
   aboutToAppear(): void {
     this.load();
@@ -42,6 +44,7 @@ export struct ContactsTab {
     if (this.busy || (next && (this.mode !== 1 || !this.more))) {
       return;
     }
+    this.retryNext = next;
     const api = this.session.api;
     const word = this.query.trim();
     this.error = '';
@@ -66,10 +69,14 @@ export struct ContactsTab {
       } else if (this.mode === 1) {
         const page = next ? this.page + 1 : 1;
         const data = await api.friend.requestList.execute({ page: page, size: 30 });
-        const visible = data.friendRequests.filter(item => item.ignore !== 1);
+        const signature = data.friendRequests.map(item => item.requestId).join(',');
+        const visible = freshRows<FriendRequestListFriendRequestItem>(next ? this.requests : [],
+          data.friendRequests.filter(item => item.ignore !== 1), item => String(item.requestId));
         this.requests = next ? this.requests.concat(visible) : visible;
         this.page = page;
-        this.more = data.friendRequests.length > 0 && (data.total ? page * 30 < data.total : data.friendRequests.length === 30);
+        this.more = !!signature && (!next || signature !== this.lastRequestPage) &&
+          (data.total ? page * 30 < data.total : data.friendRequests.length === 30);
+        this.lastRequestPage = signature;
       } else if (word) {
         const found = await api.search.home.execute({ word: word });
         for (const group of found.list) {
@@ -77,15 +84,7 @@ export struct ContactsTab {
             rows.push(conversation(hit.friendId, hit.friendType, hit.name || hit.nickname, hit.avatarUrl));
           }
         }
-        const ids = new Set<string>();
-        this.results = rows.filter(item => {
-          const key = item.chatType + ':' + item.chatId;
-          if (!item.chatId || ids.has(key)) {
-            return false;
-          }
-          ids.add(key);
-          return true;
-        });
+        this.results = freshRows<Conversation>([], rows.filter(item => !!item.chatId), item => item.chatType + ':' + item.chatId);
         this.searched = word.toLowerCase();
       }
     } catch (error) {
@@ -99,6 +98,7 @@ export struct ContactsTab {
     if (this.busy) {
       return;
     }
+    this.retryNext = false;
     this.busy = true;
     this.error = '';
     try {
@@ -162,7 +162,10 @@ export struct ContactsTab {
             .searchButton(this.mode === 2 ? '搜索' : '').transition(Motion.reveal())
         }
         if (this.error) {
-          Text(this.error).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning'))
+          Row() {
+            Text(this.error).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning')).layoutWeight(1)
+            ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试加载' }).onClick(() => { this.load(this.retryNext); })
+          }
         }
         if (this.busy && !(this.mode === 1 ? this.requests.length : this.rows.length)) {
           LoadingRows({ label: '正在加载联系人' })

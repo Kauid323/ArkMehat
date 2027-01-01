@@ -4,7 +4,7 @@ import { ChatImage } from './ChatImage';
 import { articleBlocks } from '../viewmodel/ArticleBlocks';
 import type { ArticleBlock } from '../viewmodel/ArticleBlocks';
 import { Motion, LoadingRows } from './Motion';
-import { actionError, conversation } from '../viewmodel/Actions';
+import { freshRows, actionError, conversation } from '../viewmodel/Actions';
 import { Avatar } from './Avatar';
 import type { Conversation, SessionScope } from 'yhclient';
 import type { CommunityPostsPostListRecommendResultPostsItem, CommunitySearchResultPostsItem, LakesideListResultListItem,
@@ -41,6 +41,8 @@ export struct DiscoverTab {
   private postId: number = 0;
   private page: number = 0;
   private keyword: string = '';
+  private retryNext: boolean = false;
+  private retryComments: boolean = false;
   private cursor: string = '';
 
   aboutToAppear(): void {
@@ -51,6 +53,7 @@ export struct DiscoverTab {
     if (this.busy || (next && !this.more)) {
       return;
     }
+    this.retryNext = next;
     this.busy = true;
     this.error = '';
     try {
@@ -59,10 +62,11 @@ export struct DiscoverTab {
         const cursor = next ? this.cursor : '';
         const data = await this.session.api.lakeside.list.execute({ tab: this.category, cursor: cursor,
           keyword: word, size: 20, excludeCommunity: false });
-        this.entries = next ? this.entries.concat(data.list ?? []) : data.list ?? [];
+        const fresh = freshRows<LakesideListResultListItem>(next ? this.entries : [], data.list ?? [], item => item.id || '');
+        this.entries = next ? this.entries.concat(fresh) : fresh;
         this.keyword = word;
         this.cursor = data.nextCursor ?? '';
-        this.more = !!data.hasMore && !!this.cursor && this.cursor !== cursor;
+        this.more = fresh.length > 0 && !!data.hasMore && !!this.cursor && this.cursor !== cursor;
       } else {
         const page = next ? this.page + 1 : 1;
         const word = next ? this.keyword : this.query.trim();
@@ -81,9 +85,10 @@ export struct DiscoverTab {
           }
         }
         this.keyword = word;
-        this.posts = next ? this.posts.concat(posts) : posts;
+        const fresh = freshRows<ArticleRow>(next ? this.posts : [], posts, item => String(item.id || ''));
+        this.posts = next ? this.posts.concat(fresh) : fresh;
         this.page = page;
-        this.more = posts.length > 0 && (total ? this.posts.length < total : posts.length === 20);
+        this.more = fresh.length > 0 && (total ? page * 20 < total : posts.length === 20);
       }
     } catch (error) {
       this.error = actionError(this.session, error as Error, this.onExpired);
@@ -112,6 +117,7 @@ export struct DiscoverTab {
     if (this.posting || (action === 'more' && (!this.moreComments || !this.opened))) {
       return;
     }
+    this.retryComments = action === 'more';
     this.posting = true;
     this.postError = '';
     const api = this.session.api.community;
@@ -158,9 +164,11 @@ export struct DiscoverTab {
       if (action !== 'like' && action !== 'collect') {
         const page = action === 'more' ? this.commentPage + 1 : 1;
         const data = await api.commentCommentList.execute({ postId: id, size: 20, page: page });
-        this.comments = page === 1 ? data.comments ?? [] : this.comments.concat(data.comments ?? []);
+        const fresh = freshRows<CommunityCommentCommentListResultCommentsItem>(page === 1 ? [] : this.comments,
+          data.comments ?? [], item => String(item.id || ''));
+        this.comments = page === 1 ? fresh : this.comments.concat(fresh);
         this.commentPage = page;
-        this.moreComments = !!data.comments?.length && (data.total ? this.comments.length < data.total : data.comments.length === 20);
+        this.moreComments = fresh.length > 0 && (data.total ? page * 20 < data.total : data.comments?.length === 20);
       }
     } catch (error) {
       this.postError = actionError(this.session, error as Error, this.onExpired);
@@ -228,7 +236,11 @@ export struct DiscoverTab {
       if (this.posting && this.post) {
         LoadingProgress().width(24).height(24)
       } else if (this.postError) {
-        Button(this.postError + ' · 重试').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.update('read'); })
+        Row() {
+          Text(this.postError).layoutWeight(1)
+          ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试加载文章或评论' })
+            .onClick(() => { this.update(this.retryComments ? 'more' : 'read'); })
+        }
       }
       if (this.post) {
         Row({ space: 8 }) {
@@ -301,7 +313,10 @@ export struct DiscoverTab {
           }.enabled(!this.busy)
         }
         if (this.error) {
-          Text(this.error).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning'))
+          Row() {
+            Text(this.error).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning')).layoutWeight(1)
+            ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试加载' }).onClick(() => { this.load(this.retryNext); })
+          }
         }
         List({ space: 12 }) {
           if (this.lake) {

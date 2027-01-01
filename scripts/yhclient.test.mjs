@@ -703,7 +703,7 @@ test('验证码与 Web 换票登录均先校验用户身份，再建立独立会
 const { MessageStore } = await import('../entry/src/main/ets/store/MessageStore.ets');
 const { MessageSender } = await import('../entry/src/main/ets/store/MessageSender.ets');
 const { DetailViewModel } = await import('../entry/src/main/ets/viewmodel/DetailViewModel.ets');
-const { conversation } = await import('../entry/src/main/ets/viewmodel/Actions.ets');
+const { conversation, freshRows } = await import('../entry/src/main/ets/viewmodel/Actions.ets');
 
 test('同 ID 的用户和群分别置顶，删除失败不移除本地会话', async () => {
   const transport = new FakeTransport(async req => {
@@ -848,4 +848,11 @@ test('推送、补拉和历史插入不触发本地发送定位', () => {
   store.outgoingId = 'local';
   store.beginText('me');
   assert.equal(sends, 1);
+});
+
+test('分页去除重叠记录，整页重复停止，保留无标识内容', () => {
+  const key = item => item.id;
+  const first = [{ id: 'a' }, { id: 'b' }];
+  assert.deepEqual(freshRows(first, first, key), []);
+  assert.deepEqual(freshRows(first, [{ id: 'b' }, { id: 'c' }, { id: 'c' }, {}], key), [{ id: 'c' }, {}]);
 });

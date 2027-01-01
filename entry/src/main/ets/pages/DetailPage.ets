@@ -76,7 +76,7 @@ export struct DetailPage {
         Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
           ActionIcon({ icon: $r('sys.symbol.person_2'), label: '群成员' }).onClick(() => { this.switchMode('members'); })
           ActionIcon({ icon: $r('sys.symbol.plus'), label: '邀请好友' }).onClick(() => { this.switchMode('invite'); })
-          ActionIcon({ icon: $r('sys.symbol.pencil'), label: '修改群昵称' }).onClick(() => { this.switchMode('nickname'); })
+          ActionIcon({ icon: $r('sys.symbol.square_and_pencil'), label: '修改群昵称' }).onClick(() => { this.switchMode('nickname'); })
         }
       } else {
         ActionIcon({ icon: $r('sys.symbol.trash'), label: '删除联系人' })
@@ -89,7 +89,10 @@ export struct DetailPage {
         Search({ value: this.model.memberSearch, placeholder: '查找群成员' }).searchButton('查找')
           .onChange((s: string) => { this.model.memberSearch = s; }).onSubmit(() => { this.model.run('members'); })
         ForEach(this.model.members, (item: GroupListMemberGroupMember) => { this.member(item) })
-        if (this.model.more && !this.model.busy && !this.model.notice) {
+        if (this.model.memberRetry && !this.model.busy) {
+          ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试加载群成员' })
+            .onClick(() => { this.model.run(this.model.memberRetry); })
+        } else if (this.model.more && !this.model.busy) {
           PageTail({ onNext: () => { this.model.run('more'); } })
         }
       } else if (this.mode) {

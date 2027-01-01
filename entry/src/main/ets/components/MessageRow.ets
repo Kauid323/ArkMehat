@@ -10,6 +10,7 @@ export struct MessageRow {
   @Require @Param item: ChatMessage;
   @Require @Param selfId: string;
   @Param groupChat: boolean = false;
+  @Param peerAvatar: string = '';
   @Param showTime: boolean = false;
   @Param pending: PendingMessage | undefined = undefined;
   @Param failed: boolean = false;
@@ -43,7 +44,7 @@ export struct MessageRow {
 
   @Builder
   avatar() {
-    Avatar({ name: this.item.nickname || (this.rightSide ? '我' : '云'), url: this.item.avatarUrl, avatarSize: 30 })
+    Avatar({ name: this.item.nickname || (this.rightSide ? '我' : '云'), url: this.item.avatarUrl || (!this.rightSide && !this.groupChat ? this.peerAvatar : ''), avatarSize: 30 })
       .accessibilityText(this.item.senderType === 3 ? '查看机器人详情' : '查看用户详情')
       .onClick(() => {
         if (this.item.senderId && (this.item.senderType === 1 || this.item.senderType === 3)) {

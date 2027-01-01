@@ -226,6 +226,10 @@ export class MessageStore {
         item.msgId = item.msgId || old.msgId;
         item.sequence = item.sequence || old.sequence;
         item.sendTime = item.sendTime || old.sendTime;
+        if (item.senderId === old.senderId) {
+          item.avatarUrl = item.avatarUrl || old.avatarUrl;
+          item.nickname = item.nickname || old.nickname;
+        }
       }
       add(item);
     }

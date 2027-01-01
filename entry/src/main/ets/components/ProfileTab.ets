@@ -96,7 +96,7 @@ export struct ProfileTab {
   account() {
     Column({ space: 8 }) {
       Row() {
-        ActionIcon({ icon: $r('sys.symbol.pencil'), label: '修改昵称' }).onClick(() => {
+        ActionIcon({ icon: $r('sys.symbol.square_and_pencil'), label: '修改昵称' }).onClick(() => {
           Motion.change(this.getUIContext(), () => { this.editing = !this.editing; });
           this.nickname = this.info?.nickname || '';
         })

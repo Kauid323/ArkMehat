@@ -50,25 +50,23 @@ export struct ChatPage {
     return this.composerHeight + (this.drawerOpen ? DRAWER_HEIGHT : 0) + (this.keyboardVisible ? 4 : this.bottomInset + 2);
   }
   private readTimer: number = -1;
-  private initialLoad: boolean = true;
   private touching: boolean = false;
   private scrolling: boolean = false;
   private firstVisible: number = -1;
 
   aboutToAppear(): void {
     this.active = true;
-    this.model.store.onAppend = (apply: () => void) => {
+    this.model.store.onInsert = (apply: () => void, atEnd: boolean) => {
       if (this.visible && this.mounted && this.model.store.items.length && !this.scroller.isAtEnd()) {
         this.awayFromEnd = true;
       }
-      if (this.initialLoad || !this.visible || !this.mounted || !this.following()) {
-        apply();
-        return;
-      }
-      // Repeat needs the data change and bottom alignment in the same layout transaction.
+      // Every insertion animates. Only scrolling depends on the reader's position.
+      const follow = atEnd && this.visible && this.mounted && this.following();
       this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
         apply();
-        this.bottom();
+        if (follow) {
+          this.bottom();
+        }
       });
     };
     this.model.store.onLive = () => {
@@ -76,12 +74,12 @@ export struct ChatPage {
         this.hasNew = true;
       }
     };
-    this.load(false).finally(() => { this.initialLoad = false; });
+    this.load(false);
   }
 
   aboutToDisappear(): void {
     this.model.store.onLive = undefined;
-    this.model.store.onAppend = undefined;
+    this.model.store.onInsert = undefined;
     this.active = false;
     clearTimeout(this.readTimer);
   }
@@ -169,7 +167,8 @@ export struct ChatPage {
             }
             .transition(TransitionEffect.asymmetric(
               TransitionEffect.scale({ x: 0.98, y: 0.98, centerX: '50%', centerY: '100%' })
-                .combine(TransitionEffect.opacity(0.8)), TransitionEffect.IDENTITY))
+                .combine(TransitionEffect.opacity(0.8)).animation({ duration: 200, curve: Curve.EaseOut }),
+              TransitionEffect.IDENTITY))
           })
           .key((item: ChatMessage) => messageKey(item))
           .virtualScroll()

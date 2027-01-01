@@ -42,7 +42,7 @@ export class MessageStore {
   @Trace outgoingAttachment?: SentAttachment;
 
   onLive?: () => void;
-  onAppend?: (apply: () => void) => void;
+  onInsert?: (apply: () => void, atEnd: boolean) => void;
   private blocked: Set<string> = new Set();
 
   find(id: string): ChatMessage | undefined {
@@ -102,18 +102,21 @@ export class MessageStore {
     this.merge([item], false, true);
   }
 
+  private insert(apply: () => void, atEnd: boolean): void {
+    if (this.onInsert) {
+      this.onInsert(apply, atEnd);
+    } else {
+      apply();
+    }
+  }
+
   beginMedia(selfId: string, msgId: string, uri: string, type: number, name: string): PendingMedia {
     const row = this.localRow(selfId, msgId, 0);
     row.contentType = type;
     row.text = name;
     const pending = new PendingMedia(uri, row);
     this.pendingMedia = pending;
-    const insert = (): void => { this.items.push(row); };
-    if (this.onAppend) {
-      this.onAppend(insert);
-    } else {
-      insert();
-    }
+    this.insert(() => { this.items.push(row); }, true);
     return pending;
   }
 
@@ -215,7 +218,7 @@ export class MessageStore {
       const firstOlder = prefix.find((item: ChatMessage) => !!item.msgId);
       this.hasEarlier = !!firstOlder && firstOlder.msgId !== cursor;
       if (prefix.length) {
-        this.items.splice(0, 0, ...prefix);
+        this.insert(() => { this.items.splice(0, 0, ...prefix); }, false);
       }
       return;
     }
@@ -243,14 +246,12 @@ export class MessageStore {
         this.items.splice(common);
       }
     };
-    if (!earlier && this.onAppend && merged.length > this.items.length &&
-      (!previous || (messageKey(merged[this.items.length - 1]) === messageKey(previous) &&
-      compareMessages(previous, merged[merged.length - 1]) < 0))) {
-      this.onAppend(apply);
+    const latest = merged[merged.length - 1];
+    if (merged.length > this.items.length) {
+      this.insert(apply, !earlier && (!previous || messageKey(latest) !== messageKey(previous)));
     } else {
       apply();
     }
-    const latest = merged[merged.length - 1];
     if (live && latest && (!previous || (messageKey(previous) !== messageKey(latest) &&
       compareMessages(previous, latest) < 0))) {
       this.onLive?.();

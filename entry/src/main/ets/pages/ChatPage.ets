@@ -1,7 +1,8 @@
+import { RowFrame } from '../components/RowFrame';
 import type { ChatMessage } from 'yhclient';
 import { MessageRow } from '../components/MessageRow';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
-import { Delivery, messageKey } from '../store/MessageStore';
+import { Delivery, messageKey, compareMessages } from '../store/MessageStore';
 
 @ComponentV2
 export struct ChatPage {
@@ -16,6 +17,43 @@ export struct ChatPage {
   @Local hasNew: boolean = false;
   private readTimer: number = -1;
 
+  @Local entering: Set<string> = new Set();
+  private initialLoad: boolean = true;
+  private frame: number = 0;
+
+  // History prepends splice the existing array. Animate only genuinely new tail rows.
+  @Monitor('model.store.items')
+  onMessagesChanged(monitor: IMonitor): void {
+    if (this.initialLoad || !this.visible || this.awayFromEnd) {
+      return;
+    }
+    const before = monitor.value('model.store.items')?.before as ChatMessage[];
+    const after = this.model.store.items;
+    if (!before || after.length <= before.length) {
+      return;
+    }
+    const tail = before[before.length - 1];
+    const keys = new Set<string>();
+    for (let i = after.length - 1; i >= Math.max(0, after.length - 6); i--) {
+      const item = after[i];
+      if (tail && (messageKey(item) === messageKey(tail) || compareMessages(item, tail) <= 0)) {
+        break;
+      }
+      keys.add(messageKey(item));
+    }
+    if (keys.size) {
+      this.entering = keys;
+      const frame = ++this.frame;
+      this.getUIContext().postFrameCallback(new RowFrame(() => {
+        if (this.active && this.frame === frame) {
+          this.getUIContext().animateTo({ duration: 210, curve: Curve.EaseOut }, () => {
+            this.entering = new Set<string>();
+          });
+        }
+      }));
+    }
+  }
+
   aboutToAppear(): void {
     this.active = true;
     this.model.store.onLive = () => {
@@ -25,12 +63,13 @@ export struct ChatPage {
         this.bottom();
       }
     };
-    this.load(false);
+    this.load(false).finally(() => { this.initialLoad = false; });
   }
 
   aboutToDisappear(): void {
     this.model.store.onLive = undefined;
     this.active = false;
+    this.frame++;
     clearTimeout(this.readTimer);
   }
 
@@ -48,10 +87,12 @@ export struct ChatPage {
     }
   }
 
-  private bottom(): void {
+  private bottom(smooth: boolean = false): void {
     if (this.active && this.model.store.items.length && this.mounted) {
-      this.scroller.scrollToIndex(this.model.store.items.length - 1, false, ScrollAlign.END);
-      this.reachedEnd();
+      this.scroller.scrollToIndex(this.model.store.items.length - 1, smooth, ScrollAlign.END);
+      if (!smooth) {
+        this.reachedEnd();
+      }
     }
   }
 
@@ -93,6 +134,8 @@ export struct ChatPage {
               MessageRow({ item: row.item, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
                 showTime: this.timeBreak(row.index) })
             }
+            .translate({ y: this.entering.has(messageKey(row.item)) ? 14 : 0 })
+            .opacity(this.entering.has(messageKey(row.item)) ? 0.15 : 1)
           })
           .key((item: ChatMessage) => messageKey(item))
           .virtualScroll()
@@ -114,21 +157,35 @@ export struct ChatPage {
         }
       })
       if (this.awayFromEnd) {
-        Button(this.hasNew ? '有新消息 ↓' : '回到底部').fontSize(13).height(34).margin(12).onClick(() => { this.bottom(); })
+        Stack({ alignContent: Alignment.TopEnd }) {
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph($r('sys.symbol.arrow_down')).fontSize(21).fontWeight(FontWeight.Medium)
+              .fontColor([$r('sys.color.ohos_id_color_text_primary')])
+          }.width(40).height(40).padding(0).backgroundColor($r('app.color.start_window_background'))
+          .shadow({ radius: 10, color: '#24000000', offsetY: 2 })
+          .accessibilityText(this.hasNew ? '有新消息，回到底部' : '回到底部')
+          .onClick(() => { this.bottom(true); })
+          if (this.hasNew) {
+            Circle().width(10).height(10).fill('#315ECF').margin(2).hitTestBehavior(HitTestMode.None)
+              .transition(TransitionEffect.scale({ x: 0.4, y: 0.4 }).animation({ duration: 160 }))
+          }
+        }.margin({ right: 14, bottom: 10 })
+        .transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: 10 }))
+          .combine(TransitionEffect.scale({ x: 0.85, y: 0.85 })).animation({ duration: 180, curve: Curve.EaseOut }))
       }
     }.width('100%').layoutWeight(1)
   }
 
   @Builder
   composer() {
-    Divider().opacity(0.55)
     if (this.model.store.sendError) {
       Text(this.model.store.sendError).fontSize(13).fontColor($r('sys.color.ohos_id_color_warning'))
-        .padding({ top: 6, left: 12, right: 12 })
+        .padding({ top: 6, left: 16, right: 16 })
     }
-    Row({ space: 8 }) {
+    Row({ space: 4 }) {
       TextArea({ text: this.model.store.draft, placeholder: '输入消息' })
-        .layoutWeight(1).fontSize(15).maxLines(5).borderRadius(18).backgroundColor($r('app.color.profile_card'))
+        .layoutWeight(1).fontSize(15).lineHeight(22).maxLines(5)
+        .padding({ left: 12, right: 4, top: 7, bottom: 7 }).backgroundColor(Color.Transparent)
         .enabled(this.model.store.delivery !== Delivery.Sending)
         .onChange((text: string) => {
           this.model.store.draft = text;
@@ -137,18 +194,27 @@ export struct ChatPage {
             this.model.store.delivery = Delivery.Pending;
           }
         })
-      Button(this.model.store.delivery === Delivery.Sending ? '发送中' :
-        (this.model.store.sendError ? '重试' : '发送')).height(38).fontSize(15)
+      Button({ type: ButtonType.Circle }) {
+        if (this.model.store.delivery === Delivery.Sending) {
+          LoadingProgress().width(19).height(19).color(Color.White)
+        } else if (this.model.store.sendError) {
+          Text('重试').fontSize(12).fontColor(Color.White)
+        } else {
+          SymbolGlyph($r('sys.symbol.arrow_up')).fontSize(20).fontWeight(FontWeight.Bold).fontColor([Color.White])
+        }
+      }.width(36).height(36).padding(0).backgroundColor('#315ECF')
+        .accessibilityText(this.model.store.delivery === Delivery.Sending ? '发送中' : this.model.store.sendError ? '重试' : '发送')
         .enabled(!this.model.loading && this.model.store.delivery !== Delivery.Sending && !!this.model.store.draft.trim())
         .onClick(() => { this.submit(); })
-    }.width('100%').alignItems(VerticalAlign.Bottom).padding({ left: 12, right: 12, top: 6, bottom: 6 })
+    }.alignItems(VerticalAlign.Bottom).padding(4).borderRadius(22)
+    .backgroundColor($r('app.color.profile_card')).margin({ left: 12, right: 12, top: 5, bottom: 8 })
   }
 
   @Builder
   actions() {
     SymbolGlyph($r('sys.symbol.more')).fontSize(22).padding(10).accessibilityText('更多')
       .bindMenu([
-        { value: '回到最新消息', action: () => { this.bottom(); } },
+        { value: '回到最新消息', action: () => { this.bottom(true); } },
         { value: '同步消息', action: () => { this.load(false); } }
       ])
   }

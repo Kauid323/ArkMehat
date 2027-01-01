@@ -31,7 +31,12 @@ export struct ChatPage {
   private visible: boolean = false;
   @Local hasNew: boolean = false;
   private readonly material: ComposerMaterial = new ComposerMaterial();
-  @Local pressed: boolean = false;
+  @Consumer() statusInset: number = 0;
+  @Consumer() bottomInset: number = 0;
+  @Consumer() keyboardVisible: boolean = false;
+  @Local lightX: number = 0;
+  @Local lightY: number = 0;
+  @Local glow: number = 0;
   private readTimer: number = -1;
   private initialLoad: boolean = true;
 
@@ -133,7 +138,7 @@ export struct ChatPage {
           .key((item: ChatMessage) => messageKey(item))
           .virtualScroll()
       }.width('100%').height('100%').stackFromEnd(true).maintainVisibleContentPosition(true)
-      .contentEndOffset(4).contentStartOffset(this.model.error ? 4 : 60)
+      .contentEndOffset(4).contentStartOffset(this.model.error ? 4 : this.statusInset + 56)
       .onAppear(() => { this.mounted = true; })
       .onDisAppear(() => { this.mounted = false; })
       .onReachEnd(() => { this.reachedEnd(); })
@@ -170,10 +175,26 @@ export struct ChatPage {
   }
 
   private touchComposer(event: TouchEvent): void {
-    if (deviceInfo.apiAvailable('26.0.0') || event.type === TouchType.Move) {
+    const touch = event.touches[0];
+    if (touch && (event.type === TouchType.Down || event.type === TouchType.Move)) {
+      this.lightX = touch.x;
+      this.lightY = touch.y;
+    }
+    if (event.type === TouchType.Move) {
       return;
     }
-    this.pressed = event.type === TouchType.Down;
+    const down = event.type === TouchType.Down;
+    this.getUIContext().animateTo({ duration: down ? 140 : 260, curve: Curve.EaseOut }, () => {
+      this.glow = down ? 1 : 0;
+    });
+  }
+
+  @Builder
+  touchLight() {
+    Row().width('100%').height('100%').borderRadius(22).clip(true)
+      .radialGradient({ center: [this.lightX, this.lightY], radius: 104,
+        colors: [['#526DA8FF', 0], ['#2576AAFF', 0.45], ['#0076AAFF', 1]] })
+      .opacity(this.glow).hitTestBehavior(HitTestMode.None)
   }
 
   private editDraft(text: string): void {
@@ -239,11 +260,12 @@ export struct ChatPage {
     }.alignItems(VerticalAlign.Bottom).padding(4).borderRadius(22)
     .attributeModifier(this.material)
     .visualEffect(new hdsEffect.HdsEffectBuilder().pointLight({
-      sourceType: this.pressed ? hdsEffect.PointLightSourceType.SOFT : hdsEffect.PointLightSourceType.NONE,
+      sourceType: this.glow > 0 ? hdsEffect.PointLightSourceType.SOFT : hdsEffect.PointLightSourceType.NONE,
       illuminatedType: hdsEffect.PointLightIlluminatedType.DEFAULT_FEATHERING_BORDER
     }).buildEffect())
+    .overlay(this.touchLight(), { align: Alignment.Center })
     .onTouch((event: TouchEvent) => { this.touchComposer(event); })
-    .margin({ left: 12, right: 12, top: 4, bottom: 2 })
+    .margin({ left: 12, right: 12, top: 4, bottom: this.keyboardVisible ? 4 : this.bottomInset + 2 })
   }
 
   private titleOptions(): Record<string, Object> {
@@ -276,7 +298,7 @@ export struct ChatPage {
           Row({ space: 6 }) {
             Text(this.model.error).layoutWeight(1).fontSize(13).fontColor($r('sys.color.ohos_id_color_warning'))
             Button('重试').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.load(this.retryEarlier); })
-          }.width('100%').padding({ left: 16, right: 8, top: 56 })
+          }.width('100%').padding({ left: 16, right: 8, top: this.statusInset + 56 })
         }
         if (this.model.store.items.length) {
           this.messageListView()
@@ -290,7 +312,8 @@ export struct ChatPage {
           }.layoutWeight(1).justifyContent(FlexAlign.Center)
         }
         this.composer()
-      }.width('100%').height('100%')
+      }.width('100%').height(LayoutPolicy.matchParent)
+      .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     }
     .onShown(() => {
       this.visible = true;
@@ -298,7 +321,7 @@ export struct ChatPage {
         this.bottom();
       }
     })
-    .onHidden(() => { this.visible = false; this.pressed = false; })
+    .onHidden(() => { this.visible = false; this.glow = 0; })
     .titleBar(this.titleOptions())
     .bindToScrollable([this.scroller])
     .backgroundColor($r('app.color.start_window_background'))

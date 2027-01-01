@@ -6,7 +6,7 @@ import { ProfileTab } from '../components/ProfileTab';
 import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
 
 const BAR_HEIGHT: number = 50;
-const FLOATING_MARGIN: number = 4;
+const FLOATING_MARGIN: number = 2;
 
 @ComponentV2
 export struct MainPage {
@@ -14,6 +14,7 @@ export struct MainPage {
   @Require @Param session: SessionScope;
   @Event onSignOut: (reason: string) => void = () => {};
   @Event onOpen: (item: Conversation) => void = () => {};
+  @Consumer() bottomInset: number = 0;
   @Local floating: boolean = false;
   @Local saveError: boolean = false;
   private settings: preferences.Preferences | undefined = undefined;
@@ -45,7 +46,7 @@ export struct MainPage {
 
   @Computed
   get endOffset(): number {
-    return this.floating ? BAR_HEIGHT + FLOATING_MARGIN + 8 : 0;
+    return this.floating ? BAR_HEIGHT + this.bottomInset + FLOATING_MARGIN + 6 : 0;
   }
 
   @Builder
@@ -97,13 +98,14 @@ export struct MainPage {
     .animationDuration(240)
     .barOverlap(this.floating)
     .barFloatingStyle(this.floating ? {
-      barBottomMargin: FLOATING_MARGIN,
+      barBottomMargin: this.bottomInset + FLOATING_MARGIN,
       systemMaterialEffect: {
         materialType: hdsMaterial.MaterialType.ADAPTIVE,
         materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
       }
     } : undefined)
-    .expandSafeArea([SafeAreaType.SYSTEM], this.floating ? [SafeAreaEdge.BOTTOM] : [])
-    .width('100%').height('100%')
+    .width('100%').height(LayoutPolicy.matchParent)
+    .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.BOTTOM])
+    .padding({ bottom: this.floating ? 0 : this.bottomInset })
   }
 }

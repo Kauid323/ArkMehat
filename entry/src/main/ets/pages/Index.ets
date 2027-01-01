@@ -1,3 +1,4 @@
+import { window } from '@kit.ArkUI';
 import { Sync } from '../sync/Sync';
 import { deviceId } from '../store/Installation';
 import { ChatPage } from './ChatPage';
@@ -24,8 +25,39 @@ struct Index {
   private active: boolean = false;
   private signingOut: boolean = false;
 
+  @Provider() statusInset: number = 0;
+  @Provider() bottomInset: number = 0;
+  @Provider() keyboardVisible: boolean = false;
+  private hostWindow?: window.Window;
+  private readonly onKeyboard = (height: number): void => {
+    this.keyboardVisible = height > 0;
+  };
+  private readonly onInsets = (): void => {
+    const win = this.hostWindow;
+    if (!win) {
+      return;
+    }
+    const ui = this.getUIContext();
+    const system = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+    const cutout = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
+    const indicator = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+    this.statusInset = ui.px2vp(Math.max(system.topRect.height, cutout.topRect.height));
+    // The gesture area includes empty space above the handle. Keep solid navigation bars intact.
+    const handle = ui.px2vp(indicator.bottomRect.height);
+    const bar = ui.px2vp(system.bottomRect.height);
+    this.bottomInset = Math.max(bar > handle ? bar : 0, Math.min(handle, 14), ui.px2vp(cutout.bottomRect.height));
+  };
+
   aboutToAppear(): void {
     this.active = true;
+    try {
+      this.hostWindow = window.findWindow(this.getUIContext().getWindowName() ?? '');
+      this.onInsets();
+      this.hostWindow.on('avoidAreaChange', this.onInsets);
+      this.hostWindow.on('keyboardHeightChange', this.onKeyboard);
+    } catch (error) {
+      console.warn('ArkMehat: window insets unavailable');
+    }
     this.restore();
   }
 
@@ -98,6 +130,9 @@ struct Index {
 
   aboutToDisappear(): void {
     this.active = false;
+    this.hostWindow?.off('avoidAreaChange', this.onInsets);
+    this.hostWindow?.off('keyboardHeightChange', this.onKeyboard);
+    this.hostWindow = undefined;
     this.detach();
   }
 

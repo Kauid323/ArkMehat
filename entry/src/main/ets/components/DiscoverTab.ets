@@ -368,7 +368,8 @@ export struct DiscoverTab {
       } else if (this.more && !this.error) {
         PageTail({ onNext: () => { this.loadNearEnd(this.lakeCount - 1); } })
       }
-    }.width('100%').justifyContent(FlexAlign.Center).padding({ top: 8, bottom: 12 + this.endOffset })
+    }.width('100%').justifyContent(FlexAlign.Center).height(46 + this.endOffset)
+    .padding({ top: 8, bottom: 12 + this.endOffset })
   }
 
   @Builder
@@ -384,6 +385,7 @@ export struct DiscoverTab {
       }
       .columnsTemplate('1fr '.repeat(this.columns).trim()).columnsGap(10).rowsGap(10)
       .width('100%').layoutWeight(1)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .onAreaChange((_old: Area, area: Area) => {
         const width = Number(area.width);
         this.columns = width < 280 ? 1 : width >= 760 ? 4 : width >= 540 ? 3 : 2;
@@ -442,8 +444,11 @@ export struct DiscoverTab {
           })
         }.listDirection(Axis.Horizontal).scrollBar(BarState.Off).width('100%').height('128fp')
         .contentStartOffset(16).contentEndOffset(16)
+        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       } else if (section.loading) {
-        LoadingProgress().width(28).height(28).margin(24).accessibilityText('正在加载' + LAKE_TITLES[section.tab])
+        Stack() {
+          LoadingProgress().width(28).height(28).accessibilityText('正在加载' + LAKE_TITLES[section.tab])
+        }.width('100%').height('128fp')
       } else if (!section.error) {
         Text('暂无内容').fontSize(14).opacity(0.6).margin(16)
       }
@@ -466,7 +471,8 @@ export struct DiscoverTab {
         }
       }, (section: LakeSection) => section.tab.toString())
     }.width('100%').height('100%').contentEndOffset(this.endOffset + 12)
-    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+    // FREE owns the leading edge; a second spring can pull the list away from the compact title.
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true, effectEdge: EffectEdge.END })
   }
 
   @Builder
@@ -560,7 +566,9 @@ export struct DiscoverTab {
     .titleMode(HdsNavigationTitleMode.FREE)
     .parallelGesture(PanGesture({ direction: PanDirection.Down, distance: 24 })
       .onActionStart((event: GestureEvent) => {
-        pullTitle(event, this.statusInset, this.paths, this.homeScroller);
+        if (!this.lake) {
+          pullTitle(event, this.statusInset, this.paths, this.homeScroller);
+        }
       }))
     .backgroundColor($r('app.color.start_window_background'))
   }

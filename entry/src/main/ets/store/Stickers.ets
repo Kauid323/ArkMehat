@@ -35,7 +35,7 @@ export function stickerPacks(result: StickerListResult): StickerPack[] {
       const key = item.url?.trim() ?? '';
       const url = HostConfig.messageImageUrl(key);
       if (item.id && !item.delFlag && url) {
-        items.push(new Sticker(pack.id, item.id, item.name?.trim() || '表情', key, url));
+        items.push(new Sticker(pack.id, item.id, item.name?.trim() ?? '', key, url));
       }
     }
     if (items.length) {

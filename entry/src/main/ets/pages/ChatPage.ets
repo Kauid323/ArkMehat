@@ -3,7 +3,7 @@ import { ActionIcon } from '../components/ActionIcon';
 import { Avatar } from '../components/Avatar';
 import { ImageViewer } from './ImageViewer';
 import type { ViewerPhoto } from './ImageViewer';
-import { StickerPanel } from '../components/StickerPanel';
+import { StickerPanel, STICKER_PANEL_HEIGHT } from '../components/StickerPanel';
 import type { Sticker, StickerPack } from '../store/Stickers';
 import { Motion } from '../components/Motion';
 import { HdsNavDestination, hdsEffect } from '@kit.UIDesignKit';
@@ -68,7 +68,7 @@ export struct ChatPage {
   @Local chatHeight: number = 760;
   @Computed
   get stickerHeight(): number {
-    return Math.max(150, Math.min(491, Math.round(this.chatHeight * 0.59),
+    return Math.max(150, Math.min(STICKER_PANEL_HEIGHT,
       this.chatHeight - this.statusInset - this.bottomInset - 164));
   }
   @Local composerHeight: number = 48;
@@ -630,7 +630,8 @@ export struct ChatPage {
     }
     if (this.model.store.sendError && this.model.store.outgoingAttachment) {
       Row() {
-        Text(this.model.store.sendError + ' · ' + this.model.store.outgoingAttachment.name)
+        Text(this.model.store.sendError + (this.model.store.outgoingAttachment.name ?
+          ' · ' + this.model.store.outgoingAttachment.name : ''))
           .layoutWeight(1).fontSize(Motion.caption).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试' }).enabled(!this.model.loading)
           .onClick(() => { this.model.send(this.model.store.outgoingAttachment); })

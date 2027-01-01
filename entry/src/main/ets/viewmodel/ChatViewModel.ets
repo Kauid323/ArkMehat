@@ -191,6 +191,7 @@ export class ChatViewModel {
 
   @Trace packs: StickerPack[] = [];
   @Trace stickerTab: number = 0;
+  @Trace showStickerNames: boolean = true;
   @Trace loadingPacks: boolean = false;
   @Trace packError: string = '';
 
@@ -200,8 +201,8 @@ export class ChatViewModel {
       this.store.delivery !== Delivery.Sending;
   }
 
-  async loadStickers(): Promise<void> {
-    if (!this.session.isActive() || this.loadingPacks || this.packs.length) {
+  async loadStickers(refresh: boolean = false): Promise<void> {
+    if (!this.session.isActive() || this.loadingPacks || (!refresh && this.packs.length)) {
       return;
     }
     this.loadingPacks = true;
@@ -209,10 +210,16 @@ export class ChatViewModel {
     try {
       const result = await this.session.api.sticker.list.execute();
       if (this.session.isActive()) {
-        this.packs = stickerPacks(result);
+        const selected = this.packs[this.stickerTab]?.id;
+        const packs = stickerPacks(result);
+        this.stickerTab = Math.max(0, packs.findIndex(pack => pack.id === selected));
+        this.packs = packs;
       }
     } catch (error) {
       this.packError = actionError(this.session, error as Error, this.onExpired);
+      if (this.packs.length && this.packError) {
+        this.attachmentError = this.packError;
+      }
     } finally {
       this.loadingPacks = false;
     }

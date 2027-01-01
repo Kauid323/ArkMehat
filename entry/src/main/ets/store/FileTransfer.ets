@@ -697,8 +697,9 @@ export class FileTransferManager {
         await fs.moveFile(task.sandboxPath, target, 1);
         return target;
       } catch (error) {
-        if ((error as BusinessError).code !== 13900015) {
-          throw error;
+        const cause = error as BusinessError;
+        if (cause.code !== 13900015) {
+          throw new Error(cause.message || '无法移动下载文件');
         }
       }
     }

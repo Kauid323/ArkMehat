@@ -182,6 +182,7 @@ export struct ChatPage {
             ListItem() {
               MessageRow({ item: row.item, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
                 peerAvatar: this.model.chat.avatarUrl,
+                onAction: (action: string, item: ChatMessage) => { this.messageAction(action, item); },
                 pending: this.model.store.pendingMessage?.row.msgId === row.item.msgId ? this.model.store.pendingMessage : undefined,
                 failed: !!this.model.store.sendError && row.item.msgId === this.model.store.outgoingId,
                 showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.showImage(messageKey(item)); },
@@ -189,7 +190,6 @@ export struct ChatPage {
                   this.onDetail({ id: item.senderId, type: item.senderType, name: item.nickname, avatarUrl: item.avatarUrl });
                 } })
             }
-            .bindContextMenu(this.messageActions(row.item), ResponseType.LongPress)
             .backgroundColor(this.focusId && row.item.msgId === this.focusId ? $r('app.color.accent_soft') : Color.Transparent)
             .transition(TransitionEffect.asymmetric(
               TransitionEffect.scale({ x: 0.94, y: 0.94, centerX: '50%', centerY: '100%' })
@@ -449,24 +449,16 @@ export struct ChatPage {
     }
   }
 
-  @Builder
-  messageActions(item: ChatMessage) {
-    Menu() {
-      if (item.msgId && !item.recalled && item.msgId !== this.model.store.outgoingId && item.position !== 'center') {
-        MenuItem({ content: '引用' }).onClick(() => { Motion.change(this.getUIContext(), () => { this.model.store.replyTo = item; }); this.setDrawer(false); })
-        MenuItem({ content: '转发' }).onClick(() => { this.showPanel('forward', item); })
-        if (item.senderId === this.model.selfId && item.senderType === 1) {
-          if (item.contentType === 1 && !item.instructionInfo) {
-            MenuItem({ content: '编辑' }).onClick(() => { this.showPanel('edit', item); })
-          }
-          MenuItem({ content: '撤回' }).onClick(() => {
-            this.getUIContext().showAlertDialog({ message: '撤回这条消息？',
-              primaryButton: { value: '取消', action: () => {} },
-              secondaryButton: { value: '撤回', action: () => { this.applyAction('recall', item); } } });
-          })
-        }
-      }
-      MenuItem({ content: '查找聊天记录' }).onClick(() => { this.showPanel('search'); })
+  private messageAction(action: string, item: ChatMessage): void {
+    if (action === 'reply') {
+      Motion.change(this.getUIContext(), () => { this.model.store.replyTo = item; });
+      this.setDrawer(false);
+    } else if (action === 'recall') {
+      this.getUIContext().showAlertDialog({ message: '撤回这条消息？',
+        primaryButton: { value: '取消', action: () => {} },
+        secondaryButton: { value: '撤回', action: () => { this.applyAction('recall', item); } } });
+    } else {
+      this.showPanel(action, item);
     }
   }
 

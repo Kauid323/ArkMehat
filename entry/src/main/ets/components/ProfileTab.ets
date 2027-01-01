@@ -1,3 +1,4 @@
+import { PageLink } from './PageLink';
 import { ActionIcon } from './ActionIcon';
 import { Motion, LoadingRows } from './Motion';
 import { actionError } from '../viewmodel/Actions';
@@ -18,8 +19,6 @@ export struct ProfileTab {
   @Event onSignOut: (reason: string) => void = () => {};
 
   @Local devices: UserClientsClientsInfo[] = [];
-  @Local expanded: boolean = false;
-  @Local editing: boolean = false;
   @Local nickname: string = '';
   @Local saving: boolean = false;
   @Local current: string = '';
@@ -75,7 +74,9 @@ export struct ProfileTab {
       const user = this.session.api.user;
       if (action === 'nickname') {
         await user.editNickname.execute({ nickname: this.nickname.trim() });
-        Motion.change(this.getUIContext(), () => { this.editing = false; });
+        if (this.paths.getAllPathName()[0] === '修改昵称') {
+          this.paths.pop();
+        }
         await this.refresh();
       } else {
         this.current = await deviceId(this.getUIContext());
@@ -83,7 +84,6 @@ export struct ProfileTab {
           await user.deviceOffline.execute({ deviceId: id });
         }
         this.devices = (await user.clients.execute()).devices;
-        Motion.change(this.getUIContext(), () => { this.expanded = true; });
       }
     } catch (error) {
       this.message = actionError(this.session, error as Error, () => { this.onSignOut('登录已失效，请重新登录'); });
@@ -92,51 +92,58 @@ export struct ProfileTab {
     }
   }
 
+  private paths: NavPathStack = new NavPathStack();
+
   @Builder
-  account() {
-    Column({ space: 8 }) {
-      Row() {
-        ActionIcon({ icon: $r('sys.symbol.square_and_pencil'), label: '修改昵称' }).onClick(() => {
-          Motion.change(this.getUIContext(), () => { this.editing = !this.editing; });
-          this.nickname = this.info?.nickname || '';
-        })
-        Button(this.expanded ? '收起设备' : '在线设备').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => {
-          if (this.expanded) {
-            Motion.change(this.getUIContext(), () => { this.expanded = false; });
-          } else {
-            this.updateAccount('devices');
-          }
-        })
-      }.width('100%').justifyContent(FlexAlign.SpaceAround)
-      if (this.editing) {
-        Row({ space: 8 }) {
-          TextInput({ text: this.nickname, placeholder: '新昵称' }).layoutWeight(1).onChange((s: string) => { this.nickname = s; })
-          ActionIcon({ icon: $r('sys.symbol.checkmark'), label: '保存' }).enabled(!!this.nickname.trim()).onClick(() => { this.updateAccount('nickname'); })
-        }.transition(Motion.reveal())
-      }
-      if (this.expanded) {
-        if (!this.devices.length) {
-          Text('暂无在线设备').fontSize(14)
-        }
-        ForEach(this.devices, (entry: UserClientsClientsInfo) => {
-          Row() {
-            Text(entry.platform + ' · ' + entry.deviceId.slice(-6)).layoutWeight(1).fontSize(14)
-            if (entry.deviceId === this.current) {
-              Text('本机').opacity(0.6)
-            } else if (entry.deviceId) {
-              Button('下线').buttonStyle(ButtonStyleMode.TEXTUAL).role(ButtonRole.ERROR).onClick(() => {
-                this.getUIContext().showAlertDialog({ message: '让 ' + entry.platform + ' 设备下线？',
-                  primaryButton: { value: '取消', action: () => {} },
-                  secondaryButton: { value: '下线', action: () => { this.updateAccount('devices', entry.deviceId); } } });
-              })
+  account(name: string) {
+    NavDestination() {
+      Scroll() {
+        Column({ space: 12 }) {
+          if (name === '修改昵称') {
+            Row({ space: 8 }) {
+              TextInput({ text: this.nickname, placeholder: '新昵称' }).layoutWeight(1).onChange((s: string) => { this.nickname = s; })
+              ActionIcon({ icon: $r('sys.symbol.checkmark'), label: '保存' }).enabled(!!this.nickname.trim()).onClick(() => { this.updateAccount('nickname'); })
+            }.transition(Motion.reveal())
+          } else if (name === '外观') {
+            Row() {
+              Text('底部导航栏').fontSize(Motion.body).layoutWeight(1)
+              Select([{ value: '默认' }, { value: '悬浮' }])
+                .selected(this.floating ? 1 : 0)
+                .value(this.floating ? '悬浮' : '默认')
+                .onSelect((index: number) => { this.onStyleChange(index === 1); })
+            }.width('100%').backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
+            .padding({ left: 16, right: 8, top: 8, bottom: 8 })
+            if (this.saveError) {
+              Text('样式仅本次生效，偏好设置保存失败').fontSize(Motion.caption).fontColor($r('sys.color.ohos_id_color_warning'))
             }
-          }.width('100%').constraintSize({ minHeight: 44 }).transition(Motion.reveal())
-        })
-      }
-      if (this.saving) {
-        LoadingProgress().width(24).height(24)
-      }
-    }.padding(12).enabled(!this.saving).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
+          } else {
+            if (!this.devices.length && !this.saving && !this.message) {
+              Text('暂无在线设备').fontSize(14)
+            }
+            ForEach(this.devices, (entry: UserClientsClientsInfo) => {
+              Row() {
+                Text(entry.platform + ' · ' + entry.deviceId.slice(-6)).layoutWeight(1).fontSize(14)
+                if (entry.deviceId === this.current) {
+                  Text('本机').opacity(0.6)
+                } else if (entry.deviceId) {
+                  Button('下线').buttonStyle(ButtonStyleMode.TEXTUAL).role(ButtonRole.ERROR).onClick(() => {
+                    this.getUIContext().showAlertDialog({ message: '让 ' + entry.platform + ' 设备下线？',
+                      primaryButton: { value: '取消', action: () => {} },
+                      secondaryButton: { value: '下线', action: () => { this.updateAccount('devices', entry.deviceId); } } });
+                  })
+                }
+              }.width('100%').constraintSize({ minHeight: 44 }).transition(Motion.reveal())
+            })
+          }
+          if (this.saving) {
+            LoadingProgress().width(24).height(24)
+          }
+          if (this.message) {
+            Text(this.message).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning'))
+          }
+        }.width('100%').padding(16).enabled(!this.saving)
+      }.height('100%').width('100%').align(Alignment.Top)
+    }.title(name).backgroundColor($r('app.color.start_window_background'))
   }
 
   @Builder
@@ -195,29 +202,26 @@ export struct ProfileTab {
   }
 
   build() {
-    Navigation() {
+    Navigation(this.paths) {
       Scroll() {
         Column({ space: 16 }) {
           if (this.info) {
             this.details(this.info)
-            this.account()
+            PageLink({ title: '修改昵称', icon: $r('sys.symbol.square_and_pencil'), onOpen: () => {
+              this.nickname = this.info?.nickname || '';
+              this.paths.pushPath({ name: '修改昵称' });
+            } }).enabled(!this.saving)
+            PageLink({ title: '在线设备', icon: $r('sys.symbol.desktop'), onOpen: () => {
+              this.paths.pushPath({ name: '在线设备' });
+              this.updateAccount('devices');
+            } }).enabled(!this.saving)
           } else if (this.loading) {
             LoadingRows({ label: '正在读取个人信息' })
           }
           if (this.message) {
             Text(this.message).fontColor($r('sys.color.ohos_id_color_warning')).fontSize(14)
           }
-          Row() {
-            Text('底部导航栏').fontSize(Motion.body).layoutWeight(1)
-            Select([{ value: '默认' }, { value: '悬浮' }])
-              .selected(this.floating ? 1 : 0)
-              .value(this.floating ? '悬浮' : '默认')
-              .onSelect((index: number) => { this.onStyleChange(index === 1); })
-          }.width('100%').backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
-          .padding({ left: 16, right: 8, top: 8, bottom: 8 })
-          if (this.saveError) {
-            Text('样式仅本次生效，偏好设置保存失败').fontSize(Motion.caption).fontColor($r('sys.color.ohos_id_color_warning'))
-          }
+          PageLink({ title: '外观', icon: $r('sys.symbol.gearshape'), onOpen: () => { this.paths.pushPath({ name: '外观' }); } })
           Button('退出登录').buttonStyle(ButtonStyleMode.TEXTUAL).role(ButtonRole.ERROR)
             .width('100%').onClick(() => {
               this.hideContacts();
@@ -226,6 +230,7 @@ export struct ProfileTab {
         }.width('100%').padding({ left: 16, right: 16, top: 12, bottom: 16 + this.endOffset })
       }.width('100%').height('100%').align(Alignment.Top)
     }
+    .navDestination(this.account)
     .mode(NavigationMode.Stack)
     .title('我的', { backgroundColor: $r('app.color.start_window_background') })
     .titleMode(NavigationTitleMode.Free)

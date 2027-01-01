@@ -1,3 +1,4 @@
+import { PageLink } from '../components/PageLink';
 import { ActionIcon } from '../components/ActionIcon';
 import { PageTail } from '../components/PageTail';
 import { Portrait } from '../components/Portrait';
@@ -12,16 +13,24 @@ export struct DetailPage {
   @Require @Param model: DetailViewModel;
   @Event onChat: () => void = () => {};
   @Local input: string = '';
-  @Local mode: string = '';
+  @Param mode: string = '';
+  @Event onOperation: (name: string) => void = () => {};
   @Consumer() statusInset: number = 0;
   @Consumer() bottomInset: number = 0;
 
   aboutToAppear(): void {
-    this.model.load();
+    if (!this.mode) {
+      this.model.load();
+    } else if (this.mode === 'members') {
+      this.model.memberSearch = '';
+      this.model.run('members');
+    }
   }
 
   aboutToDisappear(): void {
-    this.model.cancel();
+    if (!this.mode) {
+      this.model.cancel();
+    }
   }
 
   @Builder
@@ -33,11 +42,17 @@ export struct DetailPage {
   }
 
   private switchMode(mode: string): void {
-    this.input = '';
     this.model.notice = '';
-    Motion.change(this.getUIContext(), () => { this.mode = mode; });
-    if (mode === 'members') {
-      this.model.run('members');
+    this.onOperation(mode);
+  }
+
+  private pageTitle(): string {
+    switch (this.mode) {
+      case 'members': return '群成员';
+      case 'nickname': return '修改群昵称';
+      case 'invite': return '邀请好友';
+      case 'apply': return this.model.target.type === 2 ? '申请入群' : '申请添加';
+      default: return this.model.kind + '详情';
     }
   }
 
@@ -67,20 +82,20 @@ export struct DetailPage {
   @Builder
   operations() {
     Column({ space: 10 }) {
-      Row({ space: 8 }) {
-        ActionIcon({ icon: $r('sys.symbol.message'), label: '发消息' }).onClick(() => { this.onChat(); })
-        Button(this.model.target.type === 2 ? '申请入群' : '申请添加').layoutWeight(1)
-          .buttonStyle(ButtonStyleMode.NORMAL).onClick(() => { this.switchMode('apply'); })
-      }.width('100%')
-      if (this.model.target.type === 2) {
-        Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
-          ActionIcon({ icon: $r('sys.symbol.person_2'), label: '群成员' }).onClick(() => { this.switchMode('members'); })
-          ActionIcon({ icon: $r('sys.symbol.plus'), label: '邀请好友' }).onClick(() => { this.switchMode('invite'); })
-          ActionIcon({ icon: $r('sys.symbol.square_and_pencil'), label: '修改群昵称' }).onClick(() => { this.switchMode('nickname'); })
+      if (!this.mode) {
+        Row({ space: 8 }) {
+          ActionIcon({ icon: $r('sys.symbol.message'), label: '发消息' }).onClick(() => { this.onChat(); })
+          Button(this.model.target.type === 2 ? '申请入群' : '申请添加').layoutWeight(1)
+            .buttonStyle(ButtonStyleMode.NORMAL).onClick(() => { this.switchMode('apply'); })
+        }.width('100%')
+        if (this.model.target.type === 2) {
+          PageLink({ title: '群成员', icon: $r('sys.symbol.person_2'), onOpen: () => { this.switchMode('members'); } })
+          PageLink({ title: '邀请好友', icon: $r('sys.symbol.plus'), onOpen: () => { this.switchMode('invite'); } })
+          PageLink({ title: '修改群昵称', icon: $r('sys.symbol.square_and_pencil'), onOpen: () => { this.switchMode('nickname'); } })
+        } else {
+          ActionIcon({ icon: $r('sys.symbol.trash'), label: '删除联系人' })
+            .onClick(() => { this.confirm('删除联系人 ' + this.model.name + '？', 'delete', ''); })
         }
-      } else {
-        ActionIcon({ icon: $r('sys.symbol.trash'), label: '删除联系人' })
-          .onClick(() => { this.confirm('删除联系人 ' + this.model.name + '？', 'delete', ''); })
       }
       if (this.model.notice) {
         Text(this.model.notice).fontSize(14).transition(Motion.reveal())
@@ -114,32 +129,34 @@ export struct DetailPage {
     NavDestination() {
       Scroll() {
         Column({ space: 14 }) {
-          Portrait({ name: this.model.name, url: this.model.avatarUrl, avatarSize: 80, sharedId: 'detail-avatar' })
-          Text(this.model.name || this.model.target.id).fontSize(Motion.heading).fontWeight(FontWeight.Medium)
-            .textAlign(TextAlign.Center).copyOption(CopyOptions.LocalDevice)
-          Text(this.model.kind).fontSize(12).fontColor($r('sys.color.ohos_id_color_activated'))
-            .padding({ left: 12, right: 12, top: 4, bottom: 4 }).backgroundColor($r('app.color.accent_soft')).borderRadius(14)
-          if (this.model.introduction) {
-            Text(this.model.introduction).fontSize(Motion.body).lineHeight('24fp').width('100%')
-              .copyOption(CopyOptions.LocalDevice).padding(16).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
+          if (!this.mode) {
+            Portrait({ name: this.model.name, url: this.model.avatarUrl, avatarSize: 80, sharedId: 'detail-avatar' })
+            Text(this.model.name || this.model.target.id).fontSize(Motion.heading).fontWeight(FontWeight.Medium)
+              .textAlign(TextAlign.Center).copyOption(CopyOptions.LocalDevice)
+            Text(this.model.kind).fontSize(12).fontColor($r('sys.color.ohos_id_color_activated'))
+              .padding({ left: 12, right: 12, top: 4, bottom: 4 }).backgroundColor($r('app.color.accent_soft')).borderRadius(14)
+            if (this.model.introduction) {
+              Text(this.model.introduction).fontSize(Motion.body).lineHeight('24fp').width('100%')
+                .copyOption(CopyOptions.LocalDevice).padding(16).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
+            }
+            Column() {
+              this.field(this.model.kind + ' ID', this.model.target.id)
+              ForEach(this.model.rows, (row: DetailRow) => {
+                Divider().opacity(0.4)
+                this.field(row.label, row.value)
+              }, (row: DetailRow) => row.label)
+            }.width('100%').padding({ left: 16, right: 16 }).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
           }
-          Column() {
-            this.field(this.model.kind + ' ID', this.model.target.id)
-            ForEach(this.model.rows, (row: DetailRow) => {
-              Divider().opacity(0.4)
-              this.field(row.label, row.value)
-            }, (row: DetailRow) => row.label)
-          }.width('100%').padding({ left: 16, right: 16 }).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
           this.operations()
-          if (this.model.loading) {
+          if (!this.mode && this.model.loading) {
             LoadingProgress().width(24).height(24)
-          } else if (this.model.error) {
+          } else if (!this.mode && this.model.error) {
             Text(this.model.error).fontSize(14).opacity(0.7)
             ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试' }).onClick(() => { this.model.load(); })
           }
         }.width('100%').padding({ left: 16, right: 16, top: 18, bottom: this.bottomInset + 20 })
       }.width('100%').height('100%').align(Alignment.Top)
-    }.title(this.model.kind + '详情')
+    }.title(this.pageTitle())
     .padding({ top: this.statusInset })
     .backgroundColor($r('app.color.start_window_background'))
   }

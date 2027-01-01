@@ -3,7 +3,6 @@ import { ContactsTab } from '../components/ContactsTab';
 import { DiscoverTab } from '../components/DiscoverTab';
 import type { Conversation, SessionScope } from 'yhclient';
 import { preferences } from '@kit.ArkData';
-import { HdsTabs, hdsMaterial } from '@kit.UIDesignKit';
 import { ConversationTab } from '../components/ConversationTab';
 import { ProfileTab } from '../components/ProfileTab';
 import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
@@ -11,7 +10,7 @@ import { ChatPage } from './ChatPage';
 import type { ChatViewModel } from '../viewmodel/ChatViewModel';
 import type { DetailTarget } from '../viewmodel/DetailViewModel';
 
-const BAR_HEIGHT: number = 56;
+const BAR_HEIGHT: number = 48;
 const BAR_GAP: number = 14;
 
 @ComponentV2
@@ -27,7 +26,7 @@ export struct MainPage {
   @Local splitWidth: number = 0;
   @Consumer() statusInset: number = 0;
   @Local selected: number = 0;
-  @Consumer() navigationInset: number = 0;
+  @Consumer() bottomInset: number = 0;
   @Local floating: boolean = false;
   @Local saveError: boolean = false;
   private settings: preferences.Preferences | undefined = undefined;
@@ -57,71 +56,64 @@ export struct MainPage {
     }
   }
 
-  @Computed
-  get endOffset(): number {
-    return this.floating ? BAR_HEIGHT + this.navigationInset + BAR_GAP + 6 : 0;
-  }
+  private tabs: TabsController = new TabsController();
 
   @Builder
   tabIcon(index: number, label: string, icon: Resource) {
     Column({ space: 2 }) {
-      Image(icon).width(24).height(24).objectFit(ImageFit.Contain).draggable(false)
+      Image(icon).width(22).height(22).objectFit(ImageFit.Contain).draggable(false)
         .fillColor(this.selected === index ? $r('sys.color.ohos_id_color_activated') : $r('sys.color.ohos_id_color_text_secondary'))
-      Text(label).width('100%').height(18).textAlign(TextAlign.Center).fontSize(11).maxLines(1).maxFontScale(1.35)
+      Text(label).height(15).lineHeight(15).fontSize(11).maxFontScale(1.25).maxLines(1)
         .fontColor(this.selected === index ? $r('sys.color.ohos_id_color_activated') : $r('sys.color.ohos_id_color_text_secondary'))
-    }.width('100%').height(BAR_HEIGHT).alignItems(HorizontalAlign.Center).justifyContent(FlexAlign.Center)
+    }.layoutWeight(1).height(BAR_HEIGHT).alignItems(HorizontalAlign.Center).justifyContent(FlexAlign.Center)
     .accessibilityGroup(true).accessibilityText(label + (this.selected === index ? '，已选中' : ''))
+    .onClick(() => { this.tabs.changeIndex(index); })
   }
 
   build() {
     Row() {
-      HdsTabs() {
-        TabContent() {
-          ConversationTab({ viewModel: this.viewModel, endOffset: this.endOffset, onOpen: this.onOpen, onDetail: this.onDetail })
+      Column() {
+        Tabs({ controller: this.tabs }) {
+          TabContent() {
+            ConversationTab({ viewModel: this.viewModel, onOpen: this.onOpen, onDetail: this.onDetail })
+          }
+          TabContent() {
+            ContactsTab({ session: this.session, onDetail: this.onDetail,
+              onOpen: this.onOpen, onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
+          }
+          TabContent() {
+            DiscoverTab({ session: this.session, lake: false, onDetail: this.onDetail,
+              onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
+          }
+          TabContent() {
+            DiscoverTab({ session: this.session, lake: true, onDetail: this.onDetail,
+              onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
+          }
+          TabContent() {
+            ProfileTab({
+              session: this.session,
+              floating: this.floating,
+              saveError: this.saveError,
+              onStyleChange: (value: boolean) => { this.setFloating(value); },
+              onSignOut: this.onSignOut
+            })
+          }
         }
-        .expandSafeArea([SafeAreaType.SYSTEM], this.floating ? [SafeAreaEdge.BOTTOM] : [])
-        .tabBar(this.tabIcon(0, '会话', $r('app.media.tab_chats')))
-        TabContent() {
-          ContactsTab({ session: this.session, endOffset: this.endOffset, onDetail: this.onDetail,
-            onOpen: this.onOpen, onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
-        }.tabBar(this.tabIcon(1, '联系人', $r('app.media.tab_contacts')))
-        TabContent() {
-          DiscoverTab({ session: this.session, lake: false, endOffset: this.endOffset, onDetail: this.onDetail,
-            onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
-        }.tabBar(this.tabIcon(2, '社区', $r('app.media.tab_community')))
-        TabContent() {
-          DiscoverTab({ session: this.session, lake: true, endOffset: this.endOffset, onDetail: this.onDetail,
-            onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
-        }.tabBar(this.tabIcon(3, '湖畔', $r('app.media.tab_lake')))
-        TabContent() {
-          ProfileTab({
-            session: this.session,
-            floating: this.floating,
-            endOffset: this.endOffset,
-            saveError: this.saveError,
-            onStyleChange: (value: boolean) => { this.setFloating(value); },
-            onSignOut: this.onSignOut
-          })
-        }.tabBar(this.tabIcon(4, '我的', $r('app.media.tab_profile')))
+        .barHeight(0).scrollable(false).animationDuration(0).width('100%').layoutWeight(1)
+        .onChange((index: number) => { this.selected = index; })
+        Row() {
+          this.tabIcon(0, '会话', $r('app.media.tab_chats'))
+          this.tabIcon(1, '联系人', $r('app.media.tab_contacts'))
+          this.tabIcon(2, '社区', $r('app.media.tab_community'))
+          this.tabIcon(3, '湖畔', $r('app.media.tab_lake'))
+          this.tabIcon(4, '我的', $r('app.media.tab_profile'))
+        }.width(this.floating ? '92%' : '100%').height(BAR_HEIGHT)
+        .backgroundColor(this.floating ? $r('app.color.profile_card') : Color.Transparent)
+        .borderRadius(this.floating ? BAR_HEIGHT / 2 : 0)
       }
-      .onChange((index: number) => { Motion.change(this.getUIContext(), () => { this.selected = index; }); })
-      .barPosition(BarPosition.End)
-      .vertical(false)
-      .barMode(BarMode.Fixed)
-      .barHeight(BAR_HEIGHT)
-      .scrollable(false)
-      .animationDuration(240)
-      .barOverlap(this.floating)
-      .barFloatingStyle(this.floating ? {
-        barBottomMargin: this.navigationInset + BAR_GAP,
-        systemMaterialEffect: {
-          materialType: hdsMaterial.MaterialType.ADAPTIVE,
-          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
-        }
-      } : undefined)
       .width(this.wideLayout ? (this.splitWidth >= 900 ? 380 : 320) : '100%').height(LayoutPolicy.matchParent)
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.BOTTOM])
-      .padding({ top: this.statusInset, bottom: this.floating ? 0 : this.navigationInset + BAR_GAP })
+      .padding({ top: this.statusInset, bottom: Math.max(this.bottomInset, BAR_GAP) })
       .backgroundColor($r('app.color.start_window_background'))
       if (this.wideLayout) {
         Divider().vertical(true).strokeWidth(1).color($r('sys.color.ohos_id_color_list_separator'))

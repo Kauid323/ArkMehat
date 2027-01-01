@@ -1,3 +1,4 @@
+import { pasteboard } from '@kit.BasicServicesKit';
 import { Motion } from './Motion';
 import type { ChatMessage } from 'yhclient';
 import { PendingMessage, messageKey } from '../store/MessageStore';
@@ -13,6 +14,7 @@ export struct MessageRow {
   @Param peerAvatar: string = '';
   @Param showTime: boolean = false;
   @Param pending: PendingMessage | undefined = undefined;
+  @Event onAction: (action: string, item: ChatMessage) => void = () => {};
   @Param failed: boolean = false;
   @Event onImage: (item: ChatMessage) => void = () => {};
   @Event onSender: (item: ChatMessage) => void = () => {};
@@ -73,16 +75,47 @@ export struct MessageRow {
           }.width(Math.min(170, 196 * this.aspect)).aspectRatio(this.aspect).borderRadius(Motion.field).clip(true)
           .geometryTransition('photo:' + messageKey(this.item), { follow: true }).transition(TransitionEffect.OPACITY)
         } else {
-          Text(this.item.text).fontSize(Motion.body).copyOption(CopyOptions.LocalDevice).wordBreak(WordBreak.BREAK_WORD)
+          Text(this.item.text).fontSize(Motion.body).wordBreak(WordBreak.BREAK_WORD)
             .fontColor(this.rightSide ? Color.White : $r('sys.color.ohos_id_color_text_primary'))
         }
       }.alignItems(HorizontalAlign.Start).padding(this.pending?.uri || (this.item.imageUrl && !this.item.quote) ? 0 : { left: 9, right: 9, top: 5, bottom: 5 })
       .borderRadius({ topLeft: this.rightSide ? 12 : 4, topRight: this.rightSide ? 4 : 12, bottomLeft: 12, bottomRight: 12 })
       .backgroundColor(this.item.imageUrl && !this.item.quote ? $r('app.color.skeleton') : this.rightSide ? $r('app.color.accent_solid') : $r('app.color.profile_card'))
+      .bindContextMenu(this.messageMenu(), ResponseType.LongPress)
       if (this.item.edited) {
         Text('已编辑').fontSize(11).opacity(0.5)
       }
     }.alignItems(this.rightSide ? HorizontalAlign.End : HorizontalAlign.Start).constraintSize({ maxWidth: '80%' })
+  }
+
+  private async copyText(): Promise<void> {
+    const prompt = this.getUIContext().getPromptAction();
+    try {
+      await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.item.text));
+      prompt.showToast({ message: '已复制' });
+    } catch (error) {
+      prompt.showToast({ message: '复制失败' });
+    }
+  }
+
+  @Builder
+  messageMenu() {
+    Menu() {
+      if (this.item.text && !this.item.imageUrl) {
+        MenuItem({ content: '复制' }).onClick(() => { this.copyText(); })
+      }
+      if (this.item.msgId && !this.pending && !this.failed) {
+        MenuItem({ content: '引用' }).onClick(() => { this.onAction('reply', this.item); })
+        MenuItem({ content: '转发' }).onClick(() => { this.onAction('forward', this.item); })
+        if (this.item.senderId === this.selfId && this.item.senderType === 1) {
+          if (this.item.contentType === 1 && !this.item.instructionInfo) {
+            MenuItem({ content: '编辑' }).onClick(() => { this.onAction('edit', this.item); })
+          }
+          MenuItem({ content: '撤回' }).onClick(() => { this.onAction('recall', this.item); })
+        }
+      }
+      MenuItem({ content: '查找聊天记录' }).onClick(() => { this.onAction('search', this.item); })
+    }
   }
 
   build() {

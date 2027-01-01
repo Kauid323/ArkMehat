@@ -189,7 +189,10 @@ struct Index {
   @Builder
   destination(name: string, param: Object) {
     if (name === 'Detail') {
-      DetailPage({ model: param as DetailViewModel, onChat: () => { this.chatFromDetail(param as DetailViewModel); } })
+      DetailPage({ model: param as DetailViewModel, onChat: () => { this.chatFromDetail(param as DetailViewModel); },
+        onOperation: (mode: string) => { this.paths.pushPath({ name: 'Detail/' + mode, param: param }); } })
+    } else if (name.startsWith('Detail/')) {
+      DetailPage({ model: param as DetailViewModel, mode: name.substring(7) })
     } else if (name === 'Chat' && this.chats.has(param as string)) {
       ChatPage({ model: this.chats.get(param as string) as ChatViewModel,
         onDetail: (target: DetailTarget) => { this.openDetail(target); } })

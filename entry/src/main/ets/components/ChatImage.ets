@@ -65,7 +65,7 @@ export struct ChatImage {
     Stack() {
       if (this.uri && !this.failed) {
         Image(this.uri).width('100%').height('100%').objectFit(ImageFit.Contain)
-          .autoResize(this.preview).draggable(this.ready)
+          .autoResize(this.preview).draggable(this.ready && !this.preview)
           .onPreDrag((status: PreDragStatus) => {
             if (status === PreDragStatus.ACTION_DETECTING_STATUS && !this.dragUri) {
               this.prepareDrag();

@@ -1,3 +1,4 @@
+import { PageLink } from './PageLink';
 import { ActionIcon } from './ActionIcon';
 import { PageTail } from './PageTail';
 import { Motion, LoadingRows } from './Motion';
@@ -23,7 +24,7 @@ export struct ContactsTab {
   @Local page: number = 0;
   @Local more: boolean = false;
   @Local searched: string = '';
-  private loaded: boolean = false;
+  @Local loaded: boolean = false;
   private lastRequestPage: string = '';
   private retryNext: boolean = false;
 
@@ -37,7 +38,8 @@ export struct ContactsTab {
     if (this.mode === 2) {
       return this.searched === word ? this.results : [];
     }
-    return this.contacts.filter(item => item.name.toLowerCase().includes(word) || item.chatId.includes(word));
+    return this.contacts.filter(item => (this.category === 0 || item.chatType === this.category) &&
+      (item.name.toLowerCase().includes(word) || item.chatId.includes(word)));
   }
 
   private async load(next: boolean = false): Promise<void> {
@@ -138,23 +140,29 @@ export struct ContactsTab {
     }.alignItems(HorizontalAlign.Start).width('100%').padding(14).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
   }
 
-  build() {
-    Navigation() {
+  private paths: NavPathStack = new NavPathStack();
+  @Local category: number = 0;
+
+  @Builder
+  link(title: string, icon: Resource, type: number) {
+    PageLink({ title: title, icon: icon,
+      count: type >= 0 && this.loaded ? this.contacts.filter(item => !type || item.chatType === type).length : -1,
+      onOpen: () => {
+        this.category = type;
+        this.query = '';
+        this.error = '';
+        this.mode = type === -1 ? 1 : type === -2 ? 2 : 0;
+        this.paths.pushPath({ name: title });
+        if (this.mode === 1 || (this.mode === 0 && !this.loaded)) {
+          this.load();
+        }
+      } })
+  }
+
+  @Builder
+  directory(name: string) {
+    NavDestination() {
       Column({ space: 10 }) {
-        Row({ space: 4 }) {
-          ForEach(['通讯录', '申请', '全局搜索'], (title: string, i: number) => {
-            Button(title).fontSize(14).layoutWeight(1).constraintSize({ minHeight: 40 }).maxFontScale(1.4)
-              .buttonStyle(this.mode === i ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.TEXTUAL)
-              .onClick(() => {
-                Motion.change(this.getUIContext(), () => { this.mode = i; });
-                this.error = '';
-                this.query = '';
-                if (i === 1 || (i === 0 && !this.loaded)) {
-                  this.load();
-                }
-              })
-          })
-        }.width('100%').enabled(!this.busy)
         if (this.mode !== 1) {
           Search({ value: this.query, placeholder: this.mode === 0 ? '筛选联系人' : '搜索用户、群聊、机器人' })
             .onChange((value: string) => { this.query = value; })
@@ -205,7 +213,34 @@ export struct ContactsTab {
           }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset)
         }
       }.padding({ left: 16, right: 16 }).height('100%')
-    }.title('联系人').menus([{ value: '刷新', icon: $r('sys.symbol.arrow_clockwise'), action: () => { this.load(); } }])
+    }.title(name).backgroundColor($r('app.color.start_window_background'))
+  }
+
+  build() {
+    Navigation(this.paths) {
+      Scroll() {
+        Column({ space: 8 }) {
+          this.link('全局搜索', $r('sys.symbol.magnifyingglass'), -2)
+          this.link('好友与入群申请', $r('sys.symbol.plus'), -1)
+          Text('通讯录').fontSize(14).opacity(0.65).margin({ top: 14, left: 8 })
+          this.link('好友', $r('sys.symbol.person'), 1)
+          this.link('群聊', $r('sys.symbol.person_2'), 2)
+          this.link('机器人', $r('sys.symbol.desktop'), 3)
+          this.link('全部联系人', $r('sys.symbol.message'), 0)
+          if (this.busy) {
+            LoadingProgress().width(28).height(28)
+          } else if (this.error && this.mode === 0) {
+            Text(this.error).fontColor($r('sys.color.ohos_id_color_warning'))
+          }
+        }.alignItems(HorizontalAlign.Start).padding(16).width('100%').enabled(!this.busy)
+      }.height('100%').width('100%').align(Alignment.Top)
+    }.title('联系人').navDestination(this.directory)
+    .menus([{ value: '刷新', icon: $r('sys.symbol.arrow_clockwise'), action: () => {
+      if (!this.busy) {
+        this.mode = 0;
+        this.load();
+      }
+    } }])
     .mode(NavigationMode.Stack)
     .titleMode(NavigationTitleMode.Free)
     .backgroundColor($r('app.color.start_window_background'))

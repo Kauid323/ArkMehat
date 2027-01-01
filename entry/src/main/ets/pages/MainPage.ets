@@ -86,7 +86,7 @@ export struct MainPage {
         } else {
           Column({ space: 10 }) {
             SymbolGlyph($r('sys.symbol.message')).fontSize(38)
-              .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+              .fontColor([$r('sys.color.ohos_id_color_text_secondary')])
             Text('选择一个会话开始聊天').fontSize(16)
               .fontColor($r('sys.color.ohos_id_color_text_secondary'))
           }.width('100%').height('100%').justifyContent(FlexAlign.Center)

@@ -5,6 +5,7 @@ import type { DetailRow } from '../viewmodel/DetailViewModel';
 @ComponentV2
 export struct DetailPage {
   @Require @Param model: DetailViewModel;
+  @Consumer() statusInset: number = 0;
   @Consumer() bottomInset: number = 0;
 
   aboutToAppear(): void {
@@ -51,6 +52,8 @@ export struct DetailPage {
           }
         }.width('100%').padding({ left: 16, right: 16, top: 18, bottom: this.bottomInset + 20 })
       }.width('100%').height('100%').align(Alignment.Top)
-    }.title(this.model.kind + '详情').backgroundColor($r('app.color.start_window_background'))
+    }.title(this.model.kind + '详情')
+    .padding({ top: this.statusInset })
+    .backgroundColor($r('app.color.start_window_background'))
   }
 }

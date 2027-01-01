@@ -38,7 +38,7 @@ def check_hap(path):
     for key in ('bundleName', 'versionCode', 'versionName'):
         if app[key] != expected[key]:
             raise SystemExit(f'Unexpected {key} in HAP')
-    for key, api in [('minAPIVersion', 23), ('targetAPIVersion', 26)]:
+    for key, api in [('minAPIVersion', 24), ('targetAPIVersion', 26)]:
         print(f'{key}: {app[key]}')
         # HarmonyOS may encode the platform in the high digits (e.g. 60001023).
         if int(app[key]) % 1000 != api:

@@ -1,9 +1,22 @@
-import { hdsEffect } from '@kit.UIDesignKit';
-import { RowFrame } from '../components/RowFrame';
+import { BlurStrategy, HdsNavDestination, ScrollEffectType, hdsEffect, hdsMaterial } from '@kit.UIDesignKit';
+import { uiMaterial } from '@kit.ArkUI';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import type { ChatMessage } from 'yhclient';
 import { MessageRow } from '../components/MessageRow';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
-import { Delivery, messageKey, compareMessages } from '../store/MessageStore';
+import { Delivery, messageKey } from '../store/MessageStore';
+
+class ComposerMaterial implements AttributeModifier<RowAttribute> {
+  applyNormalAttribute(row: RowAttribute): void {
+    if (deviceInfo.apiAvailable('26.0.0')) {
+      row.systemMaterial(new uiMaterial.ImmersiveMaterial({
+        style: uiMaterial.ImmersiveStyle.REGULAR, interactive: true, applyShadow: true, colorInvert: true
+      }));
+    } else {
+      row.backgroundColor($r('app.color.profile_card'));
+    }
+  }
+}
 
 @ComponentV2
 export struct ChatPage {
@@ -17,55 +30,24 @@ export struct ChatPage {
   private mounted: boolean = false;
   private visible: boolean = false;
   @Local hasNew: boolean = false;
-  @Local glow: number = 0;
-  @Local lightX: number = 0;
-  @Local lightY: number = 0;
+  private readonly material: ComposerMaterial = new ComposerMaterial();
+  @Local pressed: boolean = false;
   private readTimer: number = -1;
-
-  @Local entering: Set<string> = new Set();
   private initialLoad: boolean = true;
-  private frame: number = 0;
-
-  @Computed
-  get messages(): ChatMessage[] {
-    return this.model.store.items;
-  }
-
-  // History prepends splice the existing array. Animate only genuinely new tail rows.
-  @Monitor('messages')
-  onMessagesChanged(monitor: IMonitor): void {
-    if (this.initialLoad || !this.visible || this.awayFromEnd) {
-      return;
-    }
-    const before = monitor.value('messages')?.before as ChatMessage[];
-    const after = this.messages;
-    if (!before || after.length <= before.length) {
-      return;
-    }
-    const tail = before[before.length - 1];
-    const keys = new Set<string>();
-    for (let i = after.length - 1; i >= Math.max(0, after.length - 6); i--) {
-      const item = after[i];
-      if (tail && (messageKey(item) === messageKey(tail) || compareMessages(item, tail) <= 0)) {
-        break;
-      }
-      keys.add(messageKey(item));
-    }
-    if (keys.size) {
-      this.entering = keys;
-      const frame = ++this.frame;
-      this.getUIContext().postFrameCallback(new RowFrame(() => {
-        if (this.active && this.frame === frame) {
-          this.getUIContext().animateTo({ duration: 210, curve: Curve.EaseOut }, () => {
-            this.entering = new Set<string>();
-          });
-        }
-      }));
-    }
-  }
 
   aboutToAppear(): void {
     this.active = true;
+    this.model.store.onAppend = (apply: () => void) => {
+      if (this.initialLoad || !this.visible || !this.mounted || this.awayFromEnd) {
+        apply();
+        return;
+      }
+      // Repeat needs the data change and bottom alignment in the same layout transaction.
+      this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+        apply();
+        this.bottom();
+      });
+    };
     this.model.store.onLive = () => {
       if (this.awayFromEnd) {
         this.hasNew = true;
@@ -78,8 +60,8 @@ export struct ChatPage {
 
   aboutToDisappear(): void {
     this.model.store.onLive = undefined;
+    this.model.store.onAppend = undefined;
     this.active = false;
-    this.frame++;
     clearTimeout(this.readTimer);
   }
 
@@ -138,14 +120,15 @@ export struct ChatPage {
   messageListView() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       List({ scroller: this.scroller }) {
-        Repeat<ChatMessage>(this.messages)
+        Repeat<ChatMessage>(this.model.store.items)
           .each((row: RepeatItem<ChatMessage>) => {
             ListItem() {
               MessageRow({ item: row.item, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
                 showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.onImage(messageKey(item)); } })
             }
-            .translate({ y: this.entering.has(messageKey(row.item)) ? 14 : 0 })
-            .opacity(this.entering.has(messageKey(row.item)) ? 0.15 : 1)
+            .transition(TransitionEffect.asymmetric(
+              TransitionEffect.scale({ x: 0.98, y: 0.98, centerX: '50%', centerY: '100%' })
+                .combine(TransitionEffect.opacity(0.8)), TransitionEffect.IDENTITY))
           })
           .key((item: ChatMessage) => messageKey(item))
           .virtualScroll()
@@ -187,22 +170,10 @@ export struct ChatPage {
   }
 
   private touchComposer(event: TouchEvent): void {
-    if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-      this.getUIContext().animateTo({ duration: 270, curve: Curve.EaseOut }, () => {
-        this.glow = 0;
-      });
+    if (deviceInfo.apiAvailable('26.0.0') || event.type === TouchType.Move) {
       return;
     }
-    const touch = event.touches[0];
-    if (touch) {
-      this.lightX = touch.x;
-      this.lightY = touch.y;
-      if (event.type === TouchType.Down) {
-        this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseInOut }, () => {
-          this.glow = 1;
-        });
-      }
-    }
+    this.pressed = event.type === TouchType.Down;
   }
 
   private editDraft(text: string): void {
@@ -266,35 +237,40 @@ export struct ChatPage {
         .onChange((text: string) => { this.editDraft(text); })
       this.composerAction()
     }.alignItems(VerticalAlign.Bottom).padding(4).borderRadius(22)
-    .backgroundColor($r('app.color.profile_card'))
-    .overlay(this.touchLight(), { align: Alignment.Center })
+    .attributeModifier(this.material)
+    .visualEffect(new hdsEffect.HdsEffectBuilder().pointLight({
+      sourceType: this.pressed ? hdsEffect.PointLightSourceType.SOFT : hdsEffect.PointLightSourceType.NONE,
+      illuminatedType: hdsEffect.PointLightIlluminatedType.DEFAULT_FEATHERING_BORDER
+    }).buildEffect())
     .onTouch((event: TouchEvent) => { this.touchComposer(event); })
     .margin({ left: 12, right: 12, top: 4, bottom: 2 })
   }
 
-  @Builder
-  touchLight() {
-    Row().width('100%').height('100%').borderRadius(22).clip(true)
-      .radialGradient({ center: [this.lightX, this.lightY], radius: 110,
-        colors: [['#286497FF', 0], ['#006497FF', 1]] })
-      .visualEffect(new hdsEffect.HdsEffectBuilder().pointLight({
-        sourceType: this.glow > 0 ? hdsEffect.PointLightSourceType.SOFT : hdsEffect.PointLightSourceType.NONE,
-        illuminatedType: hdsEffect.PointLightIlluminatedType.BORDER
-      }).buildEffect())
-      .opacity(this.glow).hitTestBehavior(HitTestMode.None)
-  }
-
-  @Builder
-  actions() {
-    SymbolGlyph($r('sys.symbol.more')).fontSize(22).padding(10).accessibilityText('更多')
-      .bindMenu([
-        { value: '回到最新消息', action: () => { this.bottom(true); } },
-        { value: '同步消息', action: () => { this.load(false); } }
-      ])
+  private titleOptions(): Record<string, Object> {
+    const title: Record<string, Object> = { 'mainTitle': this.model.chat.name };
+    const latest: Record<string, Object> = {
+      'label': '回到最新消息', 'icon': $r('sys.symbol.arrow_down'), 'action': () => { this.bottom(true); }
+    };
+    const sync: Record<string, Object> = {
+      'label': '同步消息', 'icon': $r('sys.symbol.arrow_clockwise'), 'action': () => { this.load(false); }
+    };
+    const items: Record<string, Object>[] = [{ 'content': latest }, { 'content': sync }];
+    const menu: Record<string, Object> = { 'value': items, 'maxCount': 1 };
+    const content: Record<string, Object> = { 'title': title, 'menu': menu };
+    const material: Record<string, Object> = {
+      'materialType': hdsMaterial.MaterialType.ADAPTIVE, 'materialLevel': hdsMaterial.MaterialLevel.ADAPTIVE
+    };
+    const scroll: Record<string, Object> = {
+      'enableScrollEffect': true, 'scrollEffectType': ScrollEffectType.GRADIENT_BLUR
+    };
+    const style: Record<string, Object> = {
+      'blurStrategy': BlurStrategy.ENABLE, 'systemMaterialEffect': material, 'scrollEffectOpts': scroll
+    };
+    return { 'avoidLayoutSafeArea': true, 'enableComponentSafeArea': false, 'content': content, 'style': style };
   }
 
   build() {
-    NavDestination() {
+    HdsNavDestination() {
       Column() {
         if (this.model.error) {
           Row({ space: 6 }) {
@@ -322,12 +298,9 @@ export struct ChatPage {
         this.bottom();
       }
     })
-    .onHidden(() => { this.visible = false; this.glow = 0; })
-    .title(this.model.chat.name, {
-      barStyle: BarStyle.STACK,
-      backgroundColor: Color.Transparent,
-      backgroundBlurStyle: BlurStyle.BACKGROUND_THIN
-    })
-    .menus(this.actions).backgroundColor($r('app.color.start_window_background'))
+    .onHidden(() => { this.visible = false; this.pressed = false; })
+    .titleBar(this.titleOptions())
+    .bindToScrollable([this.scroller])
+    .backgroundColor($r('app.color.start_window_background'))
   }
 }

@@ -32,6 +32,7 @@ export class ChatSync {
   dispose(): void {
     clearTimeout(this.timer);
     this.store.onLive = undefined;
+    this.store.onAppend = undefined;
   }
 
   async markRead(): Promise<void> {

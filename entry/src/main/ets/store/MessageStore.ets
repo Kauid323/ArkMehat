@@ -27,6 +27,7 @@ export class MessageStore {
   outgoingText: string = '';
 
   onLive?: () => void;
+  onAppend?: (apply: () => void) => void;
   private blocked: Set<string> = new Set();
 
   find(id: string): ChatMessage | undefined {
@@ -145,6 +146,10 @@ export class MessageStore {
         }
       }
       this.items.length = merged.length;
+    } else if (this.onAppend && previous && merged.length === this.items.length + 1 &&
+      messageKey(merged[merged.length - 2]) === messageKey(previous) &&
+      compareMessages(previous, merged[merged.length - 1]) < 0) {
+      this.onAppend(() => { this.items = merged; });
     } else {
       this.items = merged;
     }

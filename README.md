@@ -6,7 +6,7 @@ ArkMehat 是第三方云湖客户端，使用 HarmonyOS 原生 ArkTS 和 ArkUI�
 
 ## 构建
 
-目标 HarmonyOS API 26，最低 HarmonyOS 6.1.0（API 23）。使用与工作流一致的 `ghcr.io/honjow/harmonyos-build-env:26.0-api26` 或带 API 26 SDK、OHPM 和 Hvigor 的本地工具链。在仓库根目录执行：
+目标 HarmonyOS API 26，最低 HarmonyOS 6.1.1（API 24）。使用与工作流一致的 `ghcr.io/honjow/harmonyos-build-env:26.0-api26` 或带 API 26 SDK、OHPM 和 Hvigor 的本地工具链。在仓库根目录执行：
 
 ```sh
 # HarmonyOS 工具链

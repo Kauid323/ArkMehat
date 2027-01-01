@@ -43,7 +43,7 @@ export class ChatViewModel {
         return false;
       }
       // Some email logins only supply an address, which is not a sender ID.
-      if (this.selfId.includes('@') && this.store.items.some(item => !item.position && !!item.senderId)) {
+      if (!earlier && this.selfId.includes('@')) {
         this.resolveSelf();
       }
       return true;
@@ -79,7 +79,7 @@ export class ChatViewModel {
       return false;
     }
     try {
-      await this.sender.send();
+      await this.sender.send(this.selfId);
     } catch (error) {
       if (this.session.isActive() && error instanceof ApiError && error.kind === ApiErrorKind.Auth) {
         this.onExpired();
@@ -90,6 +90,6 @@ export class ChatViewModel {
       return false;
     }
     this.sync.sent();
-    return this.load(false);
+    return true;
   }
 }

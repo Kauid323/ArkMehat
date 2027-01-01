@@ -20,7 +20,11 @@ export class MessageSender {
       const result = await this.session.api.msg.listMessageByMidSeq.execute({
         chatId: this.chat.chatId, chatType: this.chat.chatType, msgId: msgId
       });
-      return result.messages.some(item => item.msgId === msgId);
+      const row = result.messages.find(item => item.msgId === msgId);
+      if (row && this.session.isActive() && !this.store.find(msgId)) {
+        this.store.merge([row], false);
+      }
+      return !!row;
     } catch (error) {
       if (error instanceof ApiError && error.kind === ApiErrorKind.Auth) {
         throw error;
@@ -29,7 +33,7 @@ export class MessageSender {
     }
   }
 
-  async send(): Promise<void> {
+  async send(selfId: string): Promise<void> {
     const state = this.store;
     if (!this.session.isActive() || !state.draft.trim() || state.delivery === Delivery.Sending) {
       return;
@@ -54,10 +58,12 @@ export class MessageSender {
     if (!this.session.isActive()) {
       return;
     }
+    let sequence = 0;
     try {
-      await this.session.api.msg.sendMessage.execute({
+      const result = await this.session.api.msg.sendMessage.execute({
         chatId: this.chat.chatId, chatType: this.chat.chatType, msgId: state.outgoingId, text: state.outgoingText
       });
+      sequence = result.sequence;
     } catch (error) {
       if (!this.session.isActive()) {
         return;
@@ -81,6 +87,7 @@ export class MessageSender {
       }
     }
     if (this.session.isActive()) {
+      state.acceptSent(selfId, sequence);
       state.confirm();
     }
   }

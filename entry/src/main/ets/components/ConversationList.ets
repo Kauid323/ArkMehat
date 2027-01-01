@@ -6,6 +6,7 @@ import type { Conversation } from 'yhclient';
 @ComponentV2
 export struct ConversationList {
   @Event onOpen: (item: Conversation) => void = () => {};
+  @Event onDetail: (item: Conversation) => void = () => {};
   @Param endOffset: number = 0;
   @Require @Param viewModel: ConversationViewModel;
   private scrolling: boolean = false;
@@ -43,6 +44,8 @@ export struct ConversationList {
           ListItem() {
             Row({ space: 10 }) {
               Avatar({ url: row.item.avatarUrl, name: row.item.name })
+                .accessibilityText('查看' + row.item.name + '的资料')
+                .onClick(() => { this.onDetail(row.item); })
               Column({ space: 3 }) {
                 Row({ space: 8 }) {
                   Text(row.item.name).fontSize(15).fontWeight(FontWeight.Medium).layoutWeight(1)

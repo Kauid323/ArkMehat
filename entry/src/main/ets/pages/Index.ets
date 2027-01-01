@@ -2,6 +2,9 @@ import { window } from '@kit.ArkUI';
 import { Sync } from '../sync/Sync';
 import { deviceId } from '../store/Installation';
 import { ChatPage } from './ChatPage';
+import { DetailPage } from './DetailPage';
+import { DetailViewModel } from '../viewmodel/DetailViewModel';
+import type { DetailTarget } from '../viewmodel/DetailViewModel';
 import { ImageViewer } from './ImageViewer';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
 import { ImageStore } from '../store/ImageStore';
@@ -136,6 +139,21 @@ struct Index {
     this.detach();
   }
 
+  private openDetail(target: DetailTarget): void {
+    const session = this.session;
+    if (!session || !session.isActive() || this.signingOut || !target.id ||
+      (target.type !== 1 && target.type !== 2 && target.type !== 3) ||
+      this.paths.getAllPathName().includes('Detail')) {
+      return;
+    }
+    const model = new DetailViewModel(session, target, () => {
+      if (this.session === session) {
+        this.signOut('登录已失效，请重新登录');
+      }
+    });
+    this.paths.pushPath({ name: 'Detail', param: model });
+  }
+
   private openChat(chat: Conversation): void {
     const session = this.session;
     if (!this.sync || !session || !session.isActive() || this.signingOut || this.paths.size() !== 1) {
@@ -154,12 +172,16 @@ struct Index {
 
   @Builder
   destination(name: string, param: Object) {
-    if (name === 'Chat' && this.chats.has(param as string)) {
-      ChatPage({ model: this.chats.get(param as string) as ChatViewModel, onImage: (key: string) => {
-        if (this.paths.size() === 2) {
-          this.paths.pushPath({ name: 'Image', param: [param as string, key] });
-        }
-      } })
+    if (name === 'Detail') {
+      DetailPage({ model: param as DetailViewModel })
+    } else if (name === 'Chat' && this.chats.has(param as string)) {
+      ChatPage({ model: this.chats.get(param as string) as ChatViewModel,
+        onDetail: (target: DetailTarget) => { this.openDetail(target); },
+        onImage: (key: string) => {
+          if (this.paths.size() === 2) {
+            this.paths.pushPath({ name: 'Image', param: [param as string, key] });
+          }
+        } })
     } else if (name === 'Image' && this.chats.has((param as string[])[0])) {
       ImageViewer({ store: (this.chats.get((param as string[])[0]) as ChatViewModel).store,
         initialKey: (param as string[])[1], onClose: () => { this.paths.pop(); } })
@@ -178,6 +200,9 @@ struct Index {
             viewModel: this.conversations,
             session: this.session,
             onOpen: (chat: Conversation) => { this.openChat(chat); },
+            onDetail: (chat: Conversation) => {
+              this.openDetail({ id: chat.chatId, type: chat.chatType, name: chat.name, avatarUrl: chat.avatarUrl });
+            },
             onSignOut: (reason: string) => { this.signOut(reason); }
           })
         }

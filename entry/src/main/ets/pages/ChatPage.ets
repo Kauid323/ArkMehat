@@ -5,6 +5,7 @@ import type { ChatMessage } from 'yhclient';
 import { MessageRow } from '../components/MessageRow';
 import { HISTORY_PAGE_SIZE } from '../sync/ChatSync';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
+import type { DetailTarget } from '../viewmodel/DetailViewModel';
 import { Delivery, messageKey } from '../store/MessageStore';
 
 class ComposerMaterial implements AttributeModifier<RowAttribute> {
@@ -21,6 +22,7 @@ class ComposerMaterial implements AttributeModifier<RowAttribute> {
 export struct ChatPage {
   @Require @Param model: ChatViewModel;
   @Event onImage: (key: string) => void = () => {};
+  @Event onDetail: (target: DetailTarget) => void = () => {};
   @Local awayFromEnd: boolean = false;
   private scroller: ListScroller = new ListScroller();
   private active: boolean = false;
@@ -62,7 +64,7 @@ export struct ChatPage {
     this.model.store.onLive = () => {
       if (this.awayFromEnd) {
         this.hasNew = true;
-      } else if (this.visible) {
+      } else if (this.visible && this.mounted && !this.scroller.isAtEnd()) {
         this.bottom();
       }
     };
@@ -116,9 +118,9 @@ export struct ChatPage {
 
   private async submit(): Promise<void> {
     this.retryEarlier = false;
-    const hadMessages = this.model.store.items.length > 0;
-    if (await this.model.send() && hadMessages) {
-      this.bottom();
+    const wasReadingHistory = this.awayFromEnd;
+    if (await this.model.send() && wasReadingHistory && this.visible && this.awayFromEnd) {
+      this.bottom(true);
     }
   }
 
@@ -135,7 +137,10 @@ export struct ChatPage {
           .each((row: RepeatItem<ChatMessage>) => {
             ListItem() {
               MessageRow({ item: row.item, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
-                showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.onImage(messageKey(item)); } })
+                showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.onImage(messageKey(item)); },
+                onSender: (item: ChatMessage) => {
+                  this.onDetail({ id: item.senderId, type: item.senderType, name: item.nickname, avatarUrl: item.avatarUrl });
+                } })
             }
             .transition(TransitionEffect.asymmetric(
               TransitionEffect.scale({ x: 0.98, y: 0.98, centerX: '50%', centerY: '100%' })
@@ -293,7 +298,13 @@ export struct ChatPage {
     const sync: Record<string, Object> = {
       'label': '同步消息', 'icon': $r('sys.symbol.arrow_clockwise'), 'action': () => { this.load(false); }
     };
-    const items: Record<string, Object>[] = [{ 'content': latest }, { 'content': sync }];
+    const detail: Record<string, Object> = {
+      'label': '会话详情', 'icon': $r('sys.symbol.person'), 'action': () => {
+        const chat = this.model.chat;
+        this.onDetail({ id: chat.chatId, type: chat.chatType, name: chat.name, avatarUrl: chat.avatarUrl });
+      }
+    };
+    const items: Record<string, Object>[] = [{ 'content': detail }, { 'content': latest }, { 'content': sync }];
     const menu: Record<string, Object> = { 'value': items, 'maxCount': 1 };
     const content: Record<string, Object> = { 'title': title, 'menu': menu };
     const material: Record<string, Object> = {
@@ -318,9 +329,8 @@ export struct ChatPage {
           }.width('100%').padding({ left: 16, right: 8, top: this.statusInset + 56 })
         }
         Stack({ alignContent: Alignment.Bottom }) {
-          if (this.model.store.items.length) {
-            this.messageListView()
-          } else {
+          this.messageListView()
+          if (!this.model.store.items.length) {
             Column() {
               if (this.model.loading) {
                 LoadingProgress().width(28).height(28)

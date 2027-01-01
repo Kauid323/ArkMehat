@@ -61,6 +61,8 @@ export class ChatSync {
 
   sent(): void {
     this.conversations.invalidate(this.chat.chatId);
+    // Let the acknowledged row enter first. Reconcile metadata through the normal live queue.
+    this.schedule();
   }
 
   receive(event: LiveEvent): void {

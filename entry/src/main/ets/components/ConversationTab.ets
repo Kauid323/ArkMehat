@@ -7,6 +7,7 @@ export struct ConversationTab {
   @Param endOffset: number = 0;
   @Require @Param viewModel: ConversationViewModel;
   @Event onOpen: (item: Conversation) => void = () => {};
+  @Event onDetail: (item: Conversation) => void = () => {};
   @Local searching: boolean = false;
 
   aboutToAppear(): void {
@@ -43,7 +44,7 @@ export struct ConversationTab {
             .padding({ left: 14, right: 14, top: 4, bottom: 4 })
         }
         if (this.viewModel.conversations.length > 0) {
-          ConversationList({ viewModel: this.viewModel, endOffset: this.endOffset, onOpen: this.onOpen }).layoutWeight(1)
+          ConversationList({ viewModel: this.viewModel, endOffset: this.endOffset, onOpen: this.onOpen, onDetail: this.onDetail }).layoutWeight(1)
         } else {
           Column() {
             if (this.viewModel.store.message) {

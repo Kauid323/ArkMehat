@@ -1,4 +1,7 @@
 export { ApiError, ApiErrorKind } from './network/ApiError';
+export type { UserDetail } from './api/v1/user/GetUser';
+export type { GroupDetail } from './api/v1/group/Info';
+export type { BotDetail } from './api/v1/bot/BotInfo';
 export { ConversationApi } from './api/v1/conversation/ConversationApi';
 export type {
   Conversation,

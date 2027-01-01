@@ -87,6 +87,30 @@ export class MessageStore {
     this.merge([item], false, true);
   }
 
+  acceptSent(selfId: string, sequence: number): void {
+    // A socket echo or a successful timeout lookup may already have published this ID.
+    if (!this.outgoingId || this.find(this.outgoingId) ||
+      (sequence > 0 && this.items.some(item => item.sequence === sequence))) {
+      return;
+    }
+    const id = selfId.includes('@') ? '' : selfId;
+    let previous: ChatMessage | undefined = undefined;
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const row = this.items[i];
+      if (row.senderType === 1 && row.senderId === id && row.avatarUrl) {
+        previous = row;
+        break;
+      }
+    }
+    const sent: ChatMessage = {
+      msgId: this.outgoingId, sequence: sequence, senderId: id, senderType: 1,
+      nickname: previous?.nickname || '我', avatarUrl: previous?.avatarUrl || '', position: 'right',
+      contentType: 1, text: this.outgoingText, quote: '', sendTime: Date.now(), updateTime: 0,
+      edited: false, recalled: false
+    };
+    this.merge([sent], false);
+  }
+
   cursor(): string {
     return this.items.find((item: ChatMessage) => !!item.msgId)?.msgId ?? '';
   }
@@ -160,9 +184,9 @@ export class MessageStore {
         }
       }
       this.items.length = merged.length;
-    } else if (this.onAppend && previous && merged.length === this.items.length + 1 &&
-      messageKey(merged[merged.length - 2]) === messageKey(previous) &&
-      compareMessages(previous, merged[merged.length - 1]) < 0) {
+    } else if (this.onAppend && merged.length === this.items.length + 1 &&
+      (!previous || (messageKey(merged[merged.length - 2]) === messageKey(previous) &&
+      compareMessages(previous, merged[merged.length - 1]) < 0))) {
       this.onAppend(() => { this.items = merged; });
     } else {
       this.items = merged;

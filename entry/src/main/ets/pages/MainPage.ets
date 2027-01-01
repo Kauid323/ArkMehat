@@ -14,6 +14,8 @@ export struct MainPage {
   @Require @Param session: SessionScope;
   @Event onSignOut: (reason: string) => void = () => {};
   @Event onOpen: (item: Conversation) => void = () => {};
+  @Event onDetail: (item: Conversation) => void = () => {};
+  @Consumer() statusInset: number = 0;
   @Consumer() bottomInset: number = 0;
   @Local floating: boolean = false;
   @Local saveError: boolean = false;
@@ -66,7 +68,7 @@ export struct MainPage {
   build() {
     HdsTabs() {
       TabContent() {
-        ConversationTab({ viewModel: this.viewModel, endOffset: this.endOffset, onOpen: this.onOpen })
+        ConversationTab({ viewModel: this.viewModel, endOffset: this.endOffset, onOpen: this.onOpen, onDetail: this.onDetail })
       }
       .expandSafeArea([SafeAreaType.SYSTEM], this.floating ? [SafeAreaEdge.BOTTOM] : [])
       .tabBar(BottomTabBarStyle.of($r('app.media.tab_chats'), '会话'))
@@ -106,6 +108,7 @@ export struct MainPage {
     } : undefined)
     .width('100%').height(LayoutPolicy.matchParent)
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.BOTTOM])
-    .padding({ bottom: this.floating ? 0 : this.bottomInset })
+    .padding({ top: this.statusInset, bottom: this.floating ? 0 : this.bottomInset })
+    .backgroundColor($r('app.color.start_window_background'))
   }
 }

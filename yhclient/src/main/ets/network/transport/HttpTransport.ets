@@ -1,6 +1,15 @@
 import type { CancelToken, HttpMethod } from '../RequestContext';
 
+export interface UploadForm {
+  onProgress?: (percent: number) => void;
+  ticket: string;
+  key: string;
+  mime: string;
+  path: string;
+}
+
 export interface TransportRequest {
+  form?: UploadForm;
   url: string;
   method: HttpMethod;
   headers: Record<string, string>;

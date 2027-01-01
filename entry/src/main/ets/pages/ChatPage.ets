@@ -7,6 +7,8 @@ import { RowFrame } from '../components/RowFrame';
 import { HISTORY_PAGE_SIZE } from '../sync/ChatSync';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
 import type { DetailTarget } from '../viewmodel/DetailViewModel';
+import { common } from '@kit.AbilityKit';
+import { AttachmentAction } from '../storage/AttachmentPicker';
 import { Delivery, messageKey } from '../store/MessageStore';
 
 const DRAWER_HEIGHT: number = 104;
@@ -180,6 +182,8 @@ export struct ChatPage {
           .each((row: RepeatItem<ChatMessage>) => {
             ListItem() {
               MessageRow({ item: row.item, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
+                pending: this.model.store.pendingMedia?.row === row.item ? this.model.store.pendingMedia : undefined,
+                failed: !!this.model.store.sendError && row.item.msgId === this.model.store.outgoingId,
                 entering: this.entering.has(row.item.msgId), onEnter: (id: string) => { this.playSend(id); },
                 showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.onImage(messageKey(item)); },
                 onSender: (item: ChatMessage) => {
@@ -286,7 +290,7 @@ export struct ChatPage {
   }
 
   @Builder
-  attachment(label: string, icon: Resource, tint: string) {
+  attachment(label: string, icon: Resource, tint: string, action: AttachmentAction) {
     Button({ type: ButtonType.Normal }) {
       Column({ space: 6 }) {
         SymbolGlyph(icon).fontSize(25).fontColor([tint])
@@ -294,8 +298,10 @@ export struct ChatPage {
       }
     }.height(76).layoutWeight(1).padding(0).borderRadius(18)
     .backgroundColor($r('app.color.profile_card')).accessibilityText(label)
+    .enabled(!this.model.loading && !this.model.preparing && this.model.store.delivery !== Delivery.Sending)
     .onClick(() => {
-      this.getUIContext().getPromptAction().showToast({ message: label + '功能尚未接入' });
+      this.setDrawer(false);
+      this.model.sendAttachment(this.getUIContext().getHostContext() as common.UIAbilityContext, action);
     })
   }
 
@@ -304,10 +310,10 @@ export struct ChatPage {
     // Keep the panel mounted so closing and reversing mid-animation use the same clipping edge.
     Stack({ alignContent: Alignment.Top }) {
       Row({ space: 8 }) {
-        this.attachment('发图', $r('sys.symbol.picture'), '#367DF0')
-        this.attachment('视频', $r('sys.symbol.video'), '#8965DB')
-        this.attachment('拍照', $r('sys.symbol.camera'), '#169980')
-        this.attachment('文件', $r('sys.symbol.folder'), '#D98A27')
+        this.attachment('发图', $r('sys.symbol.picture'), '#367DF0', AttachmentAction.Picture)
+        this.attachment('视频', $r('sys.symbol.video'), '#8965DB', AttachmentAction.Video)
+        this.attachment('拍照', $r('sys.symbol.camera'), '#169980', AttachmentAction.Camera)
+        this.attachment('文件', $r('sys.symbol.folder'), '#D98A27', AttachmentAction.File)
       }.width('100%').height(96).padding(10).borderRadius(22)
       .backgroundBlurStyle(BlurStyle.BACKGROUND_REGULAR).backgroundColor($r('app.color.composer_surface'))
       .margin({ top: 8 }).opacity(this.drawerOpen ? 1 : 0)
@@ -319,11 +325,11 @@ export struct ChatPage {
   @Builder
   composerAction() {
     Stack() {
-      if (this.model.store.draft.trim().length > 0) {
+      if (this.model.preparing || this.model.store.delivery === Delivery.Sending) {
+        LoadingProgress().width(22).height(22).accessibilityText(this.model.preparing ? '正在准备和上传附件' : '发送中')
+      } else if (this.model.store.draft.trim().length > 0) {
         Button({ type: ButtonType.Circle }) {
-          if (this.model.store.delivery === Delivery.Sending) {
-            LoadingProgress().width(19).height(19).color(Color.White)
-          } else if (this.model.store.sendError && this.model.store.draft === this.model.store.outgoingText) {
+          if (this.model.store.sendError && this.model.store.draft === this.model.store.outgoingText) {
             Text('重试').fontSize(12).fontColor(Color.White)
           } else {
             SymbolGlyph($r('sys.symbol.arrow_up')).fontSize(20).fontWeight(FontWeight.Bold).fontColor([Color.White])
@@ -331,7 +337,7 @@ export struct ChatPage {
         }.width(36).height(36).padding(0).backgroundColor('#315ECF')
         .accessibilityText(this.model.store.delivery === Delivery.Sending ? '发送中' :
           this.model.store.sendError && this.model.store.draft === this.model.store.outgoingText ? '重试' : '发送')
-        .enabled(!this.model.loading && this.model.store.delivery !== Delivery.Sending)
+        .enabled(!this.model.loading && !this.model.store.outgoingAttachment)
         .focusOnTouch(false)
         .onClick(() => { this.submit(); })
         .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.65, y: 0.65 }))
@@ -342,6 +348,7 @@ export struct ChatPage {
             .fontColor([$r('sys.color.ohos_id_color_text_primary')])
         }.width(36).height(36).padding(0).backgroundColor(Color.Transparent)
         .accessibilityText(this.drawerOpen ? '收起附件' : '展开附件')
+        .enabled(!this.model.store.outgoingAttachment)
         .rotate({ angle: this.drawerOpen ? 45 : 0 })
         .focusOnTouch(false).onClick(() => { this.setDrawer(!this.drawerOpen); })
         .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.7, y: 0.7 }))
@@ -352,7 +359,19 @@ export struct ChatPage {
 
   @Builder
   composer() {
-    if (this.model.store.sendError) {
+    if (this.model.attachmentError) {
+      Text(this.model.attachmentError).fontSize(13).fontColor($r('sys.color.ohos_id_color_warning')).padding(6)
+        .onClick(() => { this.model.attachmentError = ''; })
+    }
+    if (this.model.store.sendError && this.model.store.outgoingAttachment) {
+      Row() {
+        Text(this.model.store.sendError + ' · ' + this.model.store.outgoingAttachment.name)
+          .layoutWeight(1).fontSize(13).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Button('重试').buttonStyle(ButtonStyleMode.TEXTUAL).enabled(!this.model.loading)
+          .onClick(() => { this.model.send(this.model.store.outgoingAttachment); })
+        Button('放弃').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.model.store.confirm(); })
+      }.padding({ left: 10 }).backgroundColor($r('app.color.profile_card')).borderRadius(12)
+    } else if (this.model.store.sendError) {
       Text(this.model.store.draft === this.model.store.outgoingText ? this.model.store.sendError :
         '上一条：' + this.model.store.sendError + ' · ' + this.model.store.outgoingText)
         .copyOption(CopyOptions.LocalDevice).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })

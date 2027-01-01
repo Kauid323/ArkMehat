@@ -1,6 +1,6 @@
 import { util } from '@kit.ArkTS';
 import { ApiError, ApiErrorKind } from 'yhclient';
-import type { Conversation, SessionScope } from 'yhclient';
+import type { Conversation, SessionScope, SentAttachment } from 'yhclient';
 import { Delivery, MessageStore } from './MessageStore';
 
 export class MessageSender {
@@ -33,21 +33,26 @@ export class MessageSender {
     }
   }
 
-  async send(selfId: string): Promise<void> {
+  async send(selfId: string, attachment?: SentAttachment): Promise<void> {
     const state = this.store;
-    if (!this.session.isActive() || !state.draft.trim() || state.delivery === Delivery.Sending) {
+    if (!this.session.isActive() || (!attachment && !state.draft.trim()) || state.delivery === Delivery.Sending) {
       return;
     }
-    const retry = state.delivery === Delivery.Uncertain && state.draft === state.outgoingText;
-    if (!state.outgoingId || state.draft !== state.outgoingText) {
-      state.outgoingText = state.draft;
-      state.outgoingId = util.generateRandomUUID().replace(/-/g, '');
+    const reuse = !!state.outgoingId && (attachment ? attachment === state.outgoingAttachment :
+      !state.outgoingAttachment && state.draft === state.outgoingText);
+    const retry = reuse && state.delivery === Delivery.Uncertain;
+    if (!reuse) {
+      state.outgoingAttachment = attachment;
+      state.outgoingText = attachment ? '' : state.draft;
+      state.outgoingId = state.pendingMedia?.row.msgId ?? util.generateRandomUUID().replace(/-/g, '');
       state.delivery = Delivery.Pending;
     }
     state.delivery = Delivery.Sending;
     state.sendError = '';
     // The request owns outgoingText; the editor now belongs to the next message.
-    state.draft = '';
+    if (!attachment) {
+      state.draft = '';
+    }
     // Even an explicit retry rechecks the original id first and keeps it on resubmission.
     if (retry && (await this.lookup() || state.find(state.outgoingId))) {
       if (this.session.isActive()) {
@@ -61,7 +66,8 @@ export class MessageSender {
     let sequence = 0;
     try {
       const result = await this.session.api.msg.sendMessage.execute({
-        chatId: this.chat.chatId, chatType: this.chat.chatType, msgId: state.outgoingId, text: state.outgoingText
+        chatId: this.chat.chatId, chatType: this.chat.chatType, msgId: state.outgoingId, text: state.outgoingText,
+        attachment: attachment
       });
       sequence = result.sequence;
     } catch (error) {

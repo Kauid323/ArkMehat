@@ -1,3 +1,4 @@
+import { hdsEffect } from '@kit.UIDesignKit';
 import type { Conversation } from 'yhclient';
 import { ConversationList } from './ConversationList';
 import { ConversationViewModel } from '../viewmodel/ConversationViewModel';

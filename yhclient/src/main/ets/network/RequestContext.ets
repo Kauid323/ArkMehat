@@ -1,6 +1,7 @@
 export enum RequestTarget {
   Chat,
-  Cdn
+  Cdn,
+  Upload
 }
 
 export enum HttpMethod {

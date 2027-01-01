@@ -15,6 +15,8 @@ export type { UserInfo } from './api/v1/user/Info';
 export { UserApi } from './api/v1/user/UserApi';
 export type { ImageRequest, ImageResult } from './api/media/CdnImage';
 export { MediaApi } from './api/media/MediaApi';
+export { AttachmentType } from './api/qiniu/UploadObject';
+export type { UploadSource, SentAttachment } from './api/qiniu/UploadObject';
 export type { AvatarRequest, AvatarResult } from './api/media/Avatar';
 export { MsgApi } from './api/v1/msg/MsgApi';
 export type { ChatMessage, ListMessageRequest, ListMessageResult } from './api/v1/msg/ListMessage';

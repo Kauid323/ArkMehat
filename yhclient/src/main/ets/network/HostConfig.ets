@@ -5,6 +5,10 @@ export class HostConfig {
   static readonly CHAT: string = 'https://chat-go.jwzhd.com';
   static readonly CDN_REFERER: string = 'http://myapp.jwznb.com';
 
+  static uploadUrl(region: string): string {
+    return region === 'video' ? 'https://upload-cn-east-2.qiniup.com/' : 'https://upload-z2.qiniup.com/';
+  }
+
   static messageImageUrl(value: string): string {
     const url = value.trim();
     if (/^https?:\/\/chat-img[123]?\.jwznb\.com\/[^\s\\]+$/i.test(url)) {

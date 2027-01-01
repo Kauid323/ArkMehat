@@ -1,4 +1,17 @@
-import type { ChatMessage } from 'yhclient';
+import type { ChatMessage, SentAttachment } from 'yhclient';
+
+@ObservedV2
+export class PendingMedia {
+  readonly uri: string;
+  readonly row: ChatMessage;
+  @Trace percent: number = -1;
+  @Trace aspect: number = 1;
+
+  constructor(uri: string, row: ChatMessage) {
+    this.uri = uri;
+    this.row = row;
+  }
+}
 
 export enum Delivery {
   Pending, Sending, Sent, Failed, Uncertain
@@ -25,6 +38,8 @@ export class MessageStore {
   @Trace hasEarlier: boolean = true;
   outgoingId: string = '';
   outgoingText: string = '';
+  @Trace pendingMedia?: PendingMedia;
+  @Trace outgoingAttachment?: SentAttachment;
 
   onLive?: () => void;
   onLocalInsert?: (id: string) => void;
@@ -32,7 +47,7 @@ export class MessageStore {
   private blocked: Set<string> = new Set();
 
   find(id: string): ChatMessage | undefined {
-    return id ? this.items.find(item => item.msgId === id) : undefined;
+    return id ? this.items.find(item => item !== this.pendingMedia?.row && item.msgId === id) : undefined;
   }
 
   appendStream(id: string, delta: string): void {
@@ -88,12 +103,43 @@ export class MessageStore {
     this.merge([item], false, true);
   }
 
+  beginMedia(selfId: string, msgId: string, uri: string, type: number, name: string): PendingMedia {
+    const row = this.localRow(selfId, msgId, 0);
+    row.contentType = type;
+    row.text = name;
+    const pending = new PendingMedia(uri, row);
+    this.pendingMedia = pending;
+    this.onLocalInsert?.(msgId);
+    const insert = (): void => { this.items.push(row); };
+    if (this.onAppend) {
+      this.onAppend(insert);
+    } else {
+      insert();
+    }
+    return pending;
+  }
+
+  removePending(): void {
+    const pending = this.pendingMedia;
+    if (pending) {
+      const index = this.items.indexOf(pending.row);
+      if (index >= 0) {
+        this.items.splice(index, 1);
+      }
+      this.pendingMedia = undefined;
+    }
+  }
+
   acceptSent(selfId: string, sequence: number): void {
     // A socket echo or a successful timeout lookup may already have published this ID.
     if (!this.outgoingId || this.find(this.outgoingId) ||
       (sequence > 0 && this.items.some(item => item.sequence === sequence))) {
       return;
     }
+    this.merge([this.localRow(selfId, this.outgoingId, sequence)], false);
+  }
+
+  private localRow(selfId: string, msgId: string, sequence: number): ChatMessage {
     const id = selfId.includes('@') ? '' : selfId;
     let previous: ChatMessage | undefined = undefined;
     for (let i = this.items.length - 1; i >= 0; i--) {
@@ -104,16 +150,21 @@ export class MessageStore {
       }
     }
     const sent: ChatMessage = {
-      msgId: this.outgoingId, sequence: sequence, senderId: id, senderType: 1,
+      msgId: msgId, sequence: sequence, senderId: id, senderType: 1,
       nickname: previous?.nickname || '我', avatarUrl: previous?.avatarUrl || '', position: 'right',
-      contentType: 1, text: this.outgoingText, quote: '', sendTime: Date.now(), updateTime: 0,
+      contentType: this.outgoingAttachment?.type ?? 1,
+      text: this.outgoingAttachment ? (this.outgoingAttachment.type === 2 ? '[图片]' :
+        this.outgoingAttachment.type === 4 ? '[文件] ' + this.outgoingAttachment.name : '[视频]') : this.outgoingText,
+      imageUrl: this.outgoingAttachment?.imageUrl ?? '',
+      imageWidth: this.outgoingAttachment?.width ?? 0, imageHeight: this.outgoingAttachment?.height ?? 0,
+      quote: '', sendTime: Date.now(), updateTime: 0,
       edited: false, recalled: false
     };
-    this.merge([sent], false);
+    return sent;
   }
 
   cursor(): string {
-    return this.items.find((item: ChatMessage) => !!item.msgId)?.msgId ?? '';
+    return this.items.find((item: ChatMessage) => item !== this.pendingMedia?.row && !!item.msgId)?.msgId ?? '';
   }
 
   // The server can return either order, overlap a previous page, or repeat it entirely.
@@ -139,7 +190,9 @@ export class MessageStore {
         item.quote = '';
         item.position = 'center';
       }
-      if (old) {
+      if (old && old === this.pendingMedia?.row) {
+        this.pendingMedia = undefined;
+      } else if (old) {
         if (old.recalled || (!item.recalled && !this.blocked.has(item.msgId) &&
           (old.updateTime > item.updateTime || (old.edited && !item.edited)))) {
           continue;
@@ -158,7 +211,7 @@ export class MessageStore {
       }
       add(item);
     }
-    if (this.delivery !== Delivery.Sending && this.outgoingId && byId.has(`id:${this.outgoingId}`)) {
+    if (this.delivery !== Delivery.Sending && this.outgoingId && !this.pendingMedia && byId.has(`id:${this.outgoingId}`)) {
       this.confirm();
     }
     // A disjoint older page only needs a page-sized sort and one observable mutation.
@@ -219,11 +272,13 @@ export class MessageStore {
   }
 
   confirm(): void {
+    this.removePending();
     if (this.delivery !== Delivery.Sending && this.draft === this.outgoingText) {
       this.draft = '';
     }
     this.outgoingId = '';
     this.outgoingText = '';
+    this.outgoingAttachment = undefined;
     this.sendError = '';
     this.delivery = Delivery.Sent;
   }

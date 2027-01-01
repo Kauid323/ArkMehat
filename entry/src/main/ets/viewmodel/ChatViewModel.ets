@@ -1,14 +1,19 @@
+import { util } from '@kit.ArkTS';
 import { ApiError, ApiErrorKind } from 'yhclient';
 import { ChatSync } from '../sync/ChatSync';
-import type { Conversation, SessionScope } from 'yhclient';
+import type { Conversation, SessionScope, SentAttachment, UploadSource } from 'yhclient';
 import { Delivery, MessageStore } from '../store/MessageStore';
 import { MessageSender } from '../store/MessageSender';
+import { AttachmentAction, selectAttachment, withAttachment } from '../storage/AttachmentPicker';
+import type { common } from '@kit.AbilityKit';
 
 @ObservedV2
 export class ChatViewModel {
   readonly chat: Conversation;
   readonly store: MessageStore;
   readonly sync: ChatSync;
+  @Trace preparing: boolean = false;
+  @Trace attachmentError: string = '';
   @Trace loading: boolean = false;
   @Trace error: string = '';
   @Trace selfId: string = '';
@@ -27,7 +32,7 @@ export class ChatViewModel {
   }
 
   async load(earlier: boolean): Promise<boolean> {
-    if (!this.session.isActive() || this.loading || this.store.delivery === Delivery.Sending ||
+    if (!this.session.isActive() || this.preparing || this.loading || this.store.delivery === Delivery.Sending ||
       (earlier && !this.store.hasEarlier)) {
       return false;
     }
@@ -74,12 +79,14 @@ export class ChatViewModel {
     }
   }
 
-  async send(): Promise<boolean> {
-    if (!this.session.isActive() || this.loading || !this.store.draft.trim() || this.store.delivery === Delivery.Sending) {
+  async send(attachment?: SentAttachment): Promise<boolean> {
+    if (!this.session.isActive() || this.loading || this.preparing || this.store.delivery === Delivery.Sending ||
+      (!attachment && (!this.store.draft.trim() || this.store.outgoingAttachment))) {
       return false;
     }
     try {
-      await this.sender.send(this.selfId);
+      this.attachmentError = '';
+      await this.sender.send(this.selfId, attachment);
     } catch (error) {
       if (this.session.isActive() && error instanceof ApiError && error.kind === ApiErrorKind.Auth) {
         this.onExpired();
@@ -91,5 +98,51 @@ export class ChatViewModel {
     }
     this.sync.sent();
     return true;
+  }
+
+  async sendAttachment(context: common.UIAbilityContext, action: AttachmentAction): Promise<boolean> {
+    if (!this.session.isActive() || this.loading || this.preparing || this.store.outgoingAttachment ||
+      this.store.delivery === Delivery.Sending) {
+      return false;
+    }
+    this.preparing = true;
+    this.attachmentError = '';
+    let uploaded: SentAttachment | undefined = undefined;
+    try {
+      const selection = await selectAttachment(context, action);
+      if (!selection || !this.session.isActive()) {
+        return false;
+      }
+      const pending = this.store.beginMedia(this.selfId, util.generateRandomUUID().replace(/-/g, ''),
+        selection.uri, selection.type, selection.name);
+      await withAttachment(selection, context.cacheDir, async (source: UploadSource): Promise<void> => {
+        if (this.session.isActive()) {
+          if (source.width && source.height) {
+            pending.aspect = Math.max(0.45, Math.min(2.6, source.width / source.height));
+          }
+          uploaded = await this.session.api.media.upload.execute(source, (percent: number) => {
+            if (percent > pending.percent) {
+              pending.percent = percent;
+            }
+          });
+          pending.percent = 100;
+        }
+      });
+    } catch (error) {
+      if (this.session.isActive()) {
+        if (error instanceof ApiError && error.kind === ApiErrorKind.Auth) {
+          this.onExpired();
+        } else {
+          this.attachmentError = error instanceof ApiError ? error.message : '无法读取附件，请重新选择';
+        }
+      }
+      return false;
+    } finally {
+      if (!uploaded) {
+        this.store.removePending();
+      }
+      this.preparing = false;
+    }
+    return uploaded ? this.send(uploaded) : false;
   }
 }

@@ -31,7 +31,19 @@ export class NativeHttpTransport implements HttpTransport {
         readTimeout: request.timeoutMs,
         expectDataType: http.HttpDataType.ARRAY_BUFFER
       };
-      if (request.method === HttpMethod.POST) {
+      const form = request.form;
+      if (form) {
+        client.on('dataSendProgress', (info: http.DataSendProgressInfo) => {
+          if (!cancelled && info.totalSize > 0) {
+            form.onProgress?.(Math.min(99, Math.floor(100 * info.sendSize / info.totalSize)));
+          }
+        });
+        options.multiFormDataList = [
+          { name: 'token', contentType: 'text/plain', data: form.ticket },
+          { name: 'key', contentType: 'text/plain', data: form.key },
+          { name: 'file', contentType: form.mime, filePath: form.path, remoteFileName: form.key.split('/').pop() }
+        ];
+      } else if (request.method === HttpMethod.POST) {
         options.extraData = request.body.buffer.slice(
           request.body.byteOffset,
           request.body.byteOffset + request.body.byteLength

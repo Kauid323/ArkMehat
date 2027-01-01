@@ -40,7 +40,7 @@ export class ChatSync {
 
   async markRead(): Promise<void> {
     const items = this.store.items;
-    const last = items[items.length - 1];
+    const last = items[items.length - 1] === this.store.pendingMedia?.row ? items[items.length - 2] : items[items.length - 1];
     if (!last || !last.msgId || last.msgId === this.lastRead || !this.session.isActive()) {
       return;
     }

@@ -93,7 +93,7 @@ export struct ImageViewer {
     .parallelGesture(GestureGroup(GestureMode.Exclusive,
       PinchGesture().onActionStart(() => { this.startZoom = this.zoom; })
         .onActionUpdate((event: GestureEvent) => { this.setZoom(this.startZoom * event.scale); }),
-      PanGesture().onActionStart(() => {
+      PanGesture().tag('photoPan').onActionStart(() => {
         this.startX = this.dx;
         this.startY = this.dy;
       }).onActionUpdate((event: GestureEvent) => {
@@ -109,6 +109,10 @@ export struct ImageViewer {
       }),
       TapGesture().onAction(() => { this.onClose(); })
     ))
+    .onGestureJudgeBegin((info: GestureInfo) => {
+      // Reject before recognition so the parent Swiper owns the entire drag at fit scale.
+      return info.tag === 'photoPan' && this.zoom <= 1 ? GestureJudgeResult.REJECT : GestureJudgeResult.CONTINUE;
+    })
   }
 
   build() {

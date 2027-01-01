@@ -172,24 +172,31 @@ export class MessageStore {
     if (earlier || !this.items.length) {
       this.hasEarlier = !!first && (!earlier || first.msgId !== cursor);
     }
-    if (earlier && this.items.length > 0) {
-      // Repeat observes a prefix splice. Replacing the whole array loses the reading anchor.
-      const offset = merged.findIndex((item: ChatMessage) => messageKey(item) === messageKey(this.items[0]));
+    // Preserve Repeat's visible anchor for socket appends and their subsequent HTTP reconciliation.
+    const apply = (): void => {
+      const offset = earlier && this.items.length ?
+        merged.findIndex((item: ChatMessage) => messageKey(item) === messageKey(this.items[0])) : 0;
       if (offset > 0) {
         this.items.splice(0, 0, ...merged.slice(0, offset));
       }
-      for (let i = Math.max(0, offset); i < merged.length; i++) {
+      const common = Math.min(this.items.length, merged.length);
+      for (let i = Math.max(0, offset); i < common; i++) {
         if (this.items[i] !== merged[i]) {
           this.items[i] = merged[i];
         }
       }
-      this.items.length = merged.length;
-    } else if (this.onAppend && merged.length === this.items.length + 1 &&
-      (!previous || (messageKey(merged[merged.length - 2]) === messageKey(previous) &&
+      if (common < merged.length) {
+        this.items.push(...merged.slice(common));
+      } else if (common < this.items.length) {
+        this.items.splice(common);
+      }
+    };
+    if (!earlier && this.onAppend && merged.length > this.items.length &&
+      (!previous || (messageKey(merged[this.items.length - 1]) === messageKey(previous) &&
       compareMessages(previous, merged[merged.length - 1]) < 0))) {
-      this.onAppend(() => { this.items = merged; });
+      this.onAppend(apply);
     } else {
-      this.items = merged;
+      apply();
     }
     const latest = merged[merged.length - 1];
     if (live && latest && (!previous || (messageKey(previous) !== messageKey(latest) &&

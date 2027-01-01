@@ -46,12 +46,17 @@ export struct ChatPage {
   }
   private readTimer: number = -1;
   private initialLoad: boolean = true;
+  private touching: boolean = false;
+  private scrolling: boolean = false;
   private firstVisible: number = -1;
 
   aboutToAppear(): void {
     this.active = true;
     this.model.store.onAppend = (apply: () => void) => {
-      if (this.initialLoad || !this.visible || !this.mounted || this.awayFromEnd) {
+      if (this.visible && this.mounted && this.model.store.items.length && !this.scroller.isAtEnd()) {
+        this.awayFromEnd = true;
+      }
+      if (this.initialLoad || !this.visible || !this.mounted || !this.following()) {
         apply();
         return;
       }
@@ -62,10 +67,8 @@ export struct ChatPage {
       });
     };
     this.model.store.onLive = () => {
-      if (this.awayFromEnd) {
+      if (!this.following()) {
         this.hasNew = true;
-      } else if (this.visible && this.mounted && !this.scroller.isAtEnd()) {
-        this.bottom();
       }
     };
     this.load(false).finally(() => { this.initialLoad = false; });
@@ -78,13 +81,28 @@ export struct ChatPage {
     clearTimeout(this.readTimer);
   }
 
+  private following(): boolean {
+    return !this.touching && !this.scrolling && !this.awayFromEnd;
+  }
+
+  private updatePosition(): void {
+    if (!this.mounted || !this.visible) {
+      return;
+    }
+    if (!this.scroller.isAtEnd()) {
+      this.awayFromEnd = true;
+    } else if (!this.touching && !this.scrolling) {
+      this.reachedEnd();
+    }
+  }
+
   private reachedEnd(): void {
     this.awayFromEnd = false;
     this.hasNew = false;
     if (this.readTimer < 0) {
       this.readTimer = setTimeout(() => {
         this.readTimer = -1;
-        if (this.active && this.visible && this.mounted && !this.awayFromEnd &&
+        if (this.active && this.visible && this.mounted && this.following() &&
           !this.model.loading && !this.model.error && this.model.store.items.length && this.scroller.isAtEnd()) {
           this.model.sync.markRead();
         }
@@ -107,7 +125,7 @@ export struct ChatPage {
     }
     this.retryEarlier = earlier;
     const hadMessages = this.model.store.items.length > 0;
-    if (await this.model.load(earlier) && !this.awayFromEnd) {
+    if (await this.model.load(earlier) && this.following()) {
       if (!earlier && hadMessages) {
         this.bottom();
       } else if (this.active && this.visible && this.mounted && this.scroller.isAtEnd()) {
@@ -152,14 +170,21 @@ export struct ChatPage {
       .contentEndOffset(this.composerInset + 4).contentStartOffset(this.model.error ? 4 : this.statusInset + 56)
       .onAppear(() => { this.mounted = true; })
       .onDisAppear(() => { this.mounted = false; })
-      .onReachEnd(() => { this.reachedEnd(); })
-      .onDidScroll(() => {
-        if (!this.scroller.isAtEnd()) {
-          this.awayFromEnd = true;
-        } else if (this.awayFromEnd) {
-          this.reachedEnd();
+      .onTouch((event: TouchEvent) => {
+        if (event.type === TouchType.Down) {
+          this.touching = true;
+        } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+          this.touching = false;
+          this.updatePosition();
         }
       })
+      .onScrollStart(() => { this.scrolling = true; })
+      .onScrollStop(() => {
+        this.scrolling = false;
+        this.updatePosition();
+      })
+      .onReachEnd(() => { this.updatePosition(); })
+      .onDidScroll(() => { this.updatePosition(); })
       .onScrollIndex((first: number, last: number) => {
         const movingUp = first < this.firstVisible;
         this.firstVisible = first;
@@ -356,7 +381,12 @@ export struct ChatPage {
         this.bottom();
       }
     })
-    .onHidden(() => { this.visible = false; this.glow = 0; })
+    .onHidden(() => {
+      this.visible = false;
+      this.touching = false;
+      this.scrolling = false;
+      this.glow = 0;
+    })
     .titleBar(this.titleOptions())
     .bindToScrollable([this.scroller])
     .backgroundColor($r('app.color.start_window_background'))

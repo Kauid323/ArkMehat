@@ -16,7 +16,7 @@ export interface ViewerPhoto {
 export struct ImageViewer {
   @Require @Param store: MessageStore;
   @Require @Param initialKey: string;
-  @Param gallery?: ViewerPhoto[];
+  @Param gallery: ViewerPhoto[] | undefined = undefined;
   @Param canSend: boolean = false;
   @Event onSend: (sticker: Sticker) => void = () => {};
   @Event onClose: () => void = () => {};

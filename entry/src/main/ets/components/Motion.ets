@@ -30,7 +30,7 @@ export struct LoadingRows {
     Column({ space: 16 }) {
       ForEach([0, 1, 2], (i: number) => {
         Row({ space: 12 }) {
-          Circle().width(40).height(40).fill($r('app.color.skeleton'))
+          Row().width(40).height(40).borderRadius(20).backgroundColor($r('app.color.skeleton'))
           Column({ space: 10 }) {
             Row().height(13).width(i === 1 ? '48%' : '62%').borderRadius(7).backgroundColor($r('app.color.skeleton'))
             Row().height(10).width(i === 2 ? '70%' : '92%').borderRadius(5).backgroundColor($r('app.color.skeleton'))

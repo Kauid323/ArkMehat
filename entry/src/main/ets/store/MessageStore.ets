@@ -42,7 +42,6 @@ export class MessageStore {
   @Trace outgoingAttachment?: SentAttachment;
 
   onLive?: () => void;
-  onLocalInsert?: (id: string) => void;
   onAppend?: (apply: () => void) => void;
   private blocked: Set<string> = new Set();
 
@@ -109,7 +108,6 @@ export class MessageStore {
     row.text = name;
     const pending = new PendingMedia(uri, row);
     this.pendingMedia = pending;
-    this.onLocalInsert?.(msgId);
     const insert = (): void => { this.items.push(row); };
     if (this.onAppend) {
       this.onAppend(insert);
@@ -204,10 +202,6 @@ export class MessageStore {
         item.msgId = item.msgId || old.msgId;
         item.sequence = item.sequence || old.sequence;
         item.sendTime = item.sendTime || old.sendTime;
-      }
-      // HTTP acknowledgement, socket echo and timeout lookup all converge here before confirm clears the ID.
-      if (!old && !earlier && this.outgoingId && item.msgId === this.outgoingId) {
-        this.onLocalInsert?.(item.msgId);
       }
       add(item);
     }

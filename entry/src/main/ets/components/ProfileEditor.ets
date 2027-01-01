@@ -200,7 +200,7 @@ export struct ProfileEditor {
           if (this.picker === 'gender') {
             UIPickerComponent({ selectedIndex: this.genderIndex }) {
               ForEach(GENDERS, (label: string) => { Text(label) }, (label: string) => label)
-            }.width('100%').height(144).displayedItemCount(3).canLoop(false)
+            }.width('100%').height(144).canLoop(false)
             .onChange((index: number) => { this.genderIndex = index; })
             Row() {
               Button('取消').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.picker = ''; })

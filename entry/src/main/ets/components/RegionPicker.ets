@@ -78,7 +78,7 @@ export struct RegionPicker {
             ForEach(this.provinces, (item: Region) => {
               Text(item.name).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             }, (item: Region) => item.code)
-          }.layoutWeight(1).height(160).displayedItemCount(5).canLoop(false).accessibilityText('省份')
+          }.layoutWeight(1).height(160).canLoop(false).accessibilityText('省份')
           .onChange((index: number) => {
             if (index !== this.province && this.provinces[index]) {
               this.province = index;
@@ -90,7 +90,7 @@ export struct RegionPicker {
             ForEach(this.cities, (item: Region) => {
               Text(item.name).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             }, (item: Region) => item.code)
-          }.layoutWeight(1).height(160).displayedItemCount(5).canLoop(false).accessibilityText('城市')
+          }.layoutWeight(1).height(160).canLoop(false).accessibilityText('城市')
           .onChange((index: number) => {
             if (index !== this.city && this.cities[index]) {
               this.city = index;
@@ -101,7 +101,7 @@ export struct RegionPicker {
             ForEach(this.districts, (item: Region) => {
               Text(item.name).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             }, (item: Region) => item.code)
-          }.layoutWeight(1).height(160).displayedItemCount(5).canLoop(false).accessibilityText('区县')
+          }.layoutWeight(1).height(160).canLoop(false).accessibilityText('区县')
           .onChange((index: number) => {
             if (this.districts[index]) {
               this.district = index;

@@ -1,5 +1,6 @@
 import { SegmentBar } from './SegmentBar';
-import { LakeSource } from '../viewmodel/LakeSource';
+import { SubHeaderV2, SubHeaderV2OperationItem, SubHeaderV2OperationType, SubHeaderV2Title } from '@kit.ArkUI';
+import { LAKE_TITLES, LakeSection, LakeSource } from '../viewmodel/LakeSource';
 import { ActionIcon } from './ActionIcon';
 import { PageTail } from './PageTail';
 import { ChatImage } from './ChatImage';
@@ -25,10 +26,13 @@ export struct DiscoverTab {
   @Local query: string = '';
   @Param lake: boolean = false;
   @Local posts: ArticleRow[] = [];
+  private readonly sections: LakeSection[] = LAKE_TITLES.map((_title: string, index: number) => new LakeSection(index));
+  private lakeRequest: number = 0;
   private feed: LakeSource = new LakeSource();
   private lakeScroller: Scroller = new Scroller();
   @Local lakeCount: number = 0;
   @Local columns: number = 2;
+  @Local selectedLakeItem?: LakesideListResultListItem;
   @Local category: number = 0;
   @Local more: boolean = false;
   private paths: NavPathStack = new NavPathStack();
@@ -51,13 +55,63 @@ export struct DiscoverTab {
   private cursor: string = '';
 
   aboutToAppear(): void {
-    this.load();
+    this.refresh();
+  }
+
+  private refresh(): void {
+    if (this.lake) {
+      this.sections.forEach((section: LakeSection) => { this.loadSection(section); });
+    } else {
+      this.load();
+    }
+  }
+
+  private async loadSection(section: LakeSection): Promise<void> {
+    if (section.loading) {
+      return;
+    }
+    section.loading = true;
+    section.error = '';
+    try {
+      const data = await this.session.api.lakeside.list.execute({
+        tab: section.tab, cursor: '', keyword: '', size: 8, excludeCommunity: false
+      });
+      if (this.session.isActive()) {
+        section.items = data.list ?? [];
+      }
+    } catch (error) {
+      section.error = actionError(this.session, error as Error, this.onExpired);
+    } finally {
+      section.loading = false;
+    }
+  }
+
+  private openLake(tab: number, search: boolean = false): void {
+    this.query = '';
+    this.paths.pushPath({ name: search ? '搜索湖畔' : LAKE_TITLES[tab] });
+    this.resetLake(tab, !search);
+  }
+
+  private resetLake(tab: number, fetch: boolean): void {
+    this.lakeRequest++;
+    this.busy = false;
+    this.error = '';
+    this.category = tab;
+    this.more = false;
+    this.lakeCount = 0;
+    this.keyword = '';
+    this.cursor = '';
+    this.feed.update([], false);
+    if (fetch) {
+      this.load();
+    }
   }
 
   private async load(next: boolean = false): Promise<void> {
     if (this.busy || (next && !this.more)) {
       return;
     }
+    const request = this.lakeRequest;
     this.retryNext = next;
     this.busy = true;
     this.error = '';
@@ -67,6 +121,9 @@ export struct DiscoverTab {
         const cursor = next ? this.cursor : '';
         const data = await this.session.api.lakeside.list.execute({ tab: this.category, cursor: cursor,
           keyword: word, size: 20, excludeCommunity: false });
+        if (request !== this.lakeRequest || !this.session.isActive()) {
+          return;
+        }
         const added = this.feed.update(data.list ?? [], next);
         if (!next && this.lakeCount > 0) {
           this.lakeScroller.scrollEdge(Edge.Top);
@@ -99,9 +156,13 @@ export struct DiscoverTab {
         this.more = fresh.length > 0 && (total ? page * 20 < total : posts.length === 20);
       }
     } catch (error) {
-      this.error = actionError(this.session, error as Error, this.onExpired);
+      if (request === this.lakeRequest) {
+        this.error = actionError(this.session, error as Error, this.onExpired);
+      }
     } finally {
-      this.busy = false;
+      if (request === this.lakeRequest) {
+        this.busy = false;
+      }
     }
   }
 
@@ -186,9 +247,19 @@ export struct DiscoverTab {
   }
 
   @Builder
-  article(name: string) {
+  destination(name: string) {
     NavDestination() {
-      this.articleContent()
+      if (name === '文章详情') {
+        this.articleContent()
+      } else if (name === '湖畔详情') {
+        Scroll() {
+          if (this.selectedLakeItem) {
+            this.lakeCard(this.selectedLakeItem, false)
+          }
+        }.align(Alignment.Top).width('100%').height('100%').padding({ left: 16, right: 16, bottom: this.endOffset })
+      } else {
+        this.lakeBrowser(name === '搜索湖畔')
+      }
     }.title(name).backgroundColor($r('app.color.start_window_background'))
   }
 
@@ -263,7 +334,7 @@ export struct DiscoverTab {
           ActionIcon({ icon: $r('sys.symbol.arrow_up'), label: '发布' }).enabled(!!this.reply.trim()).onClick(() => { this.update('reply'); })
         }.enabled(!this.posting)
       }
-    }.width('100%').height('100%').padding(18)
+    }.width('100%').height('100%').padding({ left: 18, right: 18, top: 18, bottom: 18 + this.endOffset })
   }
 
   private press(event: TouchEvent, key: string): void {
@@ -288,7 +359,7 @@ export struct DiscoverTab {
       } else if (this.more && !this.error) {
         PageTail({ onNext: () => { this.loadNearEnd(this.lakeCount - 1); } })
       }
-    }.width('100%').justifyContent(FlexAlign.Center).padding({ top: 8, bottom: 12 })
+    }.width('100%').justifyContent(FlexAlign.Center).padding({ top: 8, bottom: 12 + this.endOffset })
   }
 
   @Builder
@@ -298,7 +369,7 @@ export struct DiscoverTab {
         scroller: this.lakeScroller }) {
         LazyForEach(this.feed, (item: LakesideListResultListItem) => {
           FlowItem() {
-            this.lakeCard(item)
+            this.lakeCard(item, false)
           }.width('100%')
         }, (item: LakesideListResultListItem, index: number) => this.feed.key(item, index))
       }
@@ -318,25 +389,26 @@ export struct DiscoverTab {
   }
 
   @Builder
-  lakeCard(item: LakesideListResultListItem) {
+  lakeCard(item: LakesideListResultListItem, preview: boolean) {
     Column({ space: 8 }) {
       Row({ space: 8 }) {
-        Avatar({ url: item.publisher?.avatarUrl || item.source?.senderAvatar || item.source?.avatarUrl || item.source?.avatar || '',
+        Avatar({ url: item.publisher?.avatarUrl || item.source?.senderAvatar || item.source?.avatarUrl || item.source?.avatar || item.content?.icon || '',
           name: item.publisher?.nickname || item.source?.senderNickname || item.source?.nickname || '湖', avatarSize: 24 })
         Text((['', '群聊', '分区', '文章', '产品'][item.type || 0] || '湖畔') + '  ·  ' +
-          (item.publisher?.nickname || item.source?.senderNickname || item.sourceId || '')).fontSize(12).opacity(0.6).layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          (item.publisher?.nickname || item.source?.senderNickname || item.sourceId || '')).fontSize(12).opacity(0.6).layoutWeight(1).maxLines(preview ? 1 : 2).textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       Text(item.source?.nickname || item.source?.title || item.source?.name || item.content?.name || item.sourceId || '')
-        .fontSize(16).fontWeight(FontWeight.Medium).maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
+        .fontSize(16).fontWeight(FontWeight.Medium).maxLines(preview ? 2 : 3).textOverflow({ overflow: TextOverflow.Ellipsis })
       Text(item.content?.caption || item.source?.introduction || item.content?.description || item.content?.introduction ||
-        item.source?.content || (item.type === 2 ? (item.source?.postNum ?? 0) + ' 篇文章' : '')).fontSize(14).maxLines(8)
+        item.source?.content || (item.type === 2 ? (item.source?.postNum ?? 0) + ' 篇文章' : '')).fontSize(14).maxLines(preview ? 2 : 8)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-      if (item.content?.url) {
+      if (!preview && item.content?.url) {
         Text(item.content.url).copyOption(CopyOptions.LocalDevice).fontSize(12).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
       }
-    }.width('100%').alignItems(HorizontalAlign.Start).padding(12).borderRadius(Motion.card).backgroundColor($r('app.color.profile_card'))
-    .accessibilityGroup(item.type === 1 || item.type === 3)
-    .accessibilityDescription(item.type === 1 ? '查看群聊资料' : item.type === 3 ? '打开文章' : '')
+    }.width('100%').height(preview ? '100%' : undefined).alignItems(HorizontalAlign.Start)
+    .justifyContent(FlexAlign.Start).padding(12).borderRadius(Motion.card).backgroundColor($r('app.color.profile_card'))
+    .accessibilityGroup(preview || item.type === 1 || item.type === 3)
+    .accessibilityDescription(item.type === 1 ? '查看群聊资料' : item.type === 3 ? '打开文章' : preview ? '查看详情' : '')
     .scale({ x: this.pressed && this.pressed === item.sourceId ? 0.98 : 1,
       y: this.pressed && this.pressed === item.sourceId ? 0.98 : 1 })
     .animation({ duration: 120, curve: Curve.EaseOut })
@@ -350,70 +422,153 @@ export struct DiscoverTab {
         this.onDetail(conversation(item.source?.chatId || item.sourceId || '', 2, item.source?.nickname || '', item.source?.avatarUrl || ''));
       } else if (item.type === 3) {
         this.open(Number(item.sourceId));
+      } else if (preview) {
+        this.selectedLakeItem = item;
+        this.paths.pushPath({ name: '湖畔详情' });
       }
     })
   }
 
+  @Builder
+  lakeSection(section: LakeSection) {
+    Column() {
+      SubHeaderV2({
+        title: new SubHeaderV2Title({ primaryTitle: LAKE_TITLES[section.tab] }),
+        operationType: SubHeaderV2OperationType.TEXT_ARROW,
+        operationItems: [new SubHeaderV2OperationItem({
+          content: '更多', action: () => { this.openLake(section.tab); }
+        })]
+      })
+      if (section.items.length > 0) {
+        List({ space: 12 }) {
+          ForEach(section.items, (item: LakesideListResultListItem) => {
+            ListItem() {
+              this.lakeCard(item, true)
+            }.width('74%').constraintSize({ maxWidth: 300 }).height('100%')
+          })
+        }.listDirection(Axis.Horizontal).scrollBar(BarState.Off).width('100%').height('156fp')
+        .contentStartOffset(16).contentEndOffset(16)
+      } else if (section.loading) {
+        LoadingProgress().width(28).height(28).margin(24).accessibilityText('正在加载' + LAKE_TITLES[section.tab])
+      } else if (!section.error) {
+        Text('暂无内容').fontSize(14).opacity(0.6).margin(16)
+      }
+      if (section.error) {
+        Row() {
+          Text(section.error).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning')).layoutWeight(1)
+          ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重新加载' + LAKE_TITLES[section.tab] })
+            .onClick(() => { this.loadSection(section); })
+        }.padding({ left: 16, right: 8 })
+      }
+    }.width('100%')
+  }
+
+  @Builder
+  lakeHome() {
+    List({ space: 12 }) {
+      ForEach(this.sections, (section: LakeSection) => {
+        ListItem() {
+          this.lakeSection(section)
+        }
+      }, (section: LakeSection) => section.tab.toString())
+    }.width('100%').height('100%').contentEndOffset(this.endOffset + 12)
+  }
+
+  @Builder
+  loadError() {
+    if (this.error) {
+      Row() {
+        Text(this.error).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning')).layoutWeight(1)
+        ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试加载' }).onClick(() => { this.load(this.retryNext); })
+      }
+    }
+  }
+
+  @Builder
+  lakeBrowser(search: boolean) {
+    Column({ space: 10 }) {
+      if (search) {
+        Search({ value: this.query, placeholder: '搜索湖畔' }).searchButton('搜索').defaultFocus(true)
+          .onChange((word: string) => {
+            this.query = word;
+            if (!word.trim()) {
+              this.resetLake(this.category, false);
+            }
+          })
+          .onSubmit(() => { this.resetLake(this.category, !!this.query.trim()); })
+        SegmentBar({ labels: LAKE_TITLES, selected: this.category,
+          onSelect: (tab: number) => { this.resetLake(tab, !!this.query.trim()); } })
+      }
+      this.loadError()
+      if (!search || this.busy || this.keyword || this.error) {
+        this.lakeFlow()
+      }
+    }.width('100%').height('100%').padding({ left: 16, right: 16 })
+  }
+
+  @Builder
+  community() {
+    Column({ space: 10 }) {
+      Search({ value: this.query, placeholder: '搜索社区文章' }).searchButton('搜索')
+        .onChange((s: string) => { this.query = s; }).onSubmit(() => { this.load(); })
+      this.loadError()
+      List({ space: 12 }) {
+        ForEach(this.posts, (post: ArticleRow) => {
+          ListItem() {
+            Column({ space: 10 }) {
+              Row({ space: 8 }) {
+                Avatar({ url: post.senderAvatar || '', name: post.senderNickname || '', avatarSize: 28 })
+                Text(post.senderNickname || '').fontSize(14).layoutWeight(1)
+                Text(post.createTimeText || '').fontSize(12).opacity(0.6)
+              }.width('100%')
+              if (post.title) {
+                Text(post.title).fontSize(18).fontWeight(FontWeight.Medium).maxLines(2)
+              }
+              Text(post.content || '').fontSize(Motion.body).lineHeight('24fp').maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis })
+              Text((post.likeNum ?? 0) + ' 赞    ' + (post.commentNum ?? 0) + ' 评论').fontSize(Motion.caption).opacity(0.6)
+            }.alignItems(HorizontalAlign.Start).width('100%').padding(16).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
+            .scale({ x: this.pressed === String(post.id) ? 0.98 : 1, y: this.pressed === String(post.id) ? 0.98 : 1 })
+            .animation({ duration: 120, curve: Curve.EaseOut })
+            .onTouch((event: TouchEvent) => { this.press(event, String(post.id)); })
+          }.onClick(() => { this.open(post.id || 0); })
+        })
+        if (this.busy && !this.posts.length) {
+          ListItem() { LoadingRows({ label: '正在加载社区' }) }
+        } else if (this.busy) {
+          ListItem() { LoadingProgress().width(28).height(28) }
+        } else if (this.more && !this.error) {
+          ListItem() { PageTail({ onNext: () => { this.load(true); } }) }
+        } else if (!this.error && !this.posts.length) {
+          ListItem() { Text('暂无内容').opacity(0.6).width('100%').textAlign(TextAlign.Center) }
+        }
+      }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset + 12)
+      .opacity(this.busy && !this.posts.length ? 0.65 : 1)
+      .animation({ duration: 200, curve: Curve.EaseOut })
+    }.height('100%').padding({ left: 16, right: 16 })
+  }
+
+  @Builder
+  titleActions() {
+    Row() {
+      if (this.lake) {
+        ActionIcon({ icon: $r('sys.symbol.magnifyingglass'), label: '搜索湖畔' })
+          .onClick(() => { this.openLake(0, true); })
+      }
+      ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '刷新' })
+        .onClick(() => { this.refresh(); })
+    }.padding({ left: 4, right: 8 })
+  }
+
   build() {
     Navigation(this.paths) {
-      Column({ space: 10 }) {
-        Search({ value: this.query, placeholder: this.lake ? '搜索湖畔' : '搜索社区文章' }).searchButton('搜索')
-          .onChange((s: string) => { this.query = s; }).onSubmit(() => { this.load(); })
-        if (this.lake) {
-          SegmentBar({ labels: ['推荐', '群聊', '文章', '产品'], selected: this.category,
-            onSelect: (index: number) => {
-              this.category = index;
-              this.lakeCount = 0;
-              this.more = false;
-              this.load();
-            } }).enabled(!this.busy)
-        }
-        if (this.error) {
-          Row() {
-            Text(this.error).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning')).layoutWeight(1)
-            ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试加载' }).onClick(() => { this.load(this.retryNext); })
-          }
-        }
-        if (this.lake) {
-          this.lakeFlow()
-        } else {
-          List({ space: 12 }) {
-            ForEach(this.posts, (post: ArticleRow) => {
-              ListItem() {
-                Column({ space: 10 }) {
-                  Row({ space: 8 }) {
-                    Avatar({ url: post.senderAvatar || '', name: post.senderNickname || '', avatarSize: 28 })
-                    Text(post.senderNickname || '').fontSize(14).layoutWeight(1)
-                    Text(post.createTimeText || '').fontSize(12).opacity(0.6)
-                  }.width('100%')
-                  if (post.title) {
-                    Text(post.title).fontSize(18).fontWeight(FontWeight.Medium).maxLines(2)
-                  }
-                  Text(post.content || '').fontSize(Motion.body).lineHeight('24fp').maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis })
-                  Text((post.likeNum ?? 0) + ' 赞    ' + (post.commentNum ?? 0) + ' 评论').fontSize(Motion.caption).opacity(0.6)
-                }.alignItems(HorizontalAlign.Start).width('100%').padding(16).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
-                .scale({ x: this.pressed === String(post.id) ? 0.98 : 1, y: this.pressed === String(post.id) ? 0.98 : 1 })
-                .animation({ duration: 120, curve: Curve.EaseOut })
-                .onTouch((event: TouchEvent) => { this.press(event, String(post.id)); })
-              }.onClick(() => { this.open(post.id || 0); })
-            })
-            if (this.busy && !this.posts.length) {
-              ListItem() { LoadingRows({ label: '正在加载社区' }) }
-            } else if (this.busy) {
-              ListItem() { LoadingProgress().width(28).height(28) }
-            } else if (this.more && !this.error) {
-              ListItem() { PageTail({ onNext: () => { this.load(true); } }) }
-            } else if (!this.error && !this.posts.length) {
-              ListItem() { Text('暂无内容').opacity(0.6).width('100%').textAlign(TextAlign.Center) }
-            }
-          }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset + 12)
-          .opacity(this.busy && !this.posts.length ? 0.65 : 1)
-          .animation({ duration: 200, curve: Curve.EaseOut })
-        }
-      }.height('100%').padding({ left: 16, right: 16 })
+      if (this.lake) {
+        this.lakeHome()
+      } else {
+        this.community()
+      }
     }.title(this.lake ? '湖畔' : '社区')
-    .menus([{ value: '刷新', icon: $r('sys.symbol.arrow_clockwise'), action: () => { this.load(); } }])
-    .navDestination(this.article)
+    .menus(this.titleActions)
+    .navDestination(this.destination)
     .mode(NavigationMode.Stack)
     .titleMode(NavigationTitleMode.Free)
     .backgroundColor($r('app.color.start_window_background'))

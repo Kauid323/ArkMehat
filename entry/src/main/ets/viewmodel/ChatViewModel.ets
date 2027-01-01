@@ -38,8 +38,20 @@ export class ChatViewModel {
   @Trace matches: ChatSearchItem[] = [];
   @Trace contextRows: ChatMessage[] = [];
   @Trace targets: Conversation[] = [];
-  @Trace focusMsgId: string = '';
+  private focusMsgId: string = '';
+  private positionVersion: number = 0;
   @Trace focusTick: number = 0;
+
+  takeFocus(): string {
+    const id = this.focusMsgId;
+    this.focusMsgId = '';
+    return id;
+  }
+
+  clearPosition(): void {
+    this.positionVersion++;
+    this.contextRows = [];
+  }
 
   requestFocus(msgId: string): void {
     if (!msgId) {
@@ -54,7 +66,8 @@ export class ChatViewModel {
       return undefined;
     }
     try {
-      return await this.sync.locate(msgId);
+      const version = this.positionVersion;
+      return await this.sync.locate(msgId, () => version === this.positionVersion);
     } catch (error) {
       if (error instanceof ApiError && error.kind === ApiErrorKind.Auth) {
         this.onExpired();
@@ -81,8 +94,12 @@ export class ChatViewModel {
           this.actionMessage = '未找到相关消息';
         }
       } else if (action === 'locate') {
+        const version = this.positionVersion;
         const result = await api.msg.listMessageByMidSeq.execute({ chatId: chatId, chatType: chatType,
           msgId: text, size: 21, beforeSize: 10, afterSize: 10 });
+        if (version !== this.positionVersion) {
+          return false;
+        }
         this.contextRows = result.messages;
         if (!this.contextRows.length) {
           this.actionMessage = '消息已不可用';

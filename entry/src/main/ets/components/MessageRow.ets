@@ -212,7 +212,8 @@ export struct MessageRow {
       }
       if (this.item.recalled || this.item.contentType === 9 || this.item.position === 'center') {
         Text(this.item.recalled ? (this.rightSide ? '你' : this.item.nickname || '对方') + '撤回了一条消息' : this.item.text)
-          .fontSize(Motion.caption).opacity(0.62).textAlign(TextAlign.Center).constraintSize({ maxWidth: '88%' }).transition(Motion.reveal())
+          .fontSize(Motion.caption).opacity(0.62).textAlign(TextAlign.Center).constraintSize({ maxWidth: '88%' })
+          .margin({ top: 4, bottom: 4 }).transition(Motion.reveal())
       } else {
         Row({ space: 6 }) {
           if (!this.rightSide) {

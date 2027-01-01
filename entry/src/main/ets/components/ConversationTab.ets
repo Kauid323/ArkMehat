@@ -64,7 +64,6 @@ export struct ConversationTab {
           }.layoutWeight(1).justifyContent(FlexAlign.Center).padding({ bottom: this.endOffset })
         }
       }.width('100%').height('100%')
-      .expandSafeArea([SafeAreaType.SYSTEM], this.endOffset > 0 ? [SafeAreaEdge.BOTTOM] : [])
     }
     .mode(NavigationMode.Stack)
     .title('会话', { backgroundColor: $r('app.color.start_window_background') })

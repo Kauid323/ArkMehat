@@ -157,7 +157,6 @@ export struct ConversationList {
     })
     .onScrollStart(() => { this.scrolling = true; })
     .onScrollStop(() => { this.scrolling = false; })
-    .expandSafeArea([SafeAreaType.SYSTEM], this.endOffset > 0 ? [SafeAreaEdge.BOTTOM] : [])
     .divider({ strokeWidth: 0.5, startMargin: 62, color: $r('sys.color.ohos_id_color_list_separator') })
   }
 }

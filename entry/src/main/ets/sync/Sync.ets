@@ -1,4 +1,4 @@
-import type { Conversation, LiveEvent, LiveListener, SessionScope } from 'yhclient';
+import type { ChatMessage, Conversation, LiveEvent, LiveListener, SessionScope } from 'yhclient';
 import { chatKey, ConversationStore } from '../store/ConversationStore';
 import { notifications } from '../notification/NotificationService';
 import { ChatSync } from './ChatSync';
@@ -32,6 +32,13 @@ export class Sync implements LiveListener {
     const state = new ChatSync(this.session, chat, this.conversations, this.onExpired);
     this.chats.set(key, state);
     return state;
+  }
+
+  replySent(chat: Conversation, sent?: ChatMessage): void {
+    if (sent) {
+      this.chats.get(chatKey(chat))?.store.push(sent, 'push_message');
+    }
+    this.conversations.invalidate(chat.chatId);
   }
 
   connected(userId: string): void {
@@ -99,7 +106,8 @@ export class Sync implements LiveListener {
       const chat = known ?? openChat;
       const name = chat?.name || (type === 2 ? '群聊' : (message.nickname || id));
       notifications.notify({
-        chatId: id, chatType: type, name: name, avatarUrl: chat?.avatarUrl || '',
+        chatId: id, chatType: type, name: name,
+        avatarUrl: known?.avatarUrl || openChat?.avatarUrl || (type !== 2 && message.senderId === id ? message.avatarUrl : ''),
         noNotify: chat?.noNotify ?? false, selfId: this.userId, message: message
       }).catch(() => {});
     }

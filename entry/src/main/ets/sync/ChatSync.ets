@@ -134,7 +134,7 @@ export class ChatSync {
   }
 
   // Walk back through contiguous history pages until the target message is in the store.
-  async locate(msgId: string, maxPages: number = 10): Promise<ChatMessage | undefined> {
+  async locate(msgId: string, current: () => boolean, maxPages: number = 10): Promise<ChatMessage | undefined> {
     if (!msgId || !this.session.isActive()) {
       return undefined;
     }
@@ -153,7 +153,7 @@ export class ChatSync {
       }
       visited.add(cursor);
       const messages = await this.page(cursor);
-      if (!this.session.isActive() || !messages.length) {
+      if (!current() || !this.session.isActive() || !messages.length) {
         break;
       }
       this.store.merge(messages, true);

@@ -1,14 +1,28 @@
 import { notificationManager } from '@kit.NotificationKit';
+import { commonEventManager } from '@kit.BasicServicesKit';
+import { util } from '@kit.ArkTS';
 import { wantAgent } from '@kit.AbilityKit';
 import type { Want, WantAgent } from '@kit.AbilityKit';
 import type { common } from '@kit.AbilityKit';
 import type { BusinessError } from '@kit.BasicServicesKit';
 import type { ChatMessage } from 'yhclient';
+import type { image } from '@kit.ImageKit';
+import type { ImageStore } from '../store/ImageStore';
 
 const BUNDLE_NAME: string = 'ark.third.yhchat';
 const ABILITY_NAME: string = 'EntryAbility';
 const GROUP_NAME: string = 'arkmere_messages';
 const MAX_SEEN: number = 300;
+const REPLY_INPUT: string = 'ark_replyText';
+
+type ReplyHandler = (target: NotificationTarget, text: string, selfId: string) => Promise<boolean>;
+
+interface ReplyAction {
+  target: NotificationTarget;
+  selfId: string;
+  nonce: string;
+  open: WantAgent;
+}
 
 export interface NotificationTarget {
   chatId: string;
@@ -91,7 +105,7 @@ function messageSummary(msg: ChatMessage): string {
 
 class NotificationController {
   private context?: common.UIAbilityContext;
-  private foreground: boolean = false;
+  private foreground: boolean = true;
   private activeChatKey: string = '';
   private token: string = '';
   private uploader?: (token: string) => void;
@@ -100,9 +114,112 @@ class NotificationController {
   private asked: boolean = false;
   private slotAdded: boolean = false;
   private readonly seen: Set<string> = new Set();
+  private replyHandler?: ReplyHandler;
+  private subscriber?: commonEventManager.CommonEventSubscriber;
+  private replyEvent: string = '';
+  private readonly replies: Map<number, ReplyAction> = new Map();
+
+  private images?: ImageStore;
+  private readonly preparing: Map<number, string> = new Map();
+
+  async bindSession(images?: ImageStore, handler?: ReplyHandler): Promise<void> {
+    this.images = images;
+    this.preparing.clear();
+    this.replyHandler = handler;
+    this.replies.clear();
+    this.seen.clear();
+    const old = this.subscriber;
+    this.subscriber = undefined;
+    this.replyEvent = '';
+    try {
+      if (old) {
+        commonEventManager.unsubscribe(old);
+      }
+      if (!handler) {
+        return;
+      }
+      const event = BUNDLE_NAME + '.REPLY.' + util.generateRandomUUID();
+      const subscriber = await commonEventManager.createSubscriber({ events: [event] });
+      if (this.replyHandler !== handler) {
+        return;
+      }
+      await commonEventManager.subscribeToEvent(subscriber, (data: commonEventManager.CommonEventData) => {
+        if (data.event === this.replyEvent && data.parameters) {
+          this.receiveReply(data.parameters as Record<string, Object>);
+        }
+      });
+      if (this.replyHandler !== handler) {
+        commonEventManager.unsubscribe(subscriber);
+        return;
+      }
+      this.subscriber = subscriber;
+      this.replyEvent = event;
+    } catch (_error) {
+      // Notifications remain tappable if the device cannot register inline replies.
+    }
+  }
+
+  private async receiveReply(params: Record<string, Object>): Promise<void> {
+    const id = this.paramNumber(params, 'ark_replyId');
+    const action = this.replies.get(id);
+    const handler = this.replyHandler;
+    if (!handler || !action || action.nonce !== params['ark_replyNonce']) {
+      return;
+    }
+    this.replies.delete(id);
+    const input = params[REPLY_INPUT];
+    const text = typeof input === 'string' ? input.trim() : '';
+    try {
+      if (text && await handler(action.target, text, action.selfId)) {
+        return;
+      }
+    } catch (_error) {
+      // Never retry automatically when the delivery result is uncertain.
+    }
+    if (this.foreground || handler !== this.replyHandler) {
+      return;
+    }
+    const reason = text ? '快捷回复未确认，请打开会话查看' : '未收到回复内容，请打开会话回复';
+    await this.publishBackground(id + 1000000000, {
+      id: id + 1000000000,
+      overlayIcon: this.images?.cachedAvatar(action.target.avatarUrl),
+      notificationSlotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
+      content: {
+        notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
+        normal: { title: action.target.name || '快捷回复', text: reason }
+      },
+      wantAgent: action.open,
+      tapDismissed: true
+    }, handler);
+  }
+
+  private async replyButton(id: number, target: NotificationTarget, selfId: string, open: WantAgent):
+    Promise<notificationManager.NotificationActionButton | undefined> {
+    const event = this.replyEvent;
+    if (!event) {
+      return undefined;
+    }
+    try {
+      const nonce = util.generateRandomUUID();
+      const agent = await wantAgent.getWantAgent({
+        wants: [{ action: event, bundleName: BUNDLE_NAME, parameters: { ark_replyId: id, ark_replyNonce: nonce } }],
+        actionType: wantAgent.OperationType.SEND_COMMON_EVENT,
+        requestCode: id,
+        actionFlags: [wantAgent.WantAgentFlags.CANCEL_PRESENT_FLAG, wantAgent.WantAgentFlags.ONE_TIME_FLAG]
+      });
+      if (event !== this.replyEvent) {
+        return undefined;
+      }
+      this.replies.set(id, { target: target, selfId: selfId, nonce: nonce, open: open });
+      return { title: '回复', wantAgent: agent, userInput: { inputKey: REPLY_INPUT } };
+    } catch (_error) {
+      return undefined;
+    }
+  }
 
   initialize(context: common.UIAbilityContext): void {
     this.context = context;
+    this.foreground = true;
     if (!this.slotAdded) {
       this.slotAdded = true;
       notificationManager.addSlot(notificationManager.SlotType.SOCIAL_COMMUNICATION)
@@ -136,6 +253,9 @@ class NotificationController {
 
   setForeground(value: boolean): void {
     this.foreground = value;
+    if (value) {
+      this.preparing.clear();
+    }
     if (value) {
       if (this.activeChatKey) {
         this.cancelKey(this.activeChatKey);
@@ -263,18 +383,47 @@ class NotificationController {
   }
 
   private cancelId(id: number): void {
+    this.preparing.delete(id);
+    this.replies.delete(id);
+    notificationManager.cancel(id + 1000000000).catch((_error: BusinessError) => {});
     notificationManager.cancel(id).catch((_error: BusinessError) => {
       // Nothing to cancel.
     });
   }
 
   cancelAll(): void {
+    this.preparing.clear();
+    this.replies.clear();
     notificationManager.cancelAll().catch((_error: BusinessError) => {
       // Nothing to cancel.
     });
   }
 
+  private async conversationIcon(url: string): Promise<image.PixelMap | undefined> {
+    const images = this.images;
+    const context = this.context;
+    if (!url || !images || !context) {
+      return undefined;
+    }
+    const cached = images.cachedAvatar(url);
+    if (cached) {
+      return cached;
+    }
+    // A slow download can warm the shared cache without delaying the alert indefinitely.
+    return new Promise<image.PixelMap | undefined>((resolve) => {
+      const timer = setTimeout(() => { resolve(undefined); }, 800);
+      images.avatar(context.cacheDir, url).then((photo: image.PixelMap | undefined) => {
+        clearTimeout(timer);
+        resolve(photo);
+      }).catch(() => {
+        clearTimeout(timer);
+        resolve(undefined);
+      });
+    });
+  }
+
   async notify(payload: NotifyPayload): Promise<void> {
+    const handler = this.replyHandler;
     const msg = payload.message;
     if (!this.context || payload.noNotify || !msg || msg.recalled || msg.position === 'center' ||
       msg.contentType === 9) {
@@ -284,21 +433,33 @@ class NotificationController {
       return;
     }
     const key = payload.chatType + ':' + payload.chatId;
-    if (this.foreground && this.activeChatKey === key) {
-      return;
-    }
     const dedup = msg.msgId ? 'm:' + msg.msgId : key + ':' + msg.sendTime + ':' + msg.senderId + ':' + msg.text;
     if (this.seen.has(dedup)) {
       return;
     }
     this.remember(dedup);
-    let enabled = false;
-    try {
-      enabled = await notificationManager.isNotificationEnabled();
-    } catch (_error) {
+    if (this.foreground) {
       return;
     }
-    if (!enabled || (this.foreground && this.activeChatKey === key)) {
+    const id = this.conversationId(payload.chatType, payload.chatId);
+    this.preparing.set(id, dedup);
+    let icon: image.PixelMap | undefined = undefined;
+    try {
+      if (!await notificationManager.isNotificationEnabled() || this.preparing.get(id) !== dedup) {
+        return;
+      }
+      icon = await this.conversationIcon(payload.avatarUrl);
+      if (this.preparing.get(id) !== dedup) {
+        return;
+      }
+    } catch (_error) {
+      return;
+    } finally {
+      if (this.preparing.get(id) === dedup) {
+        this.preparing.delete(id);
+      }
+    }
+    if (handler !== this.replyHandler || this.foreground) {
       return;
     }
     const title = normalizeText(payload.name || (payload.chatType === 2 ? '群聊' : msg.nickname || payload.chatId), 60) ||
@@ -306,7 +467,6 @@ class NotificationController {
     const summary = normalizeText(messageSummary(msg), 240) || '新消息';
     const text = payload.chatType === 2 ?
       normalizeText((msg.nickname || msg.senderId || '群成员') + ': ' + summary, 240) : summary;
-    const id = this.conversationId(payload.chatType, payload.chatId);
     let agent: WantAgent | undefined = undefined;
     try {
       const want: Want = {
@@ -329,11 +489,12 @@ class NotificationController {
     } catch (_error) {
       agent = undefined;
     }
-    if (this.foreground && this.activeChatKey === key) {
+    if (handler !== this.replyHandler || this.foreground) {
       return;
     }
     const request: notificationManager.NotificationRequest = {
       id: id,
+      overlayIcon: icon,
       notificationSlotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
       content: {
         notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
@@ -345,14 +506,38 @@ class NotificationController {
     };
     if (agent) {
       request.wantAgent = agent;
+      const button = await this.replyButton(id, {
+        chatId: payload.chatId, chatType: payload.chatType, name: payload.name,
+        avatarUrl: payload.avatarUrl, msgId: msg.msgId || ''
+      }, payload.selfId, agent);
+      if (button) {
+        request.actionButtons = [button];
+      }
+    }
+    await this.publishBackground(id, request, handler);
+  }
+
+  private async publishBackground(id: number, request: notificationManager.NotificationRequest,
+    handler?: ReplyHandler): Promise<void> {
+    if (this.foreground || handler !== this.replyHandler) {
+      return;
     }
     try {
       await notificationManager.publish(request);
-      if (this.foreground && this.activeChatKey === key) {
-        this.cancelId(id);
-      }
     } catch (_error) {
-      // Permission may have been revoked; keep messaging unaffected.
+      if (request.overlayIcon && !this.foreground && handler === this.replyHandler) {
+        request.overlayIcon = undefined;
+        await this.publishBackground(id, request, handler);
+      } else if (request.actionButtons && !this.foreground && handler === this.replyHandler) {
+        request.actionButtons = undefined;
+        await this.publishBackground(id, request, handler);
+      }
+      return;
+    }
+    // The ability may have returned to the foreground while the system was publishing.
+    if (this.foreground || handler !== this.replyHandler) {
+      this.replies.delete(id);
+      notificationManager.cancel(id).catch((_error: BusinessError) => {});
     }
   }
 

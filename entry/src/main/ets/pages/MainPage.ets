@@ -1,4 +1,4 @@
-import { Motion } from '../components/Motion';
+import { HdsTabs, HdsTabsFloatingStyle, hdsMaterial } from '@kit.UIDesignKit';
 import { ContactsTab } from '../components/ContactsTab';
 import { DiscoverTab } from '../components/DiscoverTab';
 import type { Conversation, SessionScope } from 'yhclient';
@@ -10,7 +10,7 @@ import { ChatPage } from './ChatPage';
 import type { ChatViewModel } from '../viewmodel/ChatViewModel';
 import type { DetailTarget } from '../viewmodel/DetailViewModel';
 
-const BAR_HEIGHT: number = 48;
+const FLOATING_HEIGHT: number = 56;
 const BAR_GAP: number = 14;
 
 @ComponentV2
@@ -25,7 +25,6 @@ export struct MainPage {
   @Param activeChat: ChatViewModel | undefined = undefined;
   @Local splitWidth: number = 0;
   @Consumer() statusInset: number = 0;
-  @Local selected: number = 0;
   @Consumer() bottomInset: number = 0;
   @Local floating: boolean = false;
   @Local saveError: boolean = false;
@@ -44,7 +43,7 @@ export struct MainPage {
   }
 
   private async setFloating(value: boolean): Promise<void> {
-    Motion.change(this.getUIContext(), () => { this.floating = value; });
+    this.floating = value;
     this.saveError = !this.settings;
     if (this.settings) {
       try {
@@ -56,64 +55,69 @@ export struct MainPage {
     }
   }
 
-  private tabs: TabsController = new TabsController();
+  @Computed
+  get barGap(): number {
+    return Math.max(this.bottomInset, BAR_GAP);
+  }
 
-  @Builder
-  tabIcon(index: number, label: string, icon: Resource) {
-    Column({ space: 2 }) {
-      Image(icon).width(22).height(22).objectFit(ImageFit.Contain).draggable(false)
-        .fillColor(this.selected === index ? $r('sys.color.ohos_id_color_activated') : $r('sys.color.ohos_id_color_text_secondary'))
-      Text(label).height(15).lineHeight(15).fontSize(11).maxFontScale(1.25).maxLines(1)
-        .fontColor(this.selected === index ? $r('sys.color.ohos_id_color_activated') : $r('sys.color.ohos_id_color_text_secondary'))
-    }.layoutWeight(1).height(BAR_HEIGHT).alignItems(HorizontalAlign.Center).justifyContent(FlexAlign.Center)
-    .accessibilityGroup(true).accessibilityText(label + (this.selected === index ? '，已选中' : ''))
-    .onClick(() => { this.tabs.changeIndex(index); })
+  @Computed
+  get endOffset(): number {
+    return this.floating ? FLOATING_HEIGHT + this.barGap + 8 : 0;
+  }
+
+  @Computed
+  get floatingStyle(): HdsTabsFloatingStyle | undefined {
+    if (!this.floating) {
+      return undefined;
+    }
+    return {
+      barBottomMargin: this.barGap,
+      gradientMask: { maskColor: Color.Transparent },
+      systemMaterialEffect: {
+        materialType: hdsMaterial.MaterialType.IMMERSIVE,
+        materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE
+      }
+    };
   }
 
   build() {
     Row() {
-      Column() {
-        Tabs({ controller: this.tabs }) {
-          TabContent() {
-            ConversationTab({ viewModel: this.viewModel, onOpen: this.onOpen, onDetail: this.onDetail })
-          }
-          TabContent() {
-            ContactsTab({ session: this.session, onDetail: this.onDetail,
-              onOpen: this.onOpen, onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
-          }
-          TabContent() {
-            DiscoverTab({ session: this.session, lake: false, onDetail: this.onDetail,
-              onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
-          }
-          TabContent() {
-            DiscoverTab({ session: this.session, lake: true, onDetail: this.onDetail,
-              onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
-          }
-          TabContent() {
-            ProfileTab({
-              session: this.session,
-              floating: this.floating,
-              saveError: this.saveError,
-              onStyleChange: (value: boolean) => { this.setFloating(value); },
-              onSignOut: this.onSignOut
-            })
-          }
-        }
-        .barHeight(0).scrollable(false).animationDuration(0).width('100%').layoutWeight(1)
-        .onChange((index: number) => { this.selected = index; })
-        Row() {
-          this.tabIcon(0, '会话', $r('app.media.tab_chats'))
-          this.tabIcon(1, '联系人', $r('app.media.tab_contacts'))
-          this.tabIcon(2, '社区', $r('app.media.tab_community'))
-          this.tabIcon(3, '湖畔', $r('app.media.tab_lake'))
-          this.tabIcon(4, '我的', $r('app.media.tab_profile'))
-        }.width(this.floating ? '92%' : '100%').height(BAR_HEIGHT)
-        .backgroundColor(this.floating ? $r('app.color.profile_card') : Color.Transparent)
-        .borderRadius(this.floating ? BAR_HEIGHT / 2 : 0)
+      HdsTabs({ barPosition: BarPosition.End }) {
+        TabContent() {
+          ConversationTab({ endOffset: this.endOffset, viewModel: this.viewModel, onOpen: this.onOpen, onDetail: this.onDetail })
+        }.tabBar(new BottomTabBarStyle($r('app.media.tab_chats'), '会话'))
+        TabContent() {
+          ContactsTab({ endOffset: this.endOffset, session: this.session, onDetail: this.onDetail,
+            onOpen: this.onOpen, onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
+        }.tabBar(new BottomTabBarStyle($r('app.media.tab_contacts'), '联系人'))
+        TabContent() {
+          DiscoverTab({ endOffset: this.endOffset, session: this.session, lake: false, onDetail: this.onDetail,
+            onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
+        }.tabBar(new BottomTabBarStyle($r('app.media.tab_community'), '社区'))
+        TabContent() {
+          DiscoverTab({ endOffset: this.endOffset, session: this.session, lake: true, onDetail: this.onDetail,
+            onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
+        }.tabBar(new BottomTabBarStyle($r('app.media.tab_lake'), '湖畔'))
+        TabContent() {
+          ProfileTab({
+            endOffset: this.endOffset,
+            session: this.session,
+            floating: this.floating,
+            saveError: this.saveError,
+            onStyleChange: (value: boolean) => { this.setFloating(value); },
+            onSignOut: this.onSignOut
+          })
+        }.tabBar(new BottomTabBarStyle($r('app.media.tab_profile'), '我的'))
       }
+      .vertical(false)
+      .scrollable(false)
+      .animationDuration(0)
+      .barOverlap(this.floating)
+      .barBackgroundBlurStyle(BlurStyle.NONE)
+      .barFloatingStyle(this.floatingStyle)
       .width(this.wideLayout ? (this.splitWidth >= 900 ? 380 : 320) : '100%').height(LayoutPolicy.matchParent)
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.BOTTOM])
-      .padding({ top: this.statusInset, bottom: Math.max(this.bottomInset, BAR_GAP) })
+      .padding({ top: this.statusInset, bottom: this.floating ? 0 : this.barGap })
       .backgroundColor($r('app.color.start_window_background'))
       if (this.wideLayout) {
         Divider().vertical(true).strokeWidth(1).color($r('sys.color.ohos_id_color_list_separator'))

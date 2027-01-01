@@ -1,5 +1,19 @@
 import type { LakesideListResultListItem } from 'yhclient';
 
+export const LAKE_TITLES: string[] = ['推荐', '群聊', '文章', '产品'];
+
+@ObservedV2
+export class LakeSection {
+  readonly tab: number;
+  @Trace items: LakesideListResultListItem[] = [];
+  @Trace loading: boolean = false;
+  @Trace error: string = '';
+
+  constructor(tab: number) {
+    this.tab = tab;
+  }
+}
+
 export class LakeSource implements IDataSource {
   private items: LakesideListResultListItem[] = [];
   private ids: Set<string> = new Set<string>();

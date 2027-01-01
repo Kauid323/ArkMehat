@@ -2,6 +2,8 @@ import { conversation } from '../viewmodel/Actions';
 import type { common } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { Sync } from '../sync/Sync';
+import { MessageSender } from '../store/MessageSender';
+import { Delivery, MessageStore } from '../store/MessageStore';
 import { deviceId } from '../store/Installation';
 import { fileTransfer } from '../store/FileTransfer';
 import { notifications } from '../notification/NotificationService';
@@ -12,7 +14,7 @@ import { DetailViewModel } from '../viewmodel/DetailViewModel';
 import type { DetailTarget } from '../viewmodel/DetailViewModel';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
 import { ImageStore } from '../store/ImageStore';
-import { SessionFactory } from 'yhclient';
+import { ApiError, ApiErrorKind, SessionFactory } from 'yhclient';
 import type { Conversation, SessionScope } from 'yhclient';
 import { LoginPage } from './LoginPage';
 import { MainPage } from './MainPage';
@@ -122,6 +124,28 @@ struct Index {
       }
     });
     this.sync = sync;
+    notifications.bindSession(this.images, async (target: NotificationTarget, text: string, selfId: string): Promise<boolean> => {
+      if (this.sync !== sync || this.signingOut || !session.isActive()) {
+        return false;
+      }
+      const chat = conversation(target.chatId, target.chatType, target.name, target.avatarUrl);
+      // Keep the editor's draft, pending attachment and retry state independent of notification sends.
+      const outgoing = new MessageStore();
+      outgoing.draft = text;
+      try {
+        await new MessageSender(session, chat, outgoing).send(selfId);
+      } catch (error) {
+        if (this.sync === sync && error instanceof ApiError && error.kind === ApiErrorKind.Auth) {
+          sync.expired();
+        }
+        return false;
+      }
+      if (this.sync !== sync || !session.isActive() || outgoing.delivery !== Delivery.Sent) {
+        return false;
+      }
+      sync.replySent(chat, outgoing.items[0]);
+      return true;
+    });
     this.conversations = new ConversationViewModel(sync.conversations);
     deviceId(this.getUIContext()).then((id: string) => {
       if (this.session === session && session.isActive()) {
@@ -152,6 +176,7 @@ struct Index {
   private detach(): void {
     fileTransfer.reset();
     notifications.bindUploader(undefined);
+    notifications.bindSession(undefined);
     notifications.clearActive();
     this.sync?.dispose();
     this.sync = undefined;

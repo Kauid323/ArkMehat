@@ -141,7 +141,7 @@ export struct ProfileTab {
           if (this.message) {
             Text(this.message).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning'))
           }
-        }.width('100%').padding(16).enabled(!this.saving)
+        }.width('100%').padding({ left: 16, right: 16, top: 16, bottom: 16 + this.endOffset }).enabled(!this.saving)
       }.height('100%').width('100%').align(Alignment.Top)
     }.title(name).backgroundColor($r('app.color.start_window_background'))
   }

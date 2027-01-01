@@ -65,7 +65,6 @@ export struct ChatPage {
   private scrolling: boolean = false;
   private firstVisible: number = -1;
   private pendingFocus: string = '';
-  private handledFocusTick: number = 0;
   private locating: boolean = false;
   private focusTimer: number = -1;
 
@@ -93,6 +92,13 @@ export struct ChatPage {
   }
 
   aboutToDisappear(): void {
+    this.pendingFocus = '';
+    this.focusId = '';
+    this.initialPosition = true;
+    this.firstVisible = -1;
+    this.awayFromEnd = false;
+    this.hasNew = false;
+    this.model.clearPosition();
     notifications.clearActiveChat(this.model.chat.chatType, this.model.chat.chatId);
     this.model.store.onLive = undefined;
     this.model.store.onLocalSend = undefined;
@@ -109,19 +115,24 @@ export struct ChatPage {
 
   @Monitor('model.focusTick')
   onFocusTick(): void {
-    this.applyFocusRequest();
+    if (this.visible && this.active) {
+      this.applyFocusRequest();
+    }
+  }
+
+  @Monitor('model.loading')
+  onLoadingChanged(): void {
+    if (this.active && !this.model.loading) {
+      this.positionInitial();
+    }
   }
 
   private applyFocusRequest(): void {
-    const tick = this.model.focusTick;
-    if (tick === this.handledFocusTick) {
-      return;
-    }
-    this.handledFocusTick = tick;
-    const msgId = this.model.focusMsgId;
+    const msgId = this.model.takeFocus();
     if (!msgId) {
       return;
     }
+    clearTimeout(this.focusTimer);
     this.pendingFocus = msgId;
     this.focusId = msgId;
     if (this.visible && this.mounted && !this.model.loading) {
@@ -275,8 +286,11 @@ export struct ChatPage {
         index = this.model.store.items.findIndex(item => item.msgId === target);
       }
     }
-    if (!this.active) {
+    if (!this.active || this.pendingFocus !== target) {
       this.locating = false;
+      if (this.active && this.pendingFocus) {
+        this.locatePending();
+      }
       return;
     }
     if (index >= 0) {

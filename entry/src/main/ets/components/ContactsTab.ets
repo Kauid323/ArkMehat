@@ -1,3 +1,4 @@
+import { UIUtils } from '@kit.ArkUI';
 import { i18n } from '@kit.LocalizationKit';
 import { ContactEntry, ContactIndex, sortContacts } from '../viewmodel/ContactIndex';
 import { SegmentBar } from './SegmentBar';
@@ -21,6 +22,7 @@ export struct ContactsTab {
   @Event onOpen: (item: Conversation) => void = () => {};
   @Local contacts: ContactEntry[] = [];
   @Local category: number = 0;
+  @Local slideOffset: number = 0;
   @Local selectedLetter: number = 0;
   private paths: NavPathStack = new NavPathStack();
   private scroller: ListScroller = new ListScroller();
@@ -70,6 +72,18 @@ export struct ContactsTab {
     }
   }
 
+  private selectCategory(index: number): void {
+    const offset = index > this.category ? 14 : -14;
+    UIUtils.applySync(() => {
+      this.category = index;
+      this.slideOffset = offset;
+    });
+    this.resetPosition();
+    this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+      UIUtils.applySync(() => { this.slideOffset = 0; });
+    });
+  }
+
   private resetPosition(): void {
     this.selectedLetter = 0;
     this.scroller.scrollEdge(Edge.Top);
@@ -78,7 +92,7 @@ export struct ContactsTab {
   @Builder
   tools(name: string) {
     NavDestination() {
-      ContactTools({ session: this.session, mode: name === '全局搜索' ? 2 : 1, onDetail: this.onDetail,
+      ContactTools({ endOffset: this.endOffset, session: this.session, mode: name === '全局搜索' ? 2 : 1, onDetail: this.onDetail,
         onExpired: this.onExpired, onChanged: () => { this.load(); } })
     }.title(name).backgroundColor($r('app.color.start_window_background'))
   }
@@ -123,7 +137,8 @@ export struct ContactsTab {
       })
       if (this.directory.letters.length > 1) {
         AlphabetIndexer({ arrayValue: this.directory.letters, selected: this.selectedLetter })
-          .height('100%').itemSize(18).autoCollapse(true).usingPopup(true)
+          .height(`calc(100% - ${this.endOffset}vp)`).alignSelf(ItemAlign.Start)
+          .itemSize(18).autoCollapse(true).usingPopup(true)
           .selected(this.selectedLetter).alignStyle(IndexerAlign.Right)
           .onSelect((index: number) => {
             if (index >= 0 && index < this.directory.starts.length) {
@@ -155,20 +170,23 @@ export struct ContactsTab {
         Search({ value: this.query, placeholder: '搜索名称或云湖 ID' })
           .onChange((value: string) => { this.query = value; this.resetPosition(); })
         SegmentBar({ labels: ['全部', '用户', '群聊', '机器人'], selected: this.category,
-          onSelect: (index: number) => { this.category = index; this.resetPosition(); } })
+          onSelect: (index: number) => { this.selectCategory(index); } })
         if (this.error) {
           Row() {
             Text(this.error).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning')).layoutWeight(1)
             ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试加载通讯录' }).onClick(() => { this.load(); })
           }
         }
-        if (this.directory.rows.length) {
-          this.addressBook()
-        } else if (this.busy) {
-          LoadingRows({ label: '正在加载联系人' })
-        } else if (!this.error) {
-          Text(this.query.trim() ? '暂无匹配结果' : '暂无联系人').opacity(0.6).margin({ top: 40 })
-        }
+        Column() {
+          if (this.directory.rows.length) {
+            this.addressBook()
+          } else if (this.busy) {
+            LoadingRows({ label: '正在加载联系人' })
+          } else if (!this.error) {
+            Text(this.query.trim() ? '暂无匹配结果' : '暂无联系人').opacity(0.6).margin({ top: 40 })
+          }
+        }.width('100%').layoutWeight(1)
+        .translate({ x: this.slideOffset }).opacity(this.slideOffset === 0 ? 1 : 0.55)
       }.height('100%').padding({ left: 16, right: 16 })
     }.title('联系人').navDestination(this.tools)
     .menus(this.titleActions)

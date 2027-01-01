@@ -11,6 +11,7 @@ export class ConversationStore {
   @Trace loading: boolean = false;
   @Trace message: string = '';
   @Trace reconnecting: boolean = false;
+  onRefresh?: (apply: () => void) => void;
   private readonly session: SessionScope;
   private readonly expired: () => void;
   private readonly dirty: Set<string> = new Set();
@@ -26,6 +27,7 @@ export class ConversationStore {
 
   dispose(): void {
     clearTimeout(this.timer);
+    this.onRefresh = undefined;
     this.dirty.clear();
   }
 
@@ -61,6 +63,15 @@ export class ConversationStore {
       }
     }
     return false;
+  }
+
+  private publish(items: Conversation[], initial: boolean): void {
+    // Initial pages populate incrementally. Only animate a refresh of an existing list.
+    if (!initial && this.onRefresh) {
+      this.onRefresh(() => { this.items = items; });
+    } else {
+      this.items = items;
+    }
   }
 
   async refresh(all: boolean = true): Promise<void> {
@@ -101,13 +112,13 @@ export class ConversationStore {
         const end = items.length === before || (result.total > 0 ? items.length >= result.total :
           result.conversations.length < 30);
         if (end) {
-          this.items = items;
+          this.publish(items, initial);
           this.complete = true;
           break;
         }
         if (!full && wanted.size === 0) {
           // Preserve the untouched tail, including its scroll anchor, during a live update.
-          this.items = items.concat(this.items.filter(item => !seen.has(chatKey(item))));
+          this.publish(items.concat(this.items.filter(item => !seen.has(chatKey(item)))), initial);
           break;
         }
         if (initial) {

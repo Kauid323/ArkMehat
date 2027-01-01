@@ -43,7 +43,7 @@ export struct ConversationTab {
             .padding({ left: 14, right: 14, top: 4, bottom: 4 })
         }
         if (this.viewModel.conversations.length > 0) {
-          ConversationList({ conversations: this.viewModel.conversations, endOffset: this.endOffset, onOpen: this.onOpen }).layoutWeight(1)
+          ConversationList({ viewModel: this.viewModel, endOffset: this.endOffset, onOpen: this.onOpen }).layoutWeight(1)
         } else {
           Column() {
             if (this.viewModel.store.message) {

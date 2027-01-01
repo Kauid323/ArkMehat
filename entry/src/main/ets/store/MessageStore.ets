@@ -1,7 +1,7 @@
 import type { ChatMessage, SentAttachment } from 'yhclient';
 
 @ObservedV2
-export class PendingMedia {
+export class PendingMessage {
   readonly uri: string;
   readonly row: ChatMessage;
   @Trace percent: number = -1;
@@ -38,7 +38,7 @@ export class MessageStore {
   @Trace hasEarlier: boolean = true;
   outgoingId: string = '';
   outgoingText: string = '';
-  @Trace pendingMedia?: PendingMedia;
+  @Trace pendingMessage?: PendingMessage;
   @Trace outgoingAttachment?: SentAttachment;
 
   onLive?: () => void;
@@ -46,7 +46,7 @@ export class MessageStore {
   private blocked: Set<string> = new Set();
 
   find(id: string): ChatMessage | undefined {
-    return id ? this.items.find(item => item.msgId !== this.pendingMedia?.row.msgId && item.msgId === id) : undefined;
+    return id ? this.items.find(item => item.msgId !== this.pendingMessage?.row.msgId && item.msgId === id) : undefined;
   }
 
   appendStream(id: string, delta: string): void {
@@ -110,24 +110,30 @@ export class MessageStore {
     }
   }
 
-  beginMedia(selfId: string, msgId: string, uri: string, type: number, name: string): PendingMedia {
+  beginText(selfId: string): void {
+    const row = this.localRow(selfId, this.outgoingId, 0);
+    this.pendingMessage = new PendingMessage('', row);
+    this.insert(() => { this.items.push(row); }, true);
+  }
+
+  beginMedia(selfId: string, msgId: string, uri: string, type: number, name: string): PendingMessage {
     const row = this.localRow(selfId, msgId, 0);
     row.contentType = type;
     row.text = name;
-    const pending = new PendingMedia(uri, row);
-    this.pendingMedia = pending;
+    const pending = new PendingMessage(uri, row);
+    this.pendingMessage = pending;
     this.insert(() => { this.items.push(row); }, true);
     return pending;
   }
 
   removePending(): void {
-    const pending = this.pendingMedia;
+    const pending = this.pendingMessage;
     if (pending) {
       const index = this.items.findIndex(item => item.msgId === pending.row.msgId);
       if (index >= 0) {
         this.items.splice(index, 1);
       }
-      this.pendingMedia = undefined;
+      this.pendingMessage = undefined;
     }
   }
 
@@ -158,14 +164,14 @@ export class MessageStore {
         this.outgoingAttachment.type === 4 ? '[文件] ' + this.outgoingAttachment.name : '[视频]') : this.outgoingText,
       imageUrl: this.outgoingAttachment?.imageUrl ?? '',
       imageWidth: this.outgoingAttachment?.width ?? 0, imageHeight: this.outgoingAttachment?.height ?? 0,
-      quote: '', sendTime: Date.now(), updateTime: 0,
+      quote: '', sendTime: this.pendingMessage?.row.sendTime ?? Date.now(), updateTime: 0,
       edited: false, recalled: false
     };
     return sent;
   }
 
   cursor(): string {
-    return this.items.find((item: ChatMessage) => item.msgId !== this.pendingMedia?.row.msgId && !!item.msgId)?.msgId ?? '';
+    return this.items.find((item: ChatMessage) => item.msgId !== this.pendingMessage?.row.msgId && !!item.msgId)?.msgId ?? '';
   }
 
   // The server can return either order, overlap a previous page, or repeat it entirely.
@@ -191,8 +197,8 @@ export class MessageStore {
         item.quote = '';
         item.position = 'center';
       }
-      if (old && old.msgId === this.pendingMedia?.row.msgId) {
-        this.pendingMedia = undefined;
+      if (old && old.msgId === this.pendingMessage?.row.msgId) {
+        this.pendingMessage = undefined;
       } else if (old) {
         if (old.recalled || (!item.recalled && !this.blocked.has(item.msgId) &&
           (old.updateTime > item.updateTime || (old.edited && !item.edited)))) {
@@ -208,7 +214,7 @@ export class MessageStore {
       }
       add(item);
     }
-    if (this.delivery !== Delivery.Sending && this.outgoingId && !this.pendingMedia && byId.has(`id:${this.outgoingId}`)) {
+    if (this.delivery !== Delivery.Sending && this.outgoingId && !this.pendingMessage && byId.has(`id:${this.outgoingId}`)) {
       this.confirm();
     }
     // A disjoint older page only needs a page-sized sort and one observable mutation.
@@ -259,6 +265,9 @@ export class MessageStore {
   }
 
   fail(status: Delivery, reason: string): void {
+    if (!this.outgoingAttachment) {
+      this.removePending();
+    }
     this.delivery = status;
     this.sendError = reason;
     if (!this.draft) {

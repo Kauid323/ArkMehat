@@ -1,5 +1,5 @@
 import type { ChatMessage } from 'yhclient';
-import { PendingMedia } from '../store/MessageStore';
+import { PendingMessage } from '../store/MessageStore';
 import { UploadPreview } from './UploadPreview';
 import { Avatar } from './Avatar';
 import { ChatImage } from './ChatImage';
@@ -10,7 +10,7 @@ export struct MessageRow {
   @Require @Param selfId: string;
   @Param groupChat: boolean = false;
   @Param showTime: boolean = false;
-  @Param pending: PendingMedia | undefined = undefined;
+  @Param pending: PendingMessage | undefined = undefined;
   @Param failed: boolean = false;
   @Event onImage: (item: ChatMessage) => void = () => {};
   @Event onSender: (item: ChatMessage) => void = () => {};
@@ -63,7 +63,7 @@ export struct MessageRow {
             .fontColor(this.rightSide ? Color.White : $r('sys.color.ohos_id_color_text_primary'))
             .padding({ left: 7 }).borderWidth({ left: 2 }).borderColor(this.rightSide ? '#AAFFFFFF' : '#808A93A8')
         }
-        if (this.pending) {
+        if (this.pending && this.pending.uri) {
           UploadPreview({ pending: this.pending, failed: this.failed })
         } else if (this.item.imageUrl) {
           Stack() {
@@ -73,7 +73,7 @@ export struct MessageRow {
           Text(this.item.text).fontSize(15).copyOption(CopyOptions.LocalDevice).wordBreak(WordBreak.BREAK_WORD)
             .fontColor(this.rightSide ? Color.White : $r('sys.color.ohos_id_color_text_primary'))
         }
-      }.alignItems(HorizontalAlign.Start).padding(this.pending || (this.item.imageUrl && !this.item.quote) ? 0 : { left: 9, right: 9, top: 5, bottom: 5 })
+      }.alignItems(HorizontalAlign.Start).padding(this.pending?.uri || (this.item.imageUrl && !this.item.quote) ? 0 : { left: 9, right: 9, top: 5, bottom: 5 })
       .borderRadius({ topLeft: this.rightSide ? 12 : 4, topRight: this.rightSide ? 4 : 12, bottomLeft: 12, bottomRight: 12 })
       .backgroundColor(this.item.imageUrl && !this.item.quote ? '#128995AD' : this.rightSide ? '#315ECF' : $r('app.color.profile_card'))
       if (this.item.edited) {
@@ -94,6 +94,9 @@ export struct MessageRow {
         Row({ space: 6 }) {
           if (!this.rightSide) {
             this.avatar()
+          }
+          if (this.pending && !this.pending.uri) {
+            LoadingProgress().width(16).height(16).color('#8995AD').margin({ top: 8 }).accessibilityText('发送中')
           }
           this.bubble()
           if (this.rightSide) {

@@ -2,6 +2,7 @@ import { BlurStrategy, HdsNavDestination, ScrollEffectType, hdsEffect, hdsMateri
 import { uiMaterial } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import type { ChatMessage } from 'yhclient';
+import { PlusButton } from '../components/PlusButton';
 import { MessageRow } from '../components/MessageRow';
 import { HISTORY_PAGE_SIZE } from '../sync/ChatSync';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
@@ -158,7 +159,7 @@ export struct ChatPage {
           .each((row: RepeatItem<ChatMessage>) => {
             ListItem() {
               MessageRow({ item: row.item, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
-                pending: this.model.store.pendingMedia?.row.msgId === row.item.msgId ? this.model.store.pendingMedia : undefined,
+                pending: this.model.store.pendingMessage?.row.msgId === row.item.msgId ? this.model.store.pendingMessage : undefined,
                 failed: !!this.model.store.sendError && row.item.msgId === this.model.store.outgoingId,
                 showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.onImage(messageKey(item)); },
                 onSender: (item: ChatMessage) => {
@@ -301,9 +302,7 @@ export struct ChatPage {
   @Builder
   composerAction() {
     Stack() {
-      if (this.model.preparing || this.model.store.delivery === Delivery.Sending) {
-        LoadingProgress().width(22).height(22).accessibilityText(this.model.preparing ? '正在准备和上传附件' : '发送中')
-      } else if (this.model.store.draft.trim().length > 0) {
+      if (this.model.store.draft.trim().length > 0) {
         Button({ type: ButtonType.Circle }) {
           if (this.model.store.sendError && this.model.store.draft === this.model.store.outgoingText) {
             Text('重试').fontSize(12).fontColor(Color.White)
@@ -312,20 +311,16 @@ export struct ChatPage {
           }
         }.width(36).height(36).padding(0).backgroundColor('#315ECF')
         .accessibilityText(this.model.store.sendError && this.model.store.draft === this.model.store.outgoingText ? '重试' : '发送')
-        .enabled(!this.model.loading && !this.model.store.outgoingAttachment)
+        .enabled(!this.model.loading && !this.model.preparing && this.model.store.delivery !== Delivery.Sending &&
+          !this.model.store.outgoingAttachment)
         .focusOnTouch(false)
         .onClick(() => { this.submit(); })
         .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.65, y: 0.65 }))
           .combine(TransitionEffect.translate({ y: 5 })).animation({ duration: 180, curve: Curve.EaseOut }))
       } else {
-        Button({ type: ButtonType.Circle }) {
-          SymbolGlyph($r('sys.symbol.plus')).fontSize(22).fontWeight(FontWeight.Medium)
-            .fontColor([$r('sys.color.ohos_id_color_text_primary')])
-        }.width(36).height(36).padding(0).backgroundColor(Color.Transparent)
-        .accessibilityText(this.drawerOpen ? '收起附件' : '展开附件')
+        PlusButton({ label: this.drawerOpen ? '收起附件' : '展开附件', expanded: this.drawerOpen })
         .enabled(!this.model.store.outgoingAttachment)
-        .rotate({ angle: this.drawerOpen ? 45 : 0 })
-        .focusOnTouch(false).onClick(() => { this.setDrawer(!this.drawerOpen); })
+        .onClick(() => { this.setDrawer(!this.drawerOpen); })
         .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.7, y: 0.7 }))
           .combine(TransitionEffect.rotate({ z: 1, angle: 45 })).animation({ duration: 180, curve: Curve.EaseOut }))
       }

@@ -44,7 +44,7 @@ export class MessageSender {
     if (!reuse) {
       state.outgoingAttachment = attachment;
       state.outgoingText = attachment ? '' : state.draft;
-      state.outgoingId = state.pendingMedia?.row.msgId ?? util.generateRandomUUID().replace(/-/g, '');
+      state.outgoingId = state.pendingMessage?.row.msgId ?? util.generateRandomUUID().replace(/-/g, '');
       state.delivery = Delivery.Pending;
     }
     state.delivery = Delivery.Sending;
@@ -52,6 +52,7 @@ export class MessageSender {
     // The request owns outgoingText; the editor now belongs to the next message.
     if (!attachment) {
       state.draft = '';
+      state.beginText(selfId);
     }
     // Even an explicit retry rechecks the original id first and keeps it on resubmission.
     if (retry && (await this.lookup() || state.find(state.outgoingId))) {

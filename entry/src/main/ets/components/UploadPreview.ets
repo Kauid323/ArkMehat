@@ -2,11 +2,11 @@ import { image } from '@kit.ImageKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { media } from '@kit.MediaKit';
 import { AttachmentType } from 'yhclient';
-import { PendingMedia } from '../store/MessageStore';
+import { PendingMessage } from '../store/MessageStore';
 
 @ComponentV2
 export struct UploadPreview {
-  @Require @Param pending: PendingMedia;
+  @Require @Param pending: PendingMessage;
   @Param failed: boolean = false;
   @Local frame?: image.PixelMap;
   private active: boolean = false;

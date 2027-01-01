@@ -1,4 +1,4 @@
-import { hdsEffect } from '@kit.UIDesignKit';
+import { PlusButton } from './PlusButton';
 import type { Conversation } from 'yhclient';
 import { ConversationList } from './ConversationList';
 import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
@@ -10,7 +10,6 @@ export struct ConversationTab {
   @Event onOpen: (item: Conversation) => void = () => {};
   @Event onDetail: (item: Conversation) => void = () => {};
   @Local searching: boolean = false;
-  @Local pressed: boolean = false;
 
   aboutToAppear(): void {
     if (!this.viewModel.store.items.length) {
@@ -20,28 +19,13 @@ export struct ConversationTab {
 
   @Builder
   titleActions() {
-    Button({ type: ButtonType.Circle, stateEffect: false }) {
-      SymbolGlyph($r('sys.symbol.plus')).fontSize(21).fontWeight(FontWeight.Medium)
-        .fontColor([$r('sys.color.ohos_id_color_text_primary')])
-    }.width(40).height(40).padding(0).backgroundColor($r('app.color.composer_surface'))
-      .backgroundBlurStyle(BlurStyle.BACKGROUND_REGULAR).accessibilityText('会话操作')
-      .visualEffect(new hdsEffect.HdsEffectBuilder()
-        .pressShadow(this.pressed ? hdsEffect.PressShadowType.BLEND_GRADIENT : hdsEffect.PressShadowType.NONE)
-        .pointLight({
-          sourceType: this.pressed ? hdsEffect.PointLightSourceType.SOFT : hdsEffect.PointLightSourceType.NONE,
-          illuminatedType: hdsEffect.PointLightIlluminatedType.DEFAULT_FEATHERING_BORDER
-        }).buildEffect())
-      .onTouch((event: TouchEvent) => {
-        if (event.type === TouchType.Down) {
-          this.pressed = true;
-        } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-          this.pressed = false;
-        }
-      })
-      .bindMenu([
-        { value: '查找会话', action: () => { this.searching = true; } },
-        { value: '同步会话', action: () => { this.viewModel.load(); } }
-      ])
+    Row() {
+      PlusButton({ label: '会话操作' })
+        .bindMenu([
+          { value: '查找会话', action: () => { this.searching = true; } },
+          { value: '同步会话', action: () => { this.viewModel.load(); } }
+        ])
+    }.padding({ right: 16 })
   }
 
   build() {

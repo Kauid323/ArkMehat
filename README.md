@@ -4,6 +4,8 @@
 
 ArkMehat 是第三方云湖客户端，使用 HarmonyOS 原生 ArkTS 和 ArkUI。应用包名为 `ark.third.yhchat`。`entry` 是应用，`yhclient` 是可单独构建的云湖客户端 HAR。
 
+若看到Commit描述混乱，这是我（Kauid323）擅自将喂给AI的需求直接填入到VS Code Git Changes Message Commit描述中。
+
 SDK：[路由清单](scripts/yhclient.routes.txt)（域、方法、路径、调用入口、认证） · [覆盖范围与验证状态](progress/plan.md#yhclient-接口覆盖2027-01-01)。
 
 ## 构建

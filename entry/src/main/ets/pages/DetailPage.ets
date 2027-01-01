@@ -108,7 +108,7 @@ export struct DetailPage {
     NavDestination() {
       Scroll() {
         Column({ space: 14 }) {
-          Portrait({ name: this.model.name, url: this.model.avatarUrl, size: 80, sharedId: 'detail-avatar' })
+          Portrait({ name: this.model.name, url: this.model.avatarUrl, avatarSize: 80, sharedId: 'detail-avatar' })
           Text(this.model.name || this.model.target.id).fontSize(Motion.heading).fontWeight(FontWeight.Medium)
             .textAlign(TextAlign.Center).copyOption(CopyOptions.LocalDevice)
           Text(this.model.kind).fontSize(12).fontColor($r('sys.color.ohos_id_color_activated'))

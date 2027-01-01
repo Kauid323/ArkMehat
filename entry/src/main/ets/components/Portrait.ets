@@ -5,7 +5,7 @@ import { Motion } from './Motion';
 export struct Portrait {
   @Require @Param name: string;
   @Require @Param url: string;
-  @Require @Param size: number;
+  @Require @Param avatarSize: number;
   @Require @Param sharedId: string;
   @Local open: boolean = false;
 
@@ -25,7 +25,7 @@ export struct Portrait {
 
   build() {
     Stack() {
-      Avatar({ name: this.name, url: this.url, avatarSize: this.size })
+      Avatar({ name: this.name, url: this.url, avatarSize: this.avatarSize })
     }.geometryTransition(this.sharedId, { follow: true }).transition(TransitionEffect.OPACITY)
     .accessibilityGroup(true).accessibilityText('查看' + this.name + '的头像')
     .onClick(() => { this.toggle(true); })

@@ -1,5 +1,6 @@
 import type { ChatMessage } from 'yhclient';
 import { Avatar } from './Avatar';
+import { ChatImage } from './ChatImage';
 
 @ComponentV2
 export struct MessageRow {
@@ -7,6 +8,14 @@ export struct MessageRow {
   @Require @Param selfId: string;
   @Param groupChat: boolean = false;
   @Param showTime: boolean = false;
+  @Event onImage: (item: ChatMessage) => void = () => {};
+
+  @Computed
+  get aspect(): number {
+    const w = this.item.imageWidth ?? 0;
+    const h = this.item.imageHeight ?? 0;
+    return w > 0 && h > 0 ? Math.max(0.45, Math.min(2.6, w / h)) : 1;
+  }
 
   @Computed
   get rightSide(): boolean {
@@ -43,11 +52,17 @@ export struct MessageRow {
             .fontColor(this.rightSide ? Color.White : $r('sys.color.ohos_id_color_text_primary'))
             .padding({ left: 7 }).borderWidth({ left: 2 }).borderColor(this.rightSide ? '#AAFFFFFF' : '#808A93A8')
         }
-        Text(this.item.text).fontSize(15).copyOption(CopyOptions.LocalDevice).wordBreak(WordBreak.BREAK_WORD)
-          .fontColor(this.rightSide ? Color.White : $r('sys.color.ohos_id_color_text_primary'))
-      }.alignItems(HorizontalAlign.Start).padding({ left: 9, right: 9, top: 5, bottom: 5 })
+        if (this.item.imageUrl) {
+          Stack() {
+            ChatImage({ url: this.item.imageUrl, preview: true, onOpen: () => { this.onImage(this.item); } })
+          }.width(Math.min(170, 196 * this.aspect)).aspectRatio(this.aspect).borderRadius(10).clip(true)
+        } else {
+          Text(this.item.text).fontSize(15).copyOption(CopyOptions.LocalDevice).wordBreak(WordBreak.BREAK_WORD)
+            .fontColor(this.rightSide ? Color.White : $r('sys.color.ohos_id_color_text_primary'))
+        }
+      }.alignItems(HorizontalAlign.Start).padding(this.item.imageUrl && !this.item.quote ? 0 : { left: 9, right: 9, top: 5, bottom: 5 })
       .borderRadius({ topLeft: this.rightSide ? 12 : 4, topRight: this.rightSide ? 4 : 12, bottomLeft: 12, bottomRight: 12 })
-      .backgroundColor(this.rightSide ? '#315ECF' : $r('app.color.profile_card'))
+      .backgroundColor(this.item.imageUrl && !this.item.quote ? '#128995AD' : this.rightSide ? '#315ECF' : $r('app.color.profile_card'))
       if (this.item.edited) {
         Text('已编辑').fontSize(11).opacity(0.5)
       }

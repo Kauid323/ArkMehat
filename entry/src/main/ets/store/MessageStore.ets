@@ -42,6 +42,7 @@ export class MessageStore {
     const copy: ChatMessage = {
       msgId: item.msgId, sequence: item.sequence, senderId: item.senderId, senderType: item.senderType,
       nickname: item.nickname, avatarUrl: item.avatarUrl, position: item.position, contentType: item.contentType,
+      imageUrl: item.imageUrl, imageWidth: item.imageWidth, imageHeight: item.imageHeight,
       text: item.text, quote: item.quote, sendTime: item.sendTime, updateTime: item.updateTime,
       edited: item.edited, recalled: item.recalled
     };
@@ -107,6 +108,7 @@ export class MessageStore {
     for (const item of page) {
       const old = byId.get(messageKey(item)) ?? (item.sequence ? bySeq.get(item.sequence) : undefined);
       if (this.blocked.has(item.msgId)) {
+        item.imageUrl = '';
         item.text = '该消息已被屏蔽';
         item.quote = '';
         item.position = 'center';

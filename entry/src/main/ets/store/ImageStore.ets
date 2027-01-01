@@ -17,11 +17,15 @@ function avatarName(url: string): string {
   return key.length <= 220 ? key : '';
 }
 
-async function cacheDirectory(root: string, accountId: string): Promise<string> {
+async function digest(value: string): Promise<string> {
   // The account ID may be an email address. Keep it out of file paths.
   const md = cryptoFramework.createMd('SHA256');
-  await md.update({ data: new util.TextEncoder().encodeInto(accountId) });
-  const key = buffer.from((await md.digest()).data).toString('hex');
+  await md.update({ data: new util.TextEncoder().encodeInto(value) });
+  return buffer.from((await md.digest()).data).toString('hex');
+}
+
+async function cacheDirectory(root: string, accountId: string): Promise<string> {
+  const key = await digest(accountId);
   const dir = `${root}/avatars-${key}`;
   if (!await fs.access(dir)) {
     await fs.mkdir(dir, true);
@@ -29,7 +33,7 @@ async function cacheDirectory(root: string, accountId: string): Promise<string> 
   return dir;
 }
 
-export class AvatarStore {
+export class ImageStore {
   private session: SessionScope | undefined = undefined;
   private directory: Promise<string> | undefined = undefined;
   private readonly pending: Map<string, Promise<string>> = new Map();
@@ -40,17 +44,17 @@ export class AvatarStore {
     this.pending.clear();
   }
 
-  async uri(cacheDir: string, url: string): Promise<string> {
+  async uri(cacheDir: string, url: string, message: boolean = false): Promise<string> {
     const session = this.session;
-    const name = avatarName(url);
-    if (!session || !session.isActive() || !name) {
+    const name = message ? 'msg:' + await digest(url) : avatarName(url);
+    if (!session || !this.current(session) || !name) {
       return '';
     }
     const existing = this.pending.get(name);
     if (existing) {
       return existing;
     }
-    const task = this.load(session, cacheDir, url, name);
+    const task = this.load(session, cacheDir, url, name, message);
     this.pending.set(name, task);
     try {
       return await task;
@@ -65,7 +69,7 @@ export class AvatarStore {
     return session.isActive() && session.generation() === this.session?.generation();
   }
 
-  private async load(session: SessionScope, root: string, url: string, name: string): Promise<string> {
+  private async load(session: SessionScope, root: string, url: string, name: string, message: boolean): Promise<string> {
     if (!this.directory) {
       this.directory = cacheDirectory(root, session.accountId);
     }
@@ -78,7 +82,8 @@ export class AvatarStore {
     if (!this.current(session)) {
       return '';
     }
-    const result = await session.api.media.avatar.execute({ url: url });
+    const result = message ? await session.api.media.messageImage.execute({ url: url }) :
+      await session.api.media.avatar.execute({ url: url });
     const data = result.content;
     // Reject error documents and only publish complete images.
     const source = image.createImageSource(data);
@@ -95,7 +100,7 @@ export class AvatarStore {
       const file = await fs.open(temp, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
       try {
         if (await fs.write(file.fd, data) !== data.byteLength) {
-          throw new Error('头像缓存写入不完整');
+          throw new Error('图片缓存写入不完整');
         }
       } finally {
         await fs.close(file);
@@ -110,7 +115,7 @@ export class AvatarStore {
       if (await fs.access(temp)) {
         await fs.unlink(temp);
       }
-      throw new Error('无法写入头像缓存');
+      throw new Error('无法写入图片缓存');
     }
     return this.current(session) ? uri : '';
   }

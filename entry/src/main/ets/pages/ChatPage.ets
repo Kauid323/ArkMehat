@@ -8,6 +8,7 @@ import { Delivery, messageKey, compareMessages } from '../store/MessageStore';
 @ComponentV2
 export struct ChatPage {
   @Require @Param model: ChatViewModel;
+  @Event onImage: (key: string) => void = () => {};
   @Local awayFromEnd: boolean = false;
   private scroller: ListScroller = new ListScroller();
   private active: boolean = false;
@@ -141,7 +142,7 @@ export struct ChatPage {
           .each((row: RepeatItem<ChatMessage>) => {
             ListItem() {
               MessageRow({ item: row.item, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
-                showTime: this.timeBreak(row.index) })
+                showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.onImage(messageKey(item)); } })
             }
             .translate({ y: this.entering.has(messageKey(row.item)) ? 14 : 0 })
             .opacity(this.entering.has(messageKey(row.item)) ? 0.15 : 1)

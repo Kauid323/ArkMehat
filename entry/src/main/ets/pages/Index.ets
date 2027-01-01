@@ -1,8 +1,9 @@
 import { Sync } from '../sync/Sync';
 import { deviceId } from '../store/Installation';
 import { ChatPage } from './ChatPage';
+import { ImageViewer } from './ImageViewer';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
-import { AvatarStore } from '../store/AvatarStore';
+import { ImageStore } from '../store/ImageStore';
 import { SessionFactory } from 'yhclient';
 import type { Conversation, SessionScope } from 'yhclient';
 import { LoginPage } from './LoginPage';
@@ -12,7 +13,7 @@ import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
 @Entry
 @ComponentV2
 struct Index {
-  @Provider() avatars: AvatarStore = new AvatarStore();
+  @Provider() images: ImageStore = new ImageStore();
   private chats: Map<string, ChatViewModel> = new Map();
   private paths: NavPathStack = new NavPathStack();
   private conversations?: ConversationViewModel;
@@ -47,7 +48,7 @@ struct Index {
 
   private attach(session: SessionScope): void {
     this.session = session;
-    this.avatars.attach(session);
+    this.images.attach(session);
     const sync = new Sync(session, () => {
       if (this.session === session) {
         this.signOut('登录已失效，请重新登录');
@@ -119,7 +120,14 @@ struct Index {
   @Builder
   destination(name: string, param: Object) {
     if (name === 'Chat' && this.chats.has(param as string)) {
-      ChatPage({ model: this.chats.get(param as string) as ChatViewModel })
+      ChatPage({ model: this.chats.get(param as string) as ChatViewModel, onImage: (key: string) => {
+        if (this.paths.size() === 2) {
+          this.paths.pushPath({ name: 'Image', param: [param as string, key] });
+        }
+      } })
+    } else if (name === 'Image' && this.chats.has((param as string[])[0])) {
+      ImageViewer({ store: (this.chats.get((param as string[])[0]) as ChatViewModel).store,
+        initialKey: (param as string[])[1], onClose: () => { this.paths.pop(); } })
     } else {
       NavDestination() {
         if (name === 'Login') {

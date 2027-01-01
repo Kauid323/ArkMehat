@@ -1,11 +1,11 @@
-import { AvatarStore } from '../store/AvatarStore';
+import { ImageStore } from '../store/ImageStore';
 
 @ComponentV2
 export struct Avatar {
   @Require @Param url: string;
   @Require @Param name: string;
   @Param avatarSize: number = 38;
-  @Consumer() avatars: AvatarStore = new AvatarStore();
+  @Consumer() images: ImageStore = new ImageStore();
   @Local uri: string = '';
   @Local decoded: boolean = false;
   private generation: number = 0;
@@ -30,7 +30,7 @@ export struct Avatar {
     this.uri = '';
     if (context && this.url) {
       try {
-        const uri = await this.avatars.uri(context.cacheDir, this.url);
+        const uri = await this.images.uri(context.cacheDir, this.url);
         if (current === this.generation) {
           this.uri = uri;
         }

@@ -1,3 +1,4 @@
+import { HostConfig } from '../../../network/HostConfig';
 import { ProtoEndpoint } from '../../../network/ProtoEndpoint';
 import { AuthPolicy, HttpMethod } from '../../../network/RequestContext';
 import { decodeList, encodeList } from '../../../protocol/msg/MessageListProto';
@@ -19,6 +20,9 @@ export interface ChatMessage {
   avatarUrl: string;
   position: string;
   contentType: number;
+  imageUrl?: string;
+  imageWidth?: number;
+  imageHeight?: number;
   text: string;
   quote: string;
   sendTime: number;
@@ -51,7 +55,10 @@ function displayText(msg: MessageProto): string {
 }
 
 export function mapMessage(msg: MessageProto): ChatMessage {
+  const imageUrl = msg.contentType === 2 && !msg.recallTime ?
+    HostConfig.messageImageUrl(msg.imageUrl) || HostConfig.messageImageUrl(msg.imageName) : '';
   return {
+    imageUrl: imageUrl, imageWidth: msg.imageWidth, imageHeight: msg.imageHeight,
     msgId: msg.msgId, sequence: msg.sequence, senderId: msg.senderId, senderType: msg.senderType,
     nickname: msg.nickname || msg.senderId, avatarUrl: msg.avatarUrl, position: msg.position,
     contentType: msg.contentType, text: displayText(msg), quote: msg.recallTime ? '' : msg.quote,

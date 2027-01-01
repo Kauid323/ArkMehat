@@ -14,6 +14,10 @@ export interface MessageProto {
   text: string;
   quote: string;
   tip: string;
+  imageUrl: string;
+  imageName: string;
+  imageWidth: number;
+  imageHeight: number;
   fileName: string;
   postTitle: string;
   duration: number;
@@ -68,10 +72,18 @@ function decodeContent(reader: ProtoReader, msg: MessageProto): void {
     const tag = reader.readTag();
     if (tag.wireType === 0 && tag.fieldNumber === 22) {
       msg.duration = reader.readInt64();
+    } else if (tag.wireType === 0 && tag.fieldNumber === 33) {
+      msg.imageWidth = reader.readInt64();
+    } else if (tag.wireType === 0 && tag.fieldNumber === 34) {
+      msg.imageHeight = reader.readInt64();
     } else if (tag.wireType !== 2) {
       reader.skipField(tag.wireType);
     } else if (tag.fieldNumber === 1) {
       msg.text = reader.readString();
+    } else if (tag.fieldNumber === 3) {
+      msg.imageUrl = reader.readString();
+    } else if (tag.fieldNumber === 9) {
+      msg.imageName = reader.readString();
     } else if (tag.fieldNumber === 4) {
       msg.fileName = reader.readString();
     } else if (tag.fieldNumber === 8) {
@@ -100,6 +112,7 @@ function decodeInstruction(reader: ProtoReader): string {
 function emptyMessage(): MessageProto {
   return {
     msgId: '', senderId: '', senderType: 0, nickname: '', avatarUrl: '', position: '', contentType: 0,
+    imageUrl: '', imageName: '', imageWidth: 0, imageHeight: 0,
     text: '', quote: '', tip: '', fileName: '', postTitle: '', duration: 0, instruction: '',
     sendTime: 0, recallTime: 0, sequence: 0, updateTime: 0, editTime: 0
   };

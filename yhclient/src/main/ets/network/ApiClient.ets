@@ -29,20 +29,20 @@ export class ApiClient {
     const context = new RequestContext(path, method, auth, cancelToken);
     try {
       const headers: Record<string, string> = {};
-      const isAvatar = target === RequestTarget.Avatar;
-      if (isAvatar) {
-        headers['Referer'] = HostConfig.AVATAR_REFERER;
+      const isCdn = target === RequestTarget.Cdn;
+      if (isCdn) {
+        headers['Referer'] = HostConfig.CDN_REFERER;
       } else {
         headers['Content-Type'] = contentType;
       }
-      if (!isAvatar && context.auth === AuthPolicy.Required) {
+      if (!isCdn && context.auth === AuthPolicy.Required) {
         if (this.token.length === 0) {
           throw new ApiError(ApiErrorKind.Auth, '缺少认证凭据');
         }
         headers['token'] = this.token;
       }
       const request: TransportRequest = {
-        url: isAvatar ? HostConfig.avatarUrl(context.path) : this.baseUrl + context.path,
+        url: isCdn ? HostConfig.cdnUrl(context.path) : this.baseUrl + context.path,
         method: context.method,
         headers: headers,
         body: body,
@@ -53,7 +53,7 @@ export class ApiClient {
       if (this.disposed || cancelToken.isCancelled()) {
         throw new ApiError(ApiErrorKind.Cancelled, '请求已取消');
       }
-      if (!isAvatar && response.statusCode === 401) {
+      if (!isCdn && response.statusCode === 401) {
         throw new ApiError(ApiErrorKind.Auth, '登录已失效，请重新登录', 401);
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {

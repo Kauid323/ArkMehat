@@ -10,6 +10,7 @@ export { SessionFactory } from './session/SessionFactory';
 export type { SessionScope } from './session/SessionScope';
 export type { UserInfo } from './api/v1/user/Info';
 export { UserApi } from './api/v1/user/UserApi';
+export type { ImageRequest, ImageResult } from './api/media/CdnImage';
 export { MediaApi } from './api/media/MediaApi';
 export type { AvatarRequest, AvatarResult } from './api/media/Avatar';
 export { MsgApi } from './api/v1/msg/MsgApi';

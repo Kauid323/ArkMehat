@@ -332,7 +332,7 @@ WebSocket 事件
 
 已将登录页 `LoginPage.ets` 和主界面 `MainPage.ets` 拆成独立路由，主界面组合 `ConversationList.ets`，使用边到边布局和紧凑列表。会话首批返回即显示，后续页自动获取并去重，支持刷新、本地退出。邮箱、令牌登录均由 SessionFactory 通过 Asset Store Kit 保存账号标识与令牌，启动时恢复，退出或失效时清除。
 
-个人信息由 ProfileViewModel 调用 `session.api.user.info.execute()`（GET /v1/user/info），协议见 `protocol/user/UserInfoProto.ets`。头像由 AvatarStore 调用 `session.api.media.avatar.execute({ url })`；ApiClient 对 CDN 请求仅设置 Referer，不发送 Token。缓存按账号分目录、按文件名复用。
+个人信息由 ProfileViewModel 调用 `session.api.user.info.execute()`（GET /v1/user/info），协议见 `protocol/user/UserInfoProto.ets`。ImageStore 通过 `session.api.media.avatar` 和 `session.api.media.messageImage` 下载图片；ApiClient 对 CDN 请求仅设置 Referer，不发送 Token。缓存按账号分目录，头像按文件名复用，消息图片按 URL 摘要复用。
 
 - [x] 将手动输入凭据升级为登录流程；凭据进入安全存储，只在 `SessionFactory` 内使用。
 - [x] 补齐 `JsonEndpoint` 与统一错误映射；为 `AuthError` 设计重新登录入口。
@@ -346,7 +346,8 @@ WebSocket 事件
 - [x] 新增独立路由 `ChatPage.ets`，按账号和 chatType/chatId 隔离消息与草稿。优先按 position 放置气泡，撤回与提示居中，上翻前插时保留可见位置。
 - [x] 按[消息文档](https://yh-api.yyyyt.top/api/v1/msg.html)注册 `api/v1/msg/` 的 ListMessage、SendMessage（文本）、ListMessageByMidSeq。按 previous_msg_id 查更早消息；按 ID/序列去重，按 sequence 排序，缺失时用发送时间。
 - [x] MessageStore / MessageSender 接入内存状态和文本发送；超时先按 ID 查询，结果未知保留草稿，仅手动重试。
-- [ ] 新增 RecallMsg、ListMessageBySeq 和多媒体收发；真机确认重试去重。
+- [x] 历史与实时图片消息解析、聊天预览与全屏查看器（缩放、拖动、左右切图）。
+- [ ] 新增 RecallMsg、ListMessageBySeq、图片发送和其他多媒体收发；真机确认重试去重及图片交互。
 - [x] 账号级 WebSocket 与 Sync：按云湖协议以 JSON 登录、发送心跳，用 WSHeader.cmd 和 Any.value 解码二进制推送。断线退避重连，账号释放时取消连接和同步。
 - [x] 参考 [Yhchat_MD3](https://github.com/Kauid323/Yhchat_MD3) 的私聊路由与编辑合并，区分收件人和对方 ID；按消息 ID 追加流式片段，合并撤回、屏蔽与编辑。会话摘要、顺序、未读和 @ 状态以合并请求后的服务端列表为准。
 - [x] 内存 ConversationStore 与每个已打开会话的 ChatSync 游标：重连后按 previous_msg_id 补拉到上次确认的位置，合并后推进；持久化仍归 P1。

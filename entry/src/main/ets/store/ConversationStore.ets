@@ -12,6 +12,9 @@ export class ConversationStore {
   @Trace message: string = '';
   @Trace reconnecting: boolean = false;
   onRefresh?: (apply: () => void) => void;
+  @Trace pinned: string[] = [];
+  @Trace changing: boolean = false;
+  private pinVersion: number = 0;
   private readonly session: SessionScope;
   private readonly expired: () => void;
   private readonly dirty: Set<string> = new Set();
@@ -63,6 +66,55 @@ export class ConversationStore {
       }
     }
     return false;
+  }
+
+  async loadPins(): Promise<void> {
+    const version = ++this.pinVersion;
+    try {
+      const data = await this.session.api.sticky.list.execute();
+      if (this.session.isActive() && version === this.pinVersion) {
+        this.pinned = (data.sticky ?? []).filter(item => !item.delFlag).map(item => item.chatType + ':' + item.chatId);
+      }
+    } catch (error) {
+      if (this.session.isActive() && error instanceof ApiError && error.kind === ApiErrorKind.Auth) {
+        this.expired();
+      }
+    }
+  }
+
+  async change(chat: Conversation, action: string): Promise<void> {
+    if (this.changing || !this.session.isActive()) {
+      return;
+    }
+    this.changing = true;
+    const key = chatKey(chat);
+    const api = this.session.api;
+    try {
+      if (action === 'pin') {
+        const remove = this.pinned.includes(key);
+        const endpoint = remove ? api.sticky.delete : api.sticky.add;
+        await endpoint.execute({ chatId: chat.chatId, chatType: chat.chatType });
+        this.pinVersion++;
+        this.pinned = remove ? this.pinned.filter(id => id !== key) : [key].concat(this.pinned);
+      } else if (action === 'mute') {
+        await api.friend.noNotify.execute({ chatId: chat.chatId, noNotify: chat.noNotify ? 0 : 1 });
+      } else if (action === 'remove') {
+        await api.conversation.remove.execute({ chatId: chat.chatId });
+        this.items = this.items.filter(item => chatKey(item) !== key);
+      } else {
+        await api.conversation.dismissNotification.execute({ chatId: chat.chatId });
+      }
+      this.revision++;
+      this.invalidate();
+    } catch (error) {
+      if (error instanceof ApiError && error.kind === ApiErrorKind.Auth) {
+        this.expired();
+      } else {
+        this.message = error instanceof ApiError ? error.message : '操作失败，请重试';
+      }
+    } finally {
+      this.changing = false;
+    }
   }
 
   private publish(items: Conversation[], initial: boolean): void {

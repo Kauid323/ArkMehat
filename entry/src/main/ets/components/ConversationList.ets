@@ -21,7 +21,7 @@ export struct ConversationList {
     this.viewModel.store.onRefresh = (apply: () => void) => {
       const before = this.viewModel.store.items;
       apply();
-      if (!this.scrolling && !this.viewModel.query.trim() && this.last >= this.first) {
+      if (!this.viewModel.store.pinned.length && !this.scrolling && !this.viewModel.query.trim() && this.last >= this.first) {
         this.animateRows(before, this.viewModel.store.items);
       }
     };
@@ -87,6 +87,25 @@ export struct ConversationList {
     return `${date.getMonth() + 1}/${date.getDate()}`;
   }
 
+  @Builder
+  actions(chat: Conversation) {
+    Menu() {
+      MenuItem({ content: this.viewModel.store.pinned.includes(chatKey(chat)) ? '取消置顶' : '置顶会话' })
+        .onClick(() => { this.viewModel.store.change(chat, 'pin'); })
+      MenuItem({ content: chat.noNotify ? '开启通知' : '消息免打扰' })
+        .onClick(() => { this.viewModel.store.change(chat, 'mute'); })
+      if (chat.unreadCount > 0) {
+        MenuItem({ content: '标为已读' }).onClick(() => { this.viewModel.store.change(chat, 'read'); })
+      }
+      MenuItem({ content: '查看资料' }).onClick(() => { this.onDetail(chat); })
+      MenuItem({ content: '删除会话' }).onClick(() => {
+        this.getUIContext().showAlertDialog({ title: '删除会话？', message: chat.name,
+          primaryButton: { value: '取消', action: () => {} },
+          secondaryButton: { value: '删除', action: () => { this.viewModel.store.change(chat, 'remove'); } } });
+      })
+    }
+  }
+
   build() {
     List() {
       Repeat<Conversation>(this.viewModel.conversations)
@@ -100,6 +119,12 @@ export struct ConversationList {
                 Row({ space: 8 }) {
                   Text(row.item.name).fontSize(15).fontWeight(FontWeight.Medium).layoutWeight(1)
                     .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                  if (this.viewModel.store.pinned.includes(chatKey(row.item))) {
+                    Text('置顶').fontSize(11).fontColor($r('sys.color.ohos_id_color_activated'))
+                  }
+                  if (row.item.noNotify) {
+                    Text('免打扰').fontSize(11).opacity(0.6)
+                  }
                   Text(this.timeLabel(row.item.msgTime || row.item.updateTime)).fontSize(11).opacity(0.55)
                 }.width('100%')
                 Row({ space: 8 }) {
@@ -116,6 +141,7 @@ export struct ConversationList {
               }.layoutWeight(1)
             }.width('100%').constraintSize({ minHeight: 54 }).padding({ left: 14, right: 14, top: 6, bottom: 6 })
           }.onClick(() => { this.onOpen(row.item); })
+          .bindContextMenu(this.actions(row.item), ResponseType.LongPress)
           .translate({ y: this.offsets.get(chatKey(row.item)) ?? 0 })
           .opacity(this.offsets.has(chatKey(row.item)) && this.changed.has(chatKey(row.item)) ? 0.45 : 1)
         })

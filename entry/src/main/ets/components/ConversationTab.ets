@@ -12,6 +12,7 @@ export struct ConversationTab {
   @Local searching: boolean = false;
 
   aboutToAppear(): void {
+    this.viewModel.store.loadPins();
     if (!this.viewModel.store.items.length) {
       this.viewModel.load();
     }
@@ -23,7 +24,7 @@ export struct ConversationTab {
       PlusButton({ label: '会话操作' })
         .bindMenu([
           { value: '查找会话', action: () => { this.searching = true; } },
-          { value: '同步会话', action: () => { this.viewModel.load(); } }
+          { value: '同步会话', action: () => { this.viewModel.store.loadPins(); this.viewModel.load(); } }
         ])
     }.padding({ left: 8, right: 16 })
   }

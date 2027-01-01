@@ -1,3 +1,4 @@
+import type { GroupListMemberGroupMember } from 'yhclient';
 import { Avatar } from '../components/Avatar';
 import { DetailViewModel } from '../viewmodel/DetailViewModel';
 import type { DetailRow } from '../viewmodel/DetailViewModel';
@@ -5,6 +6,9 @@ import type { DetailRow } from '../viewmodel/DetailViewModel';
 @ComponentV2
 export struct DetailPage {
   @Require @Param model: DetailViewModel;
+  @Event onChat: () => void = () => {};
+  @Local input: string = '';
+  @Local mode: string = '';
   @Consumer() statusInset: number = 0;
   @Consumer() bottomInset: number = 0;
 
@@ -22,6 +26,70 @@ export struct DetailPage {
       Text(label).fontSize(14).opacity(0.65)
       Text(value).fontSize(15).textAlign(TextAlign.End).layoutWeight(1).copyOption(CopyOptions.LocalDevice)
     }.width('100%').constraintSize({ minHeight: 46 }).padding({ top: 8, bottom: 8 })
+  }
+
+  private confirm(title: string, action: string, id: string): void {
+    this.getUIContext().showAlertDialog({ title: title,
+      primaryButton: { value: '取消', action: () => {} },
+      secondaryButton: { value: '确定', action: () => { this.model.run(action, id); } } });
+  }
+
+  @Builder
+  member(item: GroupListMemberGroupMember) {
+    Row({ space: 10 }) {
+      Avatar({ url: item.user?.avatarUrl || '', name: item.user?.nickname || '', avatarSize: 32 })
+      Text(item.user?.nickname || item.user?.userId || '').layoutWeight(1).maxLines(1)
+      if (item.userLevel > 0) {
+        Text(item.userLevel === 100 ? '群主' : '管理员').fontSize(12).opacity(0.65)
+      } else if (this.model.owner || this.model.admin) {
+        Button('管理').buttonStyle(ButtonStyleMode.TEXTUAL).bindMenu([
+          { value: '禁言 10 分钟', action: () => { this.model.run('mute', item.user?.userId || ''); } },
+          { value: '解除禁言', action: () => { this.model.run('unmute', item.user?.userId || ''); } },
+          { value: '移出群聊', action: () => { this.confirm('移出 ' + item.user?.nickname + '？', 'remove', item.user?.userId || ''); } }
+        ])
+      }
+    }.width('100%').height(48)
+  }
+
+  @Builder
+  operations() {
+    Column({ space: 10 }) {
+      Row({ space: 8 }) {
+        Button('发消息').layoutWeight(1).onClick(() => { this.onChat(); })
+        Button(this.model.target.type === 2 ? '申请入群' : '申请添加').layoutWeight(1)
+          .buttonStyle(ButtonStyleMode.NORMAL).onClick(() => { this.mode = 'apply'; this.input = ''; })
+      }.width('100%')
+      if (this.model.target.type === 2) {
+        Row() {
+          Button('群成员').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.mode = 'members'; this.model.run('members'); })
+          Button('修改群昵称').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.mode = 'nickname'; this.input = ''; })
+        }
+      } else {
+        Button('删除联系人').role(ButtonRole.ERROR).buttonStyle(ButtonStyleMode.TEXTUAL)
+          .onClick(() => { this.confirm('删除联系人 ' + this.model.name + '？', 'delete', ''); })
+      }
+      if (this.model.notice) {
+        Text(this.model.notice).fontSize(14)
+      }
+      if (this.mode === 'members') {
+        Search({ value: this.model.memberSearch, placeholder: '查找群成员' }).searchButton('查找')
+          .onChange((s: string) => { this.model.memberSearch = s; }).onSubmit(() => { this.model.run('members'); })
+        ForEach(this.model.members, (item: GroupListMemberGroupMember) => { this.member(item) })
+        if (this.model.more) {
+          Button('更多成员').onClick(() => { this.model.run('more'); })
+        }
+      } else if (this.mode) {
+        Row({ space: 6 }) {
+          TextInput({ text: this.input, placeholder: this.mode === 'apply' ? '申请留言（选填）' : '新群昵称' })
+            .layoutWeight(1).onChange((s: string) => { this.input = s; })
+          Button(this.mode === 'apply' ? '发送' : '保存').enabled(this.mode === 'apply' || !!this.input.trim())
+            .onClick(() => { this.model.run(this.mode, this.input); })
+        }
+      }
+      if (this.model.busy) {
+        LoadingProgress().width(24).height(24)
+      }
+    }.enabled(!this.model.busy).width('100%').padding(12).backgroundColor($r('app.color.profile_card')).borderRadius(18)
   }
 
   build() {
@@ -44,6 +112,7 @@ export struct DetailPage {
               this.field(row.label, row.value)
             }, (row: DetailRow) => row.label)
           }.width('100%').padding({ left: 16, right: 16 }).backgroundColor($r('app.color.profile_card')).borderRadius(18)
+          this.operations()
           if (this.model.loading) {
             LoadingProgress().width(24).height(24)
           } else if (this.model.error) {

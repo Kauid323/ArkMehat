@@ -32,6 +32,8 @@ export function compareMessages(a: ChatMessage, b: ChatMessage): number {
 @ObservedV2
 export class MessageStore {
   @Trace items: ChatMessage[] = [];
+  @Trace replyTo?: ChatMessage;
+  outgoingReply?: ChatMessage;
   @Trace draft: string = '';
   @Trace delivery: Delivery = Delivery.Sent;
   @Trace sendError: string = '';
@@ -47,6 +49,23 @@ export class MessageStore {
 
   find(id: string): ChatMessage | undefined {
     return id ? this.items.find(item => item.msgId !== this.pendingMessage?.row.msgId && item.msgId === id) : undefined;
+  }
+
+  patchText(id: string, text: string, recall: boolean): void {
+    const old = this.find(id);
+    if (!old || old.recalled) {
+      return;
+    }
+    if (recall && this.replyTo?.msgId === id) {
+      this.replyTo = undefined;
+    }
+    const changed: ChatMessage = {
+      msgId: id, sequence: old.sequence, senderId: old.senderId, senderType: old.senderType,
+      nickname: old.nickname, avatarUrl: old.avatarUrl, position: old.position, contentType: old.contentType,
+      text: recall ? '' : text, quote: recall ? '' : old.quote, parentId: recall ? undefined : old.parentId,
+      sendTime: old.sendTime, updateTime: old.updateTime, edited: !recall, recalled: recall
+    };
+    this.push(changed, recall ? 'recall_message' : 'edit_message');
   }
 
   appendStream(id: string, delta: string): void {
@@ -164,7 +183,8 @@ export class MessageStore {
         this.outgoingAttachment.type === 4 ? '[文件] ' + this.outgoingAttachment.name : '[视频]') : this.outgoingText,
       imageUrl: this.outgoingAttachment?.imageUrl ?? '',
       imageWidth: this.outgoingAttachment?.width ?? 0, imageHeight: this.outgoingAttachment?.height ?? 0,
-      quote: '', sendTime: this.pendingMessage?.row.sendTime ?? Date.now(), updateTime: 0,
+      parentId: this.outgoingReply?.msgId,
+      quote: this.outgoingReply ? this.outgoingReply.nickname + ': ' + this.outgoingReply.text : '', sendTime: this.pendingMessage?.row.sendTime ?? Date.now(), updateTime: 0,
       edited: false, recalled: false
     };
     return sent;
@@ -272,6 +292,7 @@ export class MessageStore {
     this.sendError = reason;
     if (!this.draft) {
       this.draft = this.outgoingText;
+      this.replyTo = this.outgoingReply;
     }
   }
 
@@ -280,6 +301,7 @@ export class MessageStore {
     if (this.delivery !== Delivery.Sending && this.draft === this.outgoingText) {
       this.draft = '';
     }
+    this.outgoingReply = undefined;
     this.outgoingId = '';
     this.outgoingText = '';
     this.outgoingAttachment = undefined;

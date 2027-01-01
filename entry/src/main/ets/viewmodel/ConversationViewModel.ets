@@ -1,5 +1,5 @@
 import type { Conversation } from 'yhclient';
-import { ConversationStore } from '../store/ConversationStore';
+import { chatKey, ConversationStore } from '../store/ConversationStore';
 
 @ObservedV2
 export class ConversationViewModel {
@@ -13,10 +13,14 @@ export class ConversationViewModel {
   @Computed
   get conversations(): Conversation[] {
     const key = this.query.trim().toLowerCase();
-    if (!key) {
-      return this.store.items;
+    const rows = key ? this.store.items.filter(chat => chat.name.toLowerCase().includes(key) || chat.chatId.includes(key)) : this.store.items;
+    const pins = this.store.pinned;
+    if (!pins.length) {
+      return rows;
     }
-    return this.store.items.filter(chat => chat.name.toLowerCase().includes(key) || chat.chatId.includes(key));
+    const order = new Map<string, number>();
+    pins.forEach((id: string, i: number) => { order.set(id, i); });
+    return rows.slice().sort((a, b) => (order.get(chatKey(a)) ?? pins.length) - (order.get(chatKey(b)) ?? pins.length));
   }
 
   load(): void {

@@ -1,3 +1,6 @@
+import { actionError } from '../viewmodel/Actions';
+import { deviceId } from '../store/Installation';
+import type { UserClientsClientsInfo } from 'yhclient';
 import type { SessionScope, UserInfo } from 'yhclient';
 import { ProfileViewModel } from '../viewmodel/ProfileViewModel';
 import { maskEmail, maskPhone } from '../viewmodel/ContactMask';
@@ -12,6 +15,12 @@ export struct ProfileTab {
   @Event onStyleChange: (floating: boolean) => void = () => {};
   @Event onSignOut: (reason: string) => void = () => {};
 
+  @Local devices: UserClientsClientsInfo[] = [];
+  @Local expanded: boolean = false;
+  @Local editing: boolean = false;
+  @Local nickname: string = '';
+  @Local saving: boolean = false;
+  @Local current: string = '';
   private model: ProfileViewModel = new ProfileViewModel();
   @Local info: UserInfo | undefined = undefined;
   @Local loading: boolean = false;
@@ -52,6 +61,80 @@ export struct ProfileTab {
     }
     this.info = this.model.info;
     this.message = this.model.message;
+  }
+
+  private async updateAccount(action: string, id: string = ''): Promise<void> {
+    if (this.saving) {
+      return;
+    }
+    this.saving = true;
+    this.message = '';
+    try {
+      const user = this.session.api.user;
+      if (action === 'nickname') {
+        await user.editNickname.execute({ nickname: this.nickname.trim() });
+        this.editing = false;
+        await this.refresh();
+      } else {
+        this.current = await deviceId(this.getUIContext());
+        if (id && id !== this.current) {
+          await user.deviceOffline.execute({ deviceId: id });
+        }
+        this.devices = (await user.clients.execute()).devices;
+        this.expanded = true;
+      }
+    } catch (error) {
+      this.message = actionError(this.session, error as Error, () => { this.onSignOut('登录已失效，请重新登录'); });
+    } finally {
+      this.saving = false;
+    }
+  }
+
+  @Builder
+  account() {
+    Column({ space: 8 }) {
+      Row() {
+        Button('修改昵称').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => {
+          this.editing = !this.editing;
+          this.nickname = this.info?.nickname || '';
+        })
+        Button(this.expanded ? '收起设备' : '在线设备').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => {
+          if (this.expanded) {
+            this.expanded = false;
+          } else {
+            this.updateAccount('devices');
+          }
+        })
+      }.width('100%').justifyContent(FlexAlign.SpaceAround)
+      if (this.editing) {
+        Row({ space: 8 }) {
+          TextInput({ text: this.nickname, placeholder: '新昵称' }).layoutWeight(1).onChange((s: string) => { this.nickname = s; })
+          Button('保存').enabled(!!this.nickname.trim()).onClick(() => { this.updateAccount('nickname'); })
+        }
+      }
+      if (this.expanded) {
+        if (!this.devices.length) {
+          Text('暂无在线设备').fontSize(14)
+        }
+        ForEach(this.devices, (entry: UserClientsClientsInfo) => {
+          Row() {
+            Text(entry.platform + ' · ' + entry.deviceId.slice(-6)).layoutWeight(1).fontSize(14)
+            if (entry.deviceId === this.current) {
+              Text('本机').opacity(0.6)
+            } else if (entry.deviceId) {
+              Button('下线').buttonStyle(ButtonStyleMode.TEXTUAL).role(ButtonRole.ERROR).onClick(() => {
+                this.getUIContext().showAlertDialog({ title: '让 ' + entry.platform + ' 设备下线？',
+                  primaryButton: { value: '取消', action: () => {} },
+                  secondaryButton: { value: '下线', action: () => { this.updateAccount('devices', entry.deviceId); } } });
+              })
+            }
+          }.width('100%').height(44)
+        })
+      }
+      if (this.saving) {
+        LoadingProgress().width(24).height(24)
+      }
+    }.padding(12).enabled(!this.saving).backgroundColor($r('app.color.profile_card')).borderRadius(18)
   }
 
   @Builder
@@ -115,6 +198,7 @@ export struct ProfileTab {
         Column({ space: 16 }) {
           if (this.info) {
             this.details(this.info)
+            this.account()
           } else if (this.loading) {
             Text('正在读取个人信息…').fontSize(14).opacity(0.6).margin({ top: 16, bottom: 16 })
           }

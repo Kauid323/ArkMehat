@@ -39,9 +39,10 @@ export class MessageSender {
       return;
     }
     const reuse = !!state.outgoingId && (attachment ? attachment === state.outgoingAttachment :
-      !state.outgoingAttachment && state.draft === state.outgoingText);
+      !state.outgoingAttachment && state.replyTo?.msgId === state.outgoingReply?.msgId && state.draft === state.outgoingText);
     const retry = reuse && state.delivery === Delivery.Uncertain;
     if (!reuse) {
+      state.outgoingReply = attachment ? undefined : state.replyTo;
       state.outgoingAttachment = attachment;
       state.outgoingText = attachment ? '' : state.draft;
       state.outgoingId = state.pendingMessage?.row.msgId ?? util.generateRandomUUID().replace(/-/g, '');
@@ -51,6 +52,7 @@ export class MessageSender {
     state.sendError = '';
     // The request owns outgoingText; the editor now belongs to the next message.
     if (!attachment) {
+      state.replyTo = undefined;
       state.draft = '';
       state.beginText(selfId);
     }
@@ -68,6 +70,8 @@ export class MessageSender {
     try {
       const result = await this.session.api.msg.sendMessage.execute({
         chatId: this.chat.chatId, chatType: this.chat.chatType, msgId: state.outgoingId, text: state.outgoingText,
+        parentId: state.outgoingReply?.msgId,
+        content: state.outgoingReply ? { parent: state.outgoingReply.nickname + ': ' + state.outgoingReply.text } : undefined,
         attachment: attachment
       });
       sequence = result.sequence;

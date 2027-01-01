@@ -1,7 +1,7 @@
 import { BlurStrategy, HdsNavDestination, ScrollEffectType, hdsEffect, hdsMaterial } from '@kit.UIDesignKit';
 import { uiMaterial } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
-import type { ChatMessage } from 'yhclient';
+import type { ChatMessage, ChatSearchItem, Conversation } from 'yhclient';
 import { PlusButton } from '../components/PlusButton';
 import { MessageRow } from '../components/MessageRow';
 import { HISTORY_PAGE_SIZE } from '../sync/ChatSync';
@@ -166,6 +166,8 @@ export struct ChatPage {
                   this.onDetail({ id: item.senderId, type: item.senderType, name: item.nickname, avatarUrl: item.avatarUrl });
                 } })
             }
+            .bindContextMenu(this.messageActions(row.item), ResponseType.LongPress)
+            .backgroundColor(this.focusId && row.item.msgId === this.focusId ? '#153158EF' : Color.Transparent)
             .transition(TransitionEffect.asymmetric(
               TransitionEffect.scale({ x: 0.98, y: 0.98, centerX: '50%', centerY: '100%' })
                 .combine(TransitionEffect.opacity(0.8)).animation({ duration: 200, curve: Curve.EaseOut }),
@@ -372,6 +374,131 @@ export struct ChatPage {
     .margin({ top: 4 })
   }
 
+  @Local panel: boolean = false;
+  @Local mode: string = '';
+  @Local input: string = '';
+  @Local focusId: string = '';
+  private chosen?: ChatMessage;
+
+  private showPanel(mode: string, item?: ChatMessage): void {
+    if (this.model.working) {
+      return;
+    }
+    this.mode = mode;
+    this.chosen = item;
+    this.input = mode === 'edit' ? item?.text ?? '' : '';
+    this.model.actionMessage = '';
+    this.model.matches = [];
+    this.model.contextRows = [];
+    this.panel = true;
+    if (mode === 'forward') {
+      this.model.targets = [];
+      this.model.perform('targets');
+    }
+  }
+
+  private async applyAction(action: string, item?: ChatMessage, target?: Conversation): Promise<void> {
+    const model = this.model;
+    const ok = await model.perform(action, this.input, item, target);
+    if (this.active && model === this.model) {
+      if (ok) {
+        this.panel = false;
+      }
+      if (action === 'recall' || action === 'forward') {
+        this.getUIContext().getPromptAction().showToast({ message: ok ?
+          (action === 'recall' ? '已撤回' : '已转发') : model.actionMessage || '操作失败' });
+      }
+    }
+  }
+
+  private locate(hit: ChatSearchItem): void {
+    const index = this.model.store.items.findIndex(item => item.msgId === hit.id);
+    this.focusId = hit.id;
+    if (index >= 0) {
+      this.panel = false;
+      this.awayFromEnd = true;
+      this.scroller.scrollToIndex(index, true, ScrollAlign.CENTER);
+    } else {
+      // Keep disjoint search windows out of the continuous history cursor.
+      this.model.perform('locate', hit.id);
+    }
+  }
+
+  @Builder
+  messageActions(item: ChatMessage) {
+    Menu() {
+      if (item.msgId && !item.recalled && item.msgId !== this.model.store.outgoingId && item.position !== 'center') {
+        MenuItem({ content: '引用' }).onClick(() => { this.model.store.replyTo = item; this.setDrawer(false); })
+        MenuItem({ content: '转发' }).onClick(() => { this.showPanel('forward', item); })
+        if (item.senderId === this.model.selfId && item.senderType === 1) {
+          if (item.contentType === 1 && !item.instructionInfo) {
+            MenuItem({ content: '编辑' }).onClick(() => { this.showPanel('edit', item); })
+          }
+          MenuItem({ content: '撤回' }).onClick(() => {
+            this.getUIContext().showAlertDialog({ title: '撤回这条消息？',
+              primaryButton: { value: '取消', action: () => {} },
+              secondaryButton: { value: '撤回', action: () => { this.applyAction('recall', item); } } });
+          })
+        }
+      }
+      MenuItem({ content: '查找聊天记录' }).onClick(() => { this.showPanel('search'); })
+    }
+  }
+
+  @Builder
+  actionPanel() {
+    Column({ space: 12 }) {
+      Text(this.mode === 'edit' ? '编辑消息' : this.mode === 'forward' ? '转发到最近会话' : '查找聊天记录')
+        .fontSize(19).fontWeight(FontWeight.Medium)
+      if (this.mode === 'edit') {
+        TextArea({ text: this.input }).height(140).onChange((s: string) => { this.input = s; })
+        Button('保存').enabled(!!this.input.trim() && !this.model.working).onClick(() => { this.applyAction('edit', this.chosen); })
+      } else if (this.mode === 'search') {
+        Search({ value: this.input, placeholder: '输入关键词' }).searchButton('搜索')
+          .onChange((s: string) => { this.input = s; })
+          .onSubmit(() => { if (this.input.trim()) { this.model.perform('search', this.input); } })
+      }
+      if (this.model.actionMessage) {
+        Text(this.model.actionMessage).fontSize(14).opacity(0.7)
+      }
+      if (this.model.working) {
+        LoadingProgress().width(24).height(24)
+      }
+      if (this.model.contextRows.length) {
+        Button('返回搜索结果').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.model.contextRows = []; })
+      }
+      List({ space: 8 }) {
+        if (this.mode === 'forward') {
+          ForEach(this.model.targets, (chat: Conversation) => {
+            ListItem() {
+              Text(chat.name).width('100%').padding(14)
+            }.onClick(() => {
+              this.getUIContext().showAlertDialog({ title: '转发给 ' + chat.name + '？',
+                primaryButton: { value: '取消', action: () => {} },
+                secondaryButton: { value: '发送', action: () => { this.applyAction('forward', this.chosen, chat); } } });
+            })
+          })
+        } else if (this.model.contextRows.length) {
+          ForEach(this.model.contextRows, (row: ChatMessage) => {
+            ListItem() {
+              Text(row.nickname + '：' + (row.recalled ? '消息已撤回' : row.text)).padding(12).width('100%')
+                .backgroundColor(row.msgId === this.focusId ? '#223158EF' : Color.Transparent).borderRadius(12)
+            }
+          })
+        } else {
+          ForEach(this.model.matches, (hit: ChatSearchItem) => {
+            ListItem() {
+              Column({ space: 6 }) {
+                Text(hit.name + ' · ' + hit.timeText).fontSize(12).opacity(0.65)
+                Text(hit.content).maxLines(3)
+              }.alignItems(HorizontalAlign.Start).width('100%').padding(10)
+            }.onClick(() => { this.locate(hit); })
+          })
+        }
+      }.layoutWeight(1).width('100%').enabled(!this.model.working)
+    }.height('100%').width('100%').padding(20)
+  }
+
   private titleOptions(): Record<string, Object> {
     const title: Record<string, Object> = { 'mainTitle': this.model.chat.name };
     const latest: Record<string, Object> = {
@@ -386,7 +513,10 @@ export struct ChatPage {
         this.onDetail({ id: chat.chatId, type: chat.chatType, name: chat.name, avatarUrl: chat.avatarUrl });
       }
     };
-    const items: Record<string, Object>[] = [{ 'content': detail }, { 'content': latest }, { 'content': sync }];
+    const search: Record<string, Object> = {
+      'label': '查找聊天记录', 'icon': $r('sys.symbol.magnifyingglass'), 'action': () => { this.showPanel('search'); }
+    };
+    const items: Record<string, Object>[] = [{ 'content': detail }, { 'content': search }, { 'content': latest }, { 'content': sync }];
     const menu: Record<string, Object> = { 'value': items, 'maxCount': 1 };
     const content: Record<string, Object> = { 'title': title, 'menu': menu };
     const material: Record<string, Object> = {
@@ -424,6 +554,13 @@ export struct ChatPage {
           }
           Column() {
             Column() {
+              if (this.model.store.replyTo) {
+                Row() {
+                  Text(this.model.store.replyTo.nickname + '：' + this.model.store.replyTo.text)
+                    .layoutWeight(1).maxLines(1).fontSize(14).textOverflow({ overflow: TextOverflow.Ellipsis })
+                  Button('取消引用').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.model.store.replyTo = undefined; })
+                }.padding({ left: 14 }).backgroundColor($r('app.color.profile_card')).borderRadius(16)
+              }
               this.composer()
             }.width('100%').onAreaChange((_old: Area, area: Area) => {
               this.composerHeight = Number(area.height);
@@ -434,6 +571,7 @@ export struct ChatPage {
       }.width('100%').height(LayoutPolicy.matchParent)
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     }
+    .bindSheet($this.panel, this.actionPanel(), { height: SheetSize.LARGE, showClose: true })
     .onBackPressed(() => {
       if (!this.drawerOpen) {
         return false;

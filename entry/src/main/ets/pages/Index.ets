@@ -1,3 +1,4 @@
+import { conversation } from '../viewmodel/Actions';
 import { window } from '@kit.ArkUI';
 import { Sync } from '../sync/Sync';
 import { deviceId } from '../store/Installation';
@@ -107,6 +108,7 @@ struct Index {
     this.sync = undefined;
     this.conversations = undefined;
     this.chats.clear();
+    this.activeChatKey = '';
     this.session = undefined;
   }
 
@@ -158,6 +160,13 @@ struct Index {
     this.paths.pushPath({ name: 'Detail', param: model });
   }
 
+  private chatFromDetail(model: DetailViewModel): void {
+    const target = model.target;
+    const chat = conversation(target.id, target.type, model.name, model.avatarUrl);
+    this.paths.popToIndex(0, false);
+    this.openChat(chat);
+  }
+
   private openChat(chat: Conversation): void {
     const session = this.session;
     if (!this.sync || !session || !session.isActive() || this.signingOut || this.paths.size() !== 1) {
@@ -181,7 +190,7 @@ struct Index {
   @Builder
   destination(name: string, param: Object) {
     if (name === 'Detail') {
-      DetailPage({ model: param as DetailViewModel })
+      DetailPage({ model: param as DetailViewModel, onChat: () => { this.chatFromDetail(param as DetailViewModel); } })
     } else if (name === 'Chat' && this.chats.has(param as string)) {
       ChatPage({ model: this.chats.get(param as string) as ChatViewModel,
         onDetail: (target: DetailTarget) => { this.openDetail(target); },

@@ -88,7 +88,7 @@ export struct MainPage {
         TabContent() {
           DiscoverTab({ session: this.session, lake: false, endOffset: this.endOffset, onDetail: this.onDetail,
             onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
-        }.tabBar(this.tabIcon(2, '社区', $r('sys.symbol.bubble_left_and_bubble_right')))
+        }.tabBar(this.tabIcon(2, '社区', $r('sys.symbol.globe')))
         TabContent() {
           DiscoverTab({ session: this.session, lake: true, endOffset: this.endOffset, onDetail: this.onDetail,
             onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
@@ -137,7 +137,7 @@ export struct MainPage {
             }.width('100%').height('100%').justifyContent(FlexAlign.Center)
           }
         }.layoutWeight(1).height('100%')
-        }
+      }
     }.width('100%').height('100%')
     .onAreaChange((_old: Area, area: Area) => { this.splitWidth = Number(area.width); })
   }

@@ -1,3 +1,5 @@
+import { actionError } from './Actions';
+import type { GroupListMemberGroupMember } from 'yhclient';
 import { ApiError, ApiErrorKind } from 'yhclient';
 import type { SessionScope } from 'yhclient';
 
@@ -23,6 +25,15 @@ export class DetailViewModel {
   @Trace rows: DetailRow[] = [];
   @Trace loading: boolean = false;
   @Trace error: string = '';
+  @Trace busy: boolean = false;
+  @Trace notice: string = '';
+  @Trace members: GroupListMemberGroupMember[] = [];
+  @Trace more: boolean = false;
+  @Trace owner: boolean = false;
+  @Trace admin: boolean = false;
+  @Trace memberSearch: string = '';
+  private page: number = 0;
+  private keyword: string = '';
   private readonly session: SessionScope;
   private readonly expired: () => void;
   private readonly generation: number;
@@ -47,6 +58,56 @@ export class DetailViewModel {
     return request === this.request && this.session.isActive() && this.generation === this.session.generation();
   }
 
+  async run(action: string, text: string = ''): Promise<void> {
+    if (this.busy || !this.session.isActive()) {
+      return;
+    }
+    const api = this.session.api;
+    const id = this.target.id;
+    this.busy = true;
+    this.notice = '';
+    try {
+      if (action === 'apply') {
+        await api.friend.apply.execute({ chatId: id, chatType: this.target.type, remark: text.trim() });
+        this.notice = '申请已发送';
+      } else if (action === 'delete') {
+        await api.friend.deleteFriend.execute({ chatId: id, chatType: this.target.type });
+        this.notice = '已删除联系人';
+      } else if (action === 'nickname') {
+        await api.group.editMyGroupNickname.execute({ groupId: id, nickname: text.trim() });
+        this.notice = '已修改群昵称';
+        await this.load();
+      } else if (action === 'members' || action === 'more') {
+        const page = action === 'more' ? this.page + 1 : 1;
+        const word = page === 1 ? this.memberSearch.trim() : this.keyword;
+        const data = await api.group.listMember.execute({ groupId: id, memberName: word, page: page, size: 30 });
+        this.page = page;
+        this.keyword = word;
+        this.members = page === 1 ? data.members : this.members.concat(data.members);
+        this.more = !!data.members.length && (data.membersTotal ? this.members.length < data.membersTotal : data.members.length === 30);
+        if (!this.members.length) {
+          this.notice = '未找到成员';
+        }
+        if (data.members.some(item => item.user?.userId === this.session.accountId && item.userLevel >= 2)) {
+          this.admin = true;
+        }
+      } else if ((this.owner || this.admin) && text && text !== this.session.accountId) {
+        if (action === 'remove') {
+          await api.group.removeMember.execute({ groupId: id, userId: text });
+          this.members = this.members.filter(item => item.user?.userId !== text);
+          this.notice = '已移出群聊';
+        } else {
+          await api.group.gagMember.execute({ groupId: id, userId: text, gag: action === 'mute' ? 600 : 0 });
+          this.notice = action === 'mute' ? '已禁言 10 分钟' : '已解除禁言';
+        }
+      }
+    } catch (error) {
+      this.notice = actionError(this.session, error as Error, this.expired);
+    } finally {
+      this.busy = false;
+    }
+  }
+
   async load(): Promise<void> {
     if (this.loading || !this.session.isActive()) {
       return;
@@ -65,6 +126,7 @@ export class DetailViewModel {
       if (this.target.type === 2) {
         const group = await api.group.info.execute(id);
         profileId = group.id;
+        this.owner = group.ownerId === this.session.accountId;
         name = group.name;
         avatar = group.avatarUrl;
         introduction = group.introduction;

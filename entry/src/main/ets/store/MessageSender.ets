@@ -34,7 +34,7 @@ export class MessageSender {
     if (!this.session.isActive() || !state.draft.trim() || state.delivery === Delivery.Sending) {
       return;
     }
-    const retry = state.delivery === Delivery.Uncertain;
+    const retry = state.delivery === Delivery.Uncertain && state.draft === state.outgoingText;
     if (!state.outgoingId || state.draft !== state.outgoingText) {
       state.outgoingText = state.draft;
       state.outgoingId = util.generateRandomUUID().replace(/-/g, '');
@@ -42,6 +42,8 @@ export class MessageSender {
     }
     state.delivery = Delivery.Sending;
     state.sendError = '';
+    // The request owns outgoingText; the editor now belongs to the next message.
+    state.draft = '';
     // Even an explicit retry rechecks the original id first and keeps it on resubmission.
     if (retry && (await this.lookup() || state.find(state.outgoingId))) {
       if (this.session.isActive()) {
@@ -68,14 +70,12 @@ export class MessageSender {
         return;
       }
       if (error instanceof ApiError && (error.kind === ApiErrorKind.Business || error.kind === ApiErrorKind.Encode)) {
-        state.delivery = Delivery.Failed;
-        state.sendError = error.message || '发送失败';
+        state.fail(Delivery.Failed, error.message || '发送失败');
         return;
       }
       if (!await this.lookup() && !state.find(state.outgoingId)) {
         if (this.session.isActive()) {
-          state.delivery = Delivery.Uncertain;
-          state.sendError = '发送结果未知，可同步确认或手动重试';
+          state.fail(Delivery.Uncertain, '发送结果未知，可同步确认或手动重试');
         }
         return;
       }

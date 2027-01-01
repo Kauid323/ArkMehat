@@ -158,8 +158,16 @@ export class MessageStore {
     }
   }
 
+  fail(status: Delivery, reason: string): void {
+    this.delivery = status;
+    this.sendError = reason;
+    if (!this.draft) {
+      this.draft = this.outgoingText;
+    }
+  }
+
   confirm(): void {
-    if (this.draft === this.outgoingText) {
+    if (this.delivery !== Delivery.Sending && this.draft === this.outgoingText) {
       this.draft = '';
     }
     this.outgoingId = '';

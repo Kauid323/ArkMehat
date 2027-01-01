@@ -17,7 +17,7 @@ export struct ChatPage {
   private mounted: boolean = false;
   private visible: boolean = false;
   @Local hasNew: boolean = false;
-  @Local pressed: boolean = false;
+  @Local glow: number = 0;
   @Local lightX: number = 0;
   @Local lightY: number = 0;
   private readTimer: number = -1;
@@ -150,7 +150,7 @@ export struct ChatPage {
           .key((item: ChatMessage) => messageKey(item))
           .virtualScroll()
       }.width('100%').height('100%').stackFromEnd(true).maintainVisibleContentPosition(true)
-      .contentEndOffset(4).contentStartOffset(4)
+      .contentEndOffset(4).contentStartOffset(this.model.error ? 4 : 60)
       .onAppear(() => { this.mounted = true; })
       .onDisAppear(() => { this.mounted = false; })
       .onReachEnd(() => { this.reachedEnd(); })
@@ -188,22 +188,27 @@ export struct ChatPage {
 
   private touchComposer(event: TouchEvent): void {
     if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-      this.pressed = false;
+      this.getUIContext().animateTo({ duration: 270, curve: Curve.EaseOut }, () => {
+        this.glow = 0;
+      });
       return;
     }
     const touch = event.touches[0];
     if (touch) {
       this.lightX = touch.x;
       this.lightY = touch.y;
-      this.pressed = true;
+      if (event.type === TouchType.Down) {
+        this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseInOut }, () => {
+          this.glow = 1;
+        });
+      }
     }
   }
 
   private editDraft(text: string): void {
     const store = this.model.store;
     store.draft = text;
-    if (text !== store.outgoingText) {
-      store.sendError = '';
+    if (store.delivery !== Delivery.Sending && !store.sendError && text !== store.outgoingText) {
       store.delivery = Delivery.Pending;
     }
   }
@@ -215,14 +220,16 @@ export struct ChatPage {
         Button({ type: ButtonType.Circle }) {
           if (this.model.store.delivery === Delivery.Sending) {
             LoadingProgress().width(19).height(19).color(Color.White)
-          } else if (this.model.store.sendError) {
+          } else if (this.model.store.sendError && this.model.store.draft === this.model.store.outgoingText) {
             Text('重试').fontSize(12).fontColor(Color.White)
           } else {
             SymbolGlyph($r('sys.symbol.arrow_up')).fontSize(20).fontWeight(FontWeight.Bold).fontColor([Color.White])
           }
         }.width(36).height(36).padding(0).backgroundColor('#315ECF')
-        .accessibilityText(this.model.store.delivery === Delivery.Sending ? '发送中' : this.model.store.sendError ? '重试' : '发送')
+        .accessibilityText(this.model.store.delivery === Delivery.Sending ? '发送中' :
+          this.model.store.sendError && this.model.store.draft === this.model.store.outgoingText ? '重试' : '发送')
         .enabled(!this.model.loading && this.model.store.delivery !== Delivery.Sending)
+        .focusOnTouch(false)
         .onClick(() => { this.submit(); })
         .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.65, y: 0.65 }))
           .combine(TransitionEffect.translate({ y: 5 })).animation({ duration: 180, curve: Curve.EaseOut }))
@@ -241,34 +248,40 @@ export struct ChatPage {
           .combine(TransitionEffect.rotate({ z: 1, angle: 45 })).animation({ duration: 180, curve: Curve.EaseOut }))
       }
     }.width(36).height(36)
-    .visualEffect(new hdsEffect.HdsEffectBuilder().pointLight({
-      illuminatedType: hdsEffect.PointLightIlluminatedType.CONTENT
-    }).buildEffect())
   }
 
   @Builder
   composer() {
     if (this.model.store.sendError) {
-      Text(this.model.store.sendError).fontSize(13).fontColor($r('sys.color.ohos_id_color_warning'))
+      Text(this.model.store.draft === this.model.store.outgoingText ? this.model.store.sendError :
+        '上一条：' + this.model.store.sendError + ' · ' + this.model.store.outgoingText)
+        .copyOption(CopyOptions.LocalDevice).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        .fontSize(13).fontColor($r('sys.color.ohos_id_color_warning'))
         .padding({ top: 6, left: 16, right: 16 })
     }
     Row({ space: 4 }) {
       TextArea({ text: this.model.store.draft, placeholder: '输入消息' })
         .layoutWeight(1).fontSize(15).lineHeight(22).maxLines(5)
         .padding({ left: 12, right: 4, top: 7, bottom: 7 }).backgroundColor(Color.Transparent)
-        .enabled(this.model.store.delivery !== Delivery.Sending)
         .onChange((text: string) => { this.editDraft(text); })
       this.composerAction()
     }.alignItems(VerticalAlign.Bottom).padding(4).borderRadius(22)
     .backgroundColor($r('app.color.profile_card'))
-    .radialGradient({ center: [this.lightX, this.lightY], radius: 95,
-      colors: [[this.pressed ? '#386497FF' : '#006497FF', 0], ['#006497FF', 1]] })
-    .visualEffect(new hdsEffect.HdsEffectBuilder().pointLight({
-      sourceType: this.pressed ? hdsEffect.PointLightSourceType.SOFT : hdsEffect.PointLightSourceType.NONE,
-      illuminatedType: hdsEffect.PointLightIlluminatedType.BORDER
-    }).buildEffect())
+    .overlay(this.touchLight(), { align: Alignment.Center })
     .onTouch((event: TouchEvent) => { this.touchComposer(event); })
-    .margin({ left: 12, right: 12, top: 5, bottom: 8 })
+    .margin({ left: 12, right: 12, top: 4, bottom: 2 })
+  }
+
+  @Builder
+  touchLight() {
+    Row().width('100%').height('100%').borderRadius(22).clip(true)
+      .radialGradient({ center: [this.lightX, this.lightY], radius: 110,
+        colors: [['#286497FF', 0], ['#006497FF', 1]] })
+      .visualEffect(new hdsEffect.HdsEffectBuilder().pointLight({
+        sourceType: this.glow > 0 ? hdsEffect.PointLightSourceType.SOFT : hdsEffect.PointLightSourceType.NONE,
+        illuminatedType: hdsEffect.PointLightIlluminatedType.BORDER
+      }).buildEffect())
+      .opacity(this.glow).hitTestBehavior(HitTestMode.None)
   }
 
   @Builder
@@ -287,7 +300,7 @@ export struct ChatPage {
           Row({ space: 6 }) {
             Text(this.model.error).layoutWeight(1).fontSize(13).fontColor($r('sys.color.ohos_id_color_warning'))
             Button('重试').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.load(this.retryEarlier); })
-          }.width('100%').padding({ left: 16, right: 8 })
+          }.width('100%').padding({ left: 16, right: 8, top: 56 })
         }
         if (this.model.store.items.length) {
           this.messageListView()
@@ -309,7 +322,12 @@ export struct ChatPage {
         this.bottom();
       }
     })
-    .onHidden(() => { this.visible = false; this.pressed = false; })
-    .title(this.model.chat.name).menus(this.actions).backgroundColor($r('app.color.start_window_background'))
+    .onHidden(() => { this.visible = false; this.glow = 0; })
+    .title(this.model.chat.name, {
+      barStyle: BarStyle.STACK,
+      backgroundColor: Color.Transparent,
+      backgroundBlurStyle: BlurStyle.BACKGROUND_THIN
+    })
+    .menus(this.actions).backgroundColor($r('app.color.start_window_background'))
   }
 }

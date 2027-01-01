@@ -5,8 +5,8 @@ import { ConversationTab } from '../components/ConversationTab';
 import { ProfileTab } from '../components/ProfileTab';
 import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
 
-const BAR_HEIGHT: number = 56;
-const FLOATING_MARGIN: number = 12;
+const BAR_HEIGHT: number = 50;
+const FLOATING_MARGIN: number = 4;
 
 @ComponentV2
 export struct MainPage {
@@ -45,7 +45,7 @@ export struct MainPage {
 
   @Computed
   get endOffset(): number {
-    return this.floating ? BAR_HEIGHT + FLOATING_MARGIN * 2 : 0;
+    return this.floating ? BAR_HEIGHT + FLOATING_MARGIN + 8 : 0;
   }
 
   @Builder

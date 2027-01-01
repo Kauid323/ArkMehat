@@ -1,3 +1,6 @@
+import { common } from '@kit.AbilityKit';
+import { ImageStore } from '../store/ImageStore';
+import { exportImage } from '../storage/ImageExport';
 import type { ChatMessage } from 'yhclient';
 import { ChatImage } from '../components/ChatImage';
 import { MessageStore, messageKey } from '../store/MessageStore';
@@ -7,6 +10,9 @@ export struct ImageViewer {
   @Require @Param store: MessageStore;
   @Require @Param initialKey: string;
   @Event onClose: () => void = () => {};
+  @Consumer() images: ImageStore = new ImageStore();
+  @Local busy: boolean = false;
+  private active: boolean = false;
   @Local selected: string = '';
   @Local zoom: number = 1;
   @Local dx: number = 0;
@@ -38,26 +44,53 @@ export struct ImageViewer {
     this.dy = this.limit(this.dy, this.viewportHeight);
   }
 
-  private move(offset: number): void {
-    const next = this.photos[this.currentIndex + offset];
-    if (next) {
-      this.setZoom(1);
-      this.selected = messageKey(next);
+  aboutToAppear(): void {
+    this.active = true;
+  }
+
+  aboutToDisappear(): void {
+    this.active = false;
+  }
+
+  private async exportCurrent(share: boolean): Promise<void> {
+    const url = this.photos[this.currentIndex]?.imageUrl;
+    if (!url || this.busy) {
+      return;
+    }
+    this.busy = true;
+    const ui = this.getUIContext();
+    const context = ui.getHostContext() as common.UIAbilityContext;
+    const current = (): boolean => this.active && this.photos[this.currentIndex]?.imageUrl === url;
+    try {
+      const uri = await this.images.uri(context.cacheDir, url, true);
+      if (!uri) {
+        throw new Error('图片加载失败');
+      }
+      if (current() && await exportImage(context, uri, share, current) && !share && this.active) {
+        ui.getPromptAction().showToast({ message: '已保存到相册' });
+      }
+    } catch (error) {
+      if (current()) {
+        ui.getPromptAction().showToast({ message: share ? '无法分享图片' : '未保存图片' });
+      }
+    } finally {
+      this.busy = false;
     }
   }
 
   @Builder
-  photo() {
+  photo(index: number, url: string) {
     Stack() {
-      ChatImage({ url: this.photos[this.currentIndex]?.imageUrl ?? '' })
-        .scale({ x: this.zoom, y: this.zoom }).translate({ x: this.dx, y: this.dy })
+      ChatImage({ url: url })
+        .scale({ x: index === this.currentIndex ? this.zoom : 1, y: index === this.currentIndex ? this.zoom : 1 })
+        .translate({ x: index === this.currentIndex ? this.dx : 0, y: index === this.currentIndex ? this.dy : 0 })
     }.width('100%').height('100%').clip(true)
     .onAreaChange((oldArea: Area, area: Area) => {
       this.viewportWidth = Number(area.width);
       this.viewportHeight = Number(area.height);
       this.setZoom(this.zoom);
     })
-    .gesture(GestureGroup(GestureMode.Exclusive,
+    .parallelGesture(GestureGroup(GestureMode.Exclusive,
       PinchGesture().onActionStart(() => { this.startZoom = this.zoom; })
         .onActionUpdate((event: GestureEvent) => { this.setZoom(this.startZoom * event.scale); }),
       PanGesture().onActionStart(() => {
@@ -67,10 +100,6 @@ export struct ImageViewer {
         if (this.zoom > 1) {
           this.dx = this.limit(this.startX + event.offsetX, this.viewportWidth);
           this.dy = this.limit(this.startY + event.offsetY, this.viewportHeight);
-        }
-      }).onActionEnd((event: GestureEvent) => {
-        if (this.zoom === 1 && Math.abs(event.offsetX) > Math.max(40, Math.abs(event.offsetY))) {
-          this.move(event.offsetX < 0 ? 1 : -1);
         }
       }),
       TapGesture({ count: 2 }).onAction(() => {
@@ -86,7 +115,33 @@ export struct ImageViewer {
     NavDestination() {
       Stack({ alignContent: Alignment.Top }) {
         if (this.currentIndex >= 0) {
-          this.photo()
+          Swiper() {
+            Repeat<ChatMessage>(this.photos)
+              .each((row: RepeatItem<ChatMessage>) => {
+                this.photo(row.index, row.item.imageUrl ?? '')
+              })
+              .key((item: ChatMessage) => messageKey(item))
+              .virtualScroll()
+          }.width('100%').height('100%').index(this.currentIndex)
+          .loop(false).indicator(false).cachedCount(1).itemSpace(12).duration(260)
+          .disableSwipe(this.zoom > 1)
+          .onChange((index: number) => {
+            const next = this.photos[index];
+            if (next && index !== this.currentIndex) {
+              this.setZoom(1);
+              this.selected = messageKey(next);
+            }
+          })
+          Row({ space: 12 }) {
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph($r('sys.symbol.download')).fontSize(21).fontColor([Color.White])
+            }.width(42).height(42).padding(0).backgroundColor('#99000000').accessibilityText('保存到相册')
+            .onClick(() => { this.exportCurrent(false); })
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph($r('sys.symbol.share')).fontSize(21).fontColor([Color.White])
+            }.width(42).height(42).padding(0).backgroundColor('#99000000').accessibilityText('分享图片')
+            .onClick(() => { this.exportCurrent(true); })
+          }.position({ right: 16, bottom: 20 }).enabled(!this.busy)
         } else {
           Text('图片已不可用').fontColor(Color.White).textAlign(TextAlign.Center).width('100%').height('100%')
         }

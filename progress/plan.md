@@ -347,6 +347,7 @@ WebSocket 事件
 - [x] 按[消息文档](https://yh-api.yyyyt.top/api/v1/msg.html)注册 `api/v1/msg/` 的 ListMessage、SendMessage（文本）、ListMessageByMidSeq。按 previous_msg_id 查更早消息；按 ID/序列去重，按 sequence 排序，缺失时用发送时间。
 - [x] MessageStore / MessageSender 接入内存状态和文本发送；超时先按 ID 查询，结果未知保留草稿，仅手动重试。
 - [x] 历史与实时图片消息解析、聊天预览与全屏查看器（缩放、拖动、左右切图）。
+- [x] 查看器使用原生 Swiper 跟手翻页，提供保存到相册和系统分享 Symbol 按钮，按实际图片格式导出原图。
 - [ ] 新增 RecallMsg、ListMessageBySeq、图片发送和其他多媒体收发；真机确认重试去重及图片交互。
 - [x] 账号级 WebSocket 与 Sync：按云湖协议以 JSON 登录、发送心跳，用 WSHeader.cmd 和 Any.value 解码二进制推送。断线退避重连，账号释放时取消连接和同步。
 - [x] 参考 [Yhchat_MD3](https://github.com/Kauid323/Yhchat_MD3) 的私聊路由与编辑合并，区分收件人和对方 ID；按消息 ID 追加流式片段，合并撤回、屏蔽与编辑。会话摘要、顺序、未读和 @ 状态以合并请求后的服务端列表为准。

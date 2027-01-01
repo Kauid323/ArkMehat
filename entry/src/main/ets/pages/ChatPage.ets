@@ -25,14 +25,19 @@ export struct ChatPage {
   private initialLoad: boolean = true;
   private frame: number = 0;
 
+  @Computed
+  get messages(): ChatMessage[] {
+    return this.model.store.items;
+  }
+
   // History prepends splice the existing array. Animate only genuinely new tail rows.
-  @Monitor('model.store.items')
+  @Monitor('messages')
   onMessagesChanged(monitor: IMonitor): void {
     if (this.initialLoad || !this.visible || this.awayFromEnd) {
       return;
     }
-    const before = monitor.value('model.store.items')?.before as ChatMessage[];
-    const after = this.model.store.items;
+    const before = monitor.value('messages')?.before as ChatMessage[];
+    const after = this.messages;
     if (!before || after.length <= before.length) {
       return;
     }
@@ -132,7 +137,7 @@ export struct ChatPage {
   messages() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       List({ scroller: this.scroller }) {
-        Repeat<ChatMessage>(this.model.store.items)
+        Repeat<ChatMessage>(this.messages)
           .each((row: RepeatItem<ChatMessage>) => {
             ListItem() {
               MessageRow({ item: row.item, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
@@ -170,7 +175,7 @@ export struct ChatPage {
           .accessibilityText(this.hasNew ? '有新消息，回到底部' : '回到底部')
           .onClick(() => { this.bottom(true); })
           if (this.hasNew) {
-            Circle().width(10).height(10).fill('#315ECF').margin(2).hitTestBehavior(HitTestMode.None)
+            Row().width(10).height(10).borderRadius(5).backgroundColor('#315ECF').margin(2).hitTestBehavior(HitTestMode.None)
               .transition(TransitionEffect.scale({ x: 0.4, y: 0.4 }).animation({ duration: 160 }))
           }
         }.margin({ right: 14, bottom: 10 })

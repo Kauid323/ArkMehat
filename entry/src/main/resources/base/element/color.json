@@ -7,6 +7,10 @@
     {
       "name": "profile_card",
       "value": "#F3F5F8"
+    },
+    {
+      "name": "composer_surface",
+      "value": "#DEEFF2F7"
     }
   ]
 }

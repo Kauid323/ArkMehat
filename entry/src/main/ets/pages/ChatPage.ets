@@ -12,8 +12,6 @@ class ComposerMaterial implements AttributeModifier<RowAttribute> {
       row.systemMaterial(new uiMaterial.ImmersiveMaterial({
         style: uiMaterial.ImmersiveStyle.REGULAR, interactive: true, applyShadow: true, colorInvert: true
       }));
-    } else {
-      row.backgroundColor($r('app.color.profile_card'));
     }
   }
 }
@@ -258,20 +256,25 @@ export struct ChatPage {
         .padding({ top: 4, bottom: 4, left: 12, right: 12 })
         .backgroundColor($r('app.color.profile_card')).borderRadius(12)
     }
-    Row({ space: 4 }) {
-      TextArea({ text: this.model.store.draft, placeholder: '输入消息' })
-        .layoutWeight(1).fontSize(15).lineHeight(22).maxLines(5)
-        .padding({ left: 12, right: 4, top: 7, bottom: 7 }).backgroundColor(Color.Transparent)
-        .onChange((text: string) => { this.editDraft(text); })
-      this.composerAction()
-    }.alignItems(VerticalAlign.Bottom).padding(4).borderRadius(22)
-    .attributeModifier(this.material)
-    .visualEffect(new hdsEffect.HdsEffectBuilder().pointLight({
-      sourceType: this.glow > 0 ? hdsEffect.PointLightSourceType.SOFT : hdsEffect.PointLightSourceType.NONE,
-      illuminatedType: hdsEffect.PointLightIlluminatedType.DEFAULT_FEATHERING_BORDER
-    }).buildEffect())
-    .overlay(this.touchLight(), { align: Alignment.Center })
-    .onTouch((event: TouchEvent) => { this.touchComposer(event); })
+    Stack() {
+      Row({ space: 4 }) {
+        TextArea({ text: this.model.store.draft, placeholder: '输入消息' })
+          .layoutWeight(1).fontSize(15).lineHeight(22).maxLines(5)
+          .padding({ left: 12, right: 4, top: 7, bottom: 7 }).backgroundColor(Color.Transparent)
+          .onChange((text: string) => { this.editDraft(text); })
+        this.composerAction()
+      }.alignItems(VerticalAlign.Bottom).padding(4).borderRadius(22)
+      .attributeModifier(this.material)
+      .visualEffect(new hdsEffect.HdsEffectBuilder().pointLight({
+        sourceType: this.glow > 0 ? hdsEffect.PointLightSourceType.SOFT : hdsEffect.PointLightSourceType.NONE,
+        illuminatedType: hdsEffect.PointLightIlluminatedType.DEFAULT_FEATHERING_BORDER
+      }).buildEffect())
+      .overlay(this.touchLight(), { align: Alignment.Center })
+      .onTouch((event: TouchEvent) => { this.touchComposer(event); })
+    }.borderRadius(22).clip(true)
+    .backgroundBlurStyle(BlurStyle.BACKGROUND_REGULAR)
+    .backgroundColor($r('app.color.composer_surface'))
+    .shadow({ radius: 9, color: '#24000000', offsetY: 2 })
     .margin({ top: 4 })
   }
 

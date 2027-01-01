@@ -38,10 +38,70 @@ export class ImageStore {
   private directory: Promise<string> | undefined = undefined;
   private readonly pending: Map<string, Promise<string>> = new Map();
 
+  private readonly avatars: Map<string, image.PixelMap> = new Map();
+  private readonly decoding: Map<string, Promise<image.PixelMap | undefined>> = new Map();
+
   attach(session: SessionScope): void {
+    this.avatars.clear();
+    this.decoding.clear();
     this.session = session;
     this.directory = undefined;
     this.pending.clear();
+  }
+
+  cachedAvatar(url: string): image.PixelMap | undefined {
+    return this.session?.isActive() ? this.avatars.get(avatarName(url)) : undefined;
+  }
+
+  async avatar(root: string, url: string): Promise<image.PixelMap | undefined> {
+    const key = avatarName(url);
+    const session = this.session;
+    if (!key || !session || !this.current(session)) {
+      return undefined;
+    }
+    const pending = this.decoding.get(key);
+    if (pending) {
+      return pending;
+    }
+    const task = this.decodeAvatar(root, url, key, session);
+    this.decoding.set(key, task);
+    try {
+      return await task;
+    } finally {
+      if (this.decoding.get(key) === task) {
+        this.decoding.delete(key);
+      }
+    }
+  }
+
+  private async decodeAvatar(root: string, url: string, key: string,
+    session: SessionScope): Promise<image.PixelMap | undefined> {
+    const uri = await this.uri(root, url);
+    if (!uri || !this.current(session)) {
+      return undefined;
+    }
+    const source = image.createImageSource(new fileUri.FileUri(uri).path);
+    try {
+      const size = (await source.getImageInfo()).size;
+      const side = Math.min(size.width, size.height);
+      const photo = await source.createPixelMap({
+        desiredRegion: { x: Math.floor((size.width - side) / 2), y: Math.floor((size.height - side) / 2),
+          size: { width: side, height: side } },
+        cropAndScaleStrategy: image.CropAndScaleStrategy.CROP_FIRST,
+        desiredSize: { width: 144, height: 144 }
+      });
+      if (!this.current(session)) {
+        return undefined;
+      }
+      // Keep at most ~10 MiB. Visible rows can still hold evicted maps.
+      if (this.avatars.size >= 128) {
+        this.avatars.delete(this.avatars.keys().next().value);
+      }
+      this.avatars.set(key, photo);
+      return photo;
+    } finally {
+      await source.release();
+    }
   }
 
   async uri(cacheDir: string, url: string, message: boolean = false): Promise<string> {

@@ -3,6 +3,7 @@ import { uiMaterial } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import type { ChatMessage } from 'yhclient';
 import { MessageRow } from '../components/MessageRow';
+import { HISTORY_PAGE_SIZE } from '../sync/ChatSync';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
 import { Delivery, messageKey } from '../store/MessageStore';
 
@@ -43,6 +44,7 @@ export struct ChatPage {
   }
   private readTimer: number = -1;
   private initialLoad: boolean = true;
+  private firstVisible: number = -1;
 
   aboutToAppear(): void {
     this.active = true;
@@ -153,8 +155,13 @@ export struct ChatPage {
           this.reachedEnd();
         }
       })
-      .onScrollIndex((first: number) => {
-        if (first <= 2 && !this.model.error && this.model.store.hasEarlier) {
+      .onScrollIndex((first: number, last: number) => {
+        const movingUp = first < this.firstVisible;
+        this.firstVisible = first;
+        // Count scrollable rows on the initial page, then at most one page per prepend.
+        const range = Math.min(HISTORY_PAGE_SIZE, this.model.store.items.length - (last - first + 1));
+        if (movingUp && first >= 0 && first <= Math.floor(range / 5) && !this.scroller.isAtEnd() &&
+          !this.model.loading && !this.model.error && this.model.store.hasEarlier) {
           this.load(true);
         }
       })

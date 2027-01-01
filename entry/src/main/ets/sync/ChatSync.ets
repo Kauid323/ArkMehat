@@ -3,6 +3,8 @@ import type { ChatMessage, Conversation, LiveEvent, SessionScope } from 'yhclien
 import { MessageStore, compareMessages } from '../store/MessageStore';
 import { ConversationStore } from '../store/ConversationStore';
 
+export const HISTORY_PAGE_SIZE: number = 30;
+
 // One confirmed history cursor per chat. A socket push alone never advances it.
 export class ChatSync {
   readonly chat: Conversation;
@@ -114,7 +116,7 @@ export class ChatSync {
 
   private async page(before: string): Promise<ChatMessage[]> {
     const result = await this.session.api.msg.listMessage.execute({
-      chatId: this.chat.chatId, chatType: this.chat.chatType, size: 30, previousMsgId: before
+      chatId: this.chat.chatId, chatType: this.chat.chatType, size: HISTORY_PAGE_SIZE, previousMsgId: before
     });
     return result.messages.sort(compareMessages);
   }

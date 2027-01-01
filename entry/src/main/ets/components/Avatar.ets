@@ -1,3 +1,4 @@
+import { image } from '@kit.ImageKit';
 import { ImageStore } from '../store/ImageStore';
 
 @ComponentV2
@@ -6,8 +7,7 @@ export struct Avatar {
   @Require @Param name: string;
   @Param avatarSize: number = 38;
   @Consumer() images: ImageStore = new ImageStore();
-  @Local uri: string = '';
-  @Local decoded: boolean = false;
+  @Local photo: image.PixelMap | undefined = undefined;
   private generation: number = 0;
 
   aboutToAppear(): void {
@@ -26,13 +26,12 @@ export struct Avatar {
   private async load(): Promise<void> {
     const current = ++this.generation;
     const context = this.getUIContext().getHostContext();
-    this.decoded = false;
-    this.uri = '';
-    if (context && this.url) {
+    this.photo = this.images.cachedAvatar(this.url);
+    if (!this.photo && context && this.url) {
       try {
-        const uri = await this.images.uri(context.cacheDir, this.url);
+        const photo = await this.images.avatar(context.cacheDir, this.url);
         if (current === this.generation) {
-          this.uri = uri;
+          this.photo = photo;
         }
       } catch (error) {
         // Retain the initial when offline or if the image cannot be decoded.
@@ -42,16 +41,9 @@ export struct Avatar {
 
   build() {
     Stack() {
-      if (this.uri) {
-        Image(this.uri).width(this.avatarSize).height(this.avatarSize).objectFit(ImageFit.Cover)
-          .onComplete((event) => {
-            if (event?.loadingStatus === 1) {
-              this.decoded = true;
-            }
-          })
-          .onError(() => { this.decoded = false; })
-      }
-      if (!this.decoded) {
+      if (this.photo) {
+        Image(this.photo).width(this.avatarSize).height(this.avatarSize).objectFit(ImageFit.Cover).draggable(false)
+      } else {
         Text(Array.from(this.name)[0] || '#').fontSize(this.avatarSize * 0.42).fontColor('#3458DB')
           .width('100%').height('100%').textAlign(TextAlign.Center).backgroundColor('#E9EDFF')
       }

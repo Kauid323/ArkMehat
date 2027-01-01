@@ -5,10 +5,24 @@ import { image } from '@kit.ImageKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { systemShare } from '@kit.ShareKit';
 
-// CDN keys and the local cache entries have no reliable file extension.
-export async function exportImage(context: common.UIAbilityContext, uri: string, share: boolean,
-  current: () => boolean): Promise<boolean> {
-  const path = new fileUri.FileUri(uri).path;
+// Resolve once before a drag: onDragStart must supply the file synchronously.
+const preparing: Map<string, Promise<string>> = new Map();
+
+export async function transferableImage(uri: string): Promise<string> {
+  const existing = preparing.get(uri);
+  if (existing) {
+    return existing;
+  }
+  const task = prepareFile(new fileUri.FileUri(uri).path);
+  preparing.set(uri, task);
+  try {
+    return await task;
+  } finally {
+    preparing.delete(uri);
+  }
+}
+
+async function prepareFile(path: string): Promise<string> {
   const source = image.createImageSource(path);
   let mime = '';
   try {
@@ -33,13 +47,20 @@ export async function exportImage(context: common.UIAbilityContext, uri: string,
       }
     }
   }
+  return fileUri.getUriFromPath(named);
+}
+
+export async function exportImage(context: common.UIAbilityContext, uri: string, share: boolean,
+  current: () => boolean): Promise<boolean> {
+  const file = await transferableImage(uri);
   if (!current()) {
     return false;
   }
-  const file = fileUri.getUriFromPath(named);
+  const named = new fileUri.FileUri(file).path;
+  const extension = named.slice(named.lastIndexOf('.') + 1);
   if (share) {
     const data = new systemShare.SharedData({
-      utd: utd.getUniformDataTypeByMIMEType(mime, utd.UniformDataType.IMAGE) || utd.UniformDataType.IMAGE,
+      utd: utd.getUniformDataTypeByFilenameExtension('.' + extension, utd.UniformDataType.IMAGE) || utd.UniformDataType.IMAGE,
       uri: file, title: '聊天图片'
     });
     const controller = new systemShare.ShareController(data);

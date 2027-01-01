@@ -1,3 +1,5 @@
+import { unifiedDataChannel } from '@kit.ArkData';
+import { transferableImage } from '../storage/ImageExport';
 import { ImageStore } from '../store/ImageStore';
 
 @ComponentV2
@@ -9,6 +11,7 @@ export struct ChatImage {
   @Local uri: string = '';
   @Local failed: boolean = false;
   @Local ready: boolean = false;
+  private dragUri: string = '';
   private generation: number = 0;
 
   aboutToAppear(): void {
@@ -27,6 +30,7 @@ export struct ChatImage {
   private async load(): Promise<void> {
     const generation = ++this.generation;
     this.uri = '';
+    this.dragUri = '';
     this.failed = false;
     this.ready = false;
     const context = this.getUIContext().getHostContext();
@@ -44,11 +48,34 @@ export struct ChatImage {
     }
   }
 
+  private async prepareDrag(): Promise<void> {
+    const generation = this.generation;
+    try {
+      const file = await transferableImage(this.uri);
+      if (generation === this.generation) {
+        this.dragUri = file;
+      }
+    } catch (error) {
+      // The original cache URI is still usable if a named copy cannot be made.
+    }
+  }
+
   build() {
     Stack() {
       if (this.uri && !this.failed) {
         Image(this.uri).width('100%').height('100%').objectFit(ImageFit.Contain)
-          .autoResize(this.preview).draggable(false)
+          .autoResize(this.preview).draggable(this.ready)
+          .onPreDrag((status: PreDragStatus) => {
+            if (status === PreDragStatus.ACTION_DETECTING_STATUS && !this.dragUri) {
+              this.prepareDrag();
+            }
+          })
+          .onDragStart((event: DragEvent): DragItemInfo => {
+            const record = new unifiedDataChannel.Image();
+            record.imageUri = this.dragUri || this.uri;
+            event.setData(new unifiedDataChannel.UnifiedData(record));
+            return {};
+          })
           .onComplete((event) => {
             if (event?.loadingStatus === 1) {
               this.ready = true;
@@ -62,7 +89,8 @@ export struct ChatImage {
         LoadingProgress().width(24).height(24).color('#8995AD')
       }
       if (this.preview && !this.failed) {
-        Row().width('100%').height('100%').accessibilityText('查看大图').onClick(() => { this.onOpen(); })
+        Row().width('100%').height('100%').accessibilityText('查看大图')
+          .hitTestBehavior(HitTestMode.Transparent).onClick(() => { this.onOpen(); })
       }
     }.width('100%').height('100%')
   }

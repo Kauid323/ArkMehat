@@ -129,6 +129,20 @@ export class MessageStore {
       }
       add(item);
     }
+    if (this.delivery !== Delivery.Sending && this.outgoingId && byId.has(`id:${this.outgoingId}`)) {
+      this.confirm();
+    }
+    // A disjoint older page only needs a page-sized sort and one observable mutation.
+    if (earlier && this.items.length && byId.size === this.items.length + page.length &&
+      page.every((item: ChatMessage) => compareMessages(item, this.items[0]) < 0)) {
+      const prefix = page.slice().sort(compareMessages);
+      const firstOlder = prefix.find((item: ChatMessage) => !!item.msgId);
+      this.hasEarlier = !!firstOlder && firstOlder.msgId !== cursor;
+      if (prefix.length) {
+        this.items.splice(0, 0, ...prefix);
+      }
+      return;
+    }
     const merged = Array.from(byId.values()).sort(compareMessages);
     const first = merged.find((item: ChatMessage) => !!item.msgId);
     if (earlier || !this.items.length) {
@@ -152,9 +166,6 @@ export class MessageStore {
       this.onAppend(() => { this.items = merged; });
     } else {
       this.items = merged;
-    }
-    if (this.delivery !== Delivery.Sending && this.outgoingId && byId.has(`id:${this.outgoingId}`)) {
-      this.confirm();
     }
     const latest = merged[merged.length - 1];
     if (live && latest && (!previous || (messageKey(previous) !== messageKey(latest) &&

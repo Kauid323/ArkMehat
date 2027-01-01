@@ -11,6 +11,8 @@ export struct ImageViewer {
   @Require @Param initialKey: string;
   @Event onClose: () => void = () => {};
   @Consumer() images: ImageStore = new ImageStore();
+  @Consumer() statusInset: number = 0;
+  @Consumer() navigationInset: number = 0;
   @Local busy: boolean = false;
   private active: boolean = false;
   @Local selected: string = '';
@@ -148,53 +150,53 @@ export struct ImageViewer {
   }
 
   build() {
-    NavDestination() {
-      Stack({ alignContent: Alignment.Top }) {
-        if (this.currentIndex >= 0) {
-          Swiper() {
-            Repeat<ChatMessage>(this.photos)
-              .each((row: RepeatItem<ChatMessage>) => {
-                this.photo(row.index, row.item.imageUrl ?? '')
-              })
-              .key((item: ChatMessage) => messageKey(item))
-              .virtualScroll()
-          }.width('100%').height('100%').index(this.currentIndex)
-          .loop(false).indicator(false).cachedCount(1).itemSpace(12).duration(260)
-          .disableSwipe(this.zoom > 1)
-          .onChange((index: number) => {
-            const next = this.photos[index];
-            if (next && index !== this.currentIndex) {
-              this.setZoom(1);
-              this.zoomCenterX = 0;
-              this.zoomCenterY = 0;
-              this.selected = messageKey(next);
-            }
-          })
-          Row({ space: 12 }) {
-            Button({ type: ButtonType.Circle }) {
-              SymbolGlyph($r('sys.symbol.download')).fontSize(21).fontColor([Color.White])
-            }.width(42).height(42).padding(0).backgroundColor('#99000000').accessibilityText('保存到相册')
-            .onClick(() => { this.exportCurrent(false); })
-            Button({ type: ButtonType.Circle }) {
-              SymbolGlyph($r('sys.symbol.share')).fontSize(21).fontColor([Color.White])
-            }.width(42).height(42).padding(0).backgroundColor('#99000000').accessibilityText('分享图片')
-            .onClick(() => { this.exportCurrent(true); })
-          }.position({ right: 16, bottom: 20 }).enabled(!this.busy)
-        } else {
-          Text('图片已不可用').fontColor(Color.White).textAlign(TextAlign.Center).width('100%').height('100%')
-        }
-        Row() {
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph($r('sys.symbol.xmark')).fontSize(19).fontColor([Color.White])
-          }.width(40).height(40).padding(0).backgroundColor('#88000000').accessibilityText('关闭图片')
-          .onClick(() => { this.onClose(); })
-          Blank()
-          if (this.currentIndex >= 0) {
-            Text(`${this.currentIndex + 1} / ${this.photos.length}`).fontColor(Color.White).fontSize(14)
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 }).backgroundColor('#88000000').borderRadius(16)
+    Stack({ alignContent: Alignment.Top }) {
+      if (this.currentIndex >= 0) {
+        Swiper() {
+          Repeat<ChatMessage>(this.photos)
+            .each((row: RepeatItem<ChatMessage>) => {
+              this.photo(row.index, row.item.imageUrl ?? '')
+            })
+            .key((item: ChatMessage) => messageKey(item))
+            .virtualScroll()
+        }.width('100%').height('100%').index(this.currentIndex)
+        .geometryTransition('photo:' + (this.selected || this.initialKey)).transition(TransitionEffect.OPACITY)
+        .loop(false).indicator(false).cachedCount(1).itemSpace(12).duration(260)
+        .disableSwipe(this.zoom > 1)
+        .onChange((index: number) => {
+          const next = this.photos[index];
+          if (next && index !== this.currentIndex) {
+            this.setZoom(1);
+            this.zoomCenterX = 0;
+            this.zoomCenterY = 0;
+            this.selected = messageKey(next);
           }
-        }.width('100%').padding({ left: 14, right: 14, top: 12 })
-      }.width('100%').height('100%')
-    }.hideTitleBar(true).backgroundColor(Color.Black)
+        })
+        Row({ space: 12 }) {
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph($r('sys.symbol.download')).fontSize(21).fontColor([Color.White])
+          }.width(42).height(42).padding(0).backgroundColor('#99000000').accessibilityText('保存到相册')
+          .onClick(() => { this.exportCurrent(false); })
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph($r('sys.symbol.share')).fontSize(21).fontColor([Color.White])
+          }.width(42).height(42).padding(0).backgroundColor('#99000000').accessibilityText('分享图片')
+          .onClick(() => { this.exportCurrent(true); })
+        }.position({ right: 16, bottom: this.navigationInset + 20 }).enabled(!this.busy)
+      } else {
+        Text('图片已不可用').fontColor(Color.White).textAlign(TextAlign.Center).width('100%').height('100%')
+      }
+      Row() {
+        Button({ type: ButtonType.Circle }) {
+          SymbolGlyph($r('sys.symbol.xmark')).fontSize(19).fontColor([Color.White])
+        }.width(40).height(40).padding(0).backgroundColor('#88000000').accessibilityText('关闭图片')
+        .onClick(() => { this.onClose(); })
+        Blank()
+        if (this.currentIndex >= 0) {
+          Text(`${this.currentIndex + 1} / ${this.photos.length}`).fontColor(Color.White).fontSize(14)
+            .padding({ left: 12, right: 12, top: 6, bottom: 6 }).backgroundColor('#88000000').borderRadius(16)
+        }
+      }.width('100%').padding({ left: 14, right: 14, top: this.statusInset + 12 })
+    }.width('100%').height('100%').backgroundColor(Color.Black)
+    .transition(TransitionEffect.OPACITY)
   }
 }

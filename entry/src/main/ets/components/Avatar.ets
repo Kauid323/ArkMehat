@@ -44,8 +44,8 @@ export struct Avatar {
       if (this.photo) {
         Image(this.photo).width(this.avatarSize).height(this.avatarSize).objectFit(ImageFit.Cover).draggable(false)
       } else {
-        Text(Array.from(this.name)[0] || '#').fontSize(this.avatarSize * 0.42).fontColor('#3458DB')
-          .width('100%').height('100%').textAlign(TextAlign.Center).backgroundColor('#E9EDFF')
+        Text(Array.from(this.name)[0] || '#').fontSize(this.avatarSize * 0.42).fontColor($r('app.color.avatar_text'))
+          .width('100%').height('100%').textAlign(TextAlign.Center).backgroundColor($r('app.color.accent_soft'))
       }
     }.width(this.avatarSize).height(this.avatarSize).borderRadius(this.avatarSize / 2).clip(true)
   }

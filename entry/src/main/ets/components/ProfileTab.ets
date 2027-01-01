@@ -1,10 +1,11 @@
+import { Motion, LoadingRows } from './Motion';
 import { actionError } from '../viewmodel/Actions';
 import { deviceId } from '../store/Installation';
 import type { UserClientsClientsInfo } from 'yhclient';
 import type { SessionScope, UserInfo } from 'yhclient';
 import { ProfileViewModel } from '../viewmodel/ProfileViewModel';
 import { maskEmail, maskPhone } from '../viewmodel/ContactMask';
-import { Avatar } from './Avatar';
+import { Portrait } from './Portrait';
 
 @ComponentV2
 export struct ProfileTab {
@@ -73,7 +74,7 @@ export struct ProfileTab {
       const user = this.session.api.user;
       if (action === 'nickname') {
         await user.editNickname.execute({ nickname: this.nickname.trim() });
-        this.editing = false;
+        Motion.change(this.getUIContext(), () => { this.editing = false; });
         await this.refresh();
       } else {
         this.current = await deviceId(this.getUIContext());
@@ -81,7 +82,7 @@ export struct ProfileTab {
           await user.deviceOffline.execute({ deviceId: id });
         }
         this.devices = (await user.clients.execute()).devices;
-        this.expanded = true;
+        Motion.change(this.getUIContext(), () => { this.expanded = true; });
       }
     } catch (error) {
       this.message = actionError(this.session, error as Error, () => { this.onSignOut('登录已失效，请重新登录'); });
@@ -95,12 +96,12 @@ export struct ProfileTab {
     Column({ space: 8 }) {
       Row() {
         Button('修改昵称').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => {
-          this.editing = !this.editing;
+          Motion.change(this.getUIContext(), () => { this.editing = !this.editing; });
           this.nickname = this.info?.nickname || '';
         })
         Button(this.expanded ? '收起设备' : '在线设备').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => {
           if (this.expanded) {
-            this.expanded = false;
+            Motion.change(this.getUIContext(), () => { this.expanded = false; });
           } else {
             this.updateAccount('devices');
           }
@@ -110,7 +111,7 @@ export struct ProfileTab {
         Row({ space: 8 }) {
           TextInput({ text: this.nickname, placeholder: '新昵称' }).layoutWeight(1).onChange((s: string) => { this.nickname = s; })
           Button('保存').enabled(!!this.nickname.trim()).onClick(() => { this.updateAccount('nickname'); })
-        }
+        }.transition(Motion.reveal())
       }
       if (this.expanded) {
         if (!this.devices.length) {
@@ -128,19 +129,19 @@ export struct ProfileTab {
                   secondaryButton: { value: '下线', action: () => { this.updateAccount('devices', entry.deviceId); } } });
               })
             }
-          }.width('100%').height(44)
+          }.width('100%').constraintSize({ minHeight: 44 }).transition(Motion.reveal())
         })
       }
       if (this.saving) {
         LoadingProgress().width(24).height(24)
       }
-    }.padding(12).enabled(!this.saving).backgroundColor($r('app.color.profile_card')).borderRadius(18)
+    }.padding(12).enabled(!this.saving).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
   }
 
   @Builder
   contact(label: string, value: string, masked: string, visible: boolean, toggle: () => void) {
     Row({ space: 10 }) {
-      Text(label).fontSize(15)
+      Text(label).fontSize(Motion.body)
       Text(value ? (visible ? value : masked) : '未绑定').fontSize(14).opacity(0.75)
         .layoutWeight(1).textAlign(TextAlign.End).wordBreak(WordBreak.BREAK_ALL)
       if (value) {
@@ -157,14 +158,14 @@ export struct ProfileTab {
   @Builder
   details(user: UserInfo) {
     Row({ space: 14 }) {
-      Avatar({ name: user.nickname || user.userId, url: user.avatarUrl, avatarSize: 64 })
+      Portrait({ name: user.nickname || user.userId, url: user.avatarUrl, size: 64, sharedId: 'account-avatar' })
       Column({ space: 6 }) {
         Row({ space: 8 }) {
           Text(user.nickname || '云湖用户').fontSize(21).fontWeight(FontWeight.Bold)
             .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
           if (user.isVip) {
-            Text('VIP').fontSize(11).fontWeight(FontWeight.Bold).fontColor('#80500A')
-              .padding({ left: 7, right: 7, top: 2, bottom: 2 }).borderRadius(6).backgroundColor('#FFE6AE')
+            Text('VIP').fontSize(11).fontWeight(FontWeight.Bold).fontColor($r('app.color.vip_text'))
+              .padding({ left: 7, right: 7, top: 2, bottom: 2 }).borderRadius(6).backgroundColor($r('app.color.vip_surface'))
           }
         }.width('100%')
         Text(`云湖 ID：${user.userId}`).fontSize(14).opacity(0.62).copyOption(CopyOptions.LocalDevice)
@@ -178,7 +179,7 @@ export struct ProfileTab {
       this.contact('邮箱', user.email, maskEmail(user.email), this.emailVisible, () => {
         this.emailVisible = !this.emailVisible;
       })
-    }.width('100%').backgroundColor($r('app.color.profile_card')).borderRadius(18)
+    }.width('100%').backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
     .padding({ left: 16, right: 8, top: 3, bottom: 3 })
   }
 
@@ -200,21 +201,21 @@ export struct ProfileTab {
             this.details(this.info)
             this.account()
           } else if (this.loading) {
-            Text('正在读取个人信息…').fontSize(14).opacity(0.6).margin({ top: 16, bottom: 16 })
+            LoadingRows({ label: '正在读取个人信息' })
           }
           if (this.message) {
             Text(this.message).fontColor($r('sys.color.ohos_id_color_warning')).fontSize(14)
           }
           Row() {
-            Text('底部导航栏').fontSize(15).layoutWeight(1)
+            Text('底部导航栏').fontSize(Motion.body).layoutWeight(1)
             Select([{ value: '默认' }, { value: '悬浮' }])
               .selected(this.floating ? 1 : 0)
               .value(this.floating ? '悬浮' : '默认')
               .onSelect((index: number) => { this.onStyleChange(index === 1); })
-          }.width('100%').backgroundColor($r('app.color.profile_card')).borderRadius(18)
+          }.width('100%').backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
           .padding({ left: 16, right: 8, top: 8, bottom: 8 })
           if (this.saveError) {
-            Text('样式仅本次生效，偏好设置保存失败').fontSize(13).fontColor($r('sys.color.ohos_id_color_warning'))
+            Text('样式仅本次生效，偏好设置保存失败').fontSize(Motion.caption).fontColor($r('sys.color.ohos_id_color_warning'))
           }
           Button('退出登录').buttonStyle(ButtonStyleMode.TEXTUAL).role(ButtonRole.ERROR)
             .width('100%').onClick(() => {

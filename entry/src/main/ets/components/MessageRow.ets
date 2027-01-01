@@ -1,5 +1,6 @@
+import { Motion } from './Motion';
 import type { ChatMessage } from 'yhclient';
-import { PendingMessage } from '../store/MessageStore';
+import { PendingMessage, messageKey } from '../store/MessageStore';
 import { UploadPreview } from './UploadPreview';
 import { Avatar } from './Avatar';
 import { ChatImage } from './ChatImage';
@@ -59,7 +60,7 @@ export struct MessageRow {
       }
       Column({ space: 3 }) {
         if (this.item.quote) {
-          Text(this.item.quote).fontSize(13).opacity(0.7).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(this.item.quote).fontSize(Motion.caption).opacity(0.7).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
             .fontColor(this.rightSide ? Color.White : $r('sys.color.ohos_id_color_text_primary'))
             .padding({ left: 7 }).borderWidth({ left: 2 }).borderColor(this.rightSide ? '#AAFFFFFF' : '#808A93A8')
         }
@@ -68,14 +69,15 @@ export struct MessageRow {
         } else if (this.item.imageUrl) {
           Stack() {
             ChatImage({ url: this.item.imageUrl, preview: true, onOpen: () => { this.onImage(this.item); } })
-          }.width(Math.min(170, 196 * this.aspect)).aspectRatio(this.aspect).borderRadius(10).clip(true)
+          }.width(Math.min(170, 196 * this.aspect)).aspectRatio(this.aspect).borderRadius(Motion.field).clip(true)
+          .geometryTransition('photo:' + messageKey(this.item), { follow: true }).transition(TransitionEffect.OPACITY)
         } else {
-          Text(this.item.text).fontSize(15).copyOption(CopyOptions.LocalDevice).wordBreak(WordBreak.BREAK_WORD)
+          Text(this.item.text).fontSize(Motion.body).copyOption(CopyOptions.LocalDevice).wordBreak(WordBreak.BREAK_WORD)
             .fontColor(this.rightSide ? Color.White : $r('sys.color.ohos_id_color_text_primary'))
         }
       }.alignItems(HorizontalAlign.Start).padding(this.pending?.uri || (this.item.imageUrl && !this.item.quote) ? 0 : { left: 9, right: 9, top: 5, bottom: 5 })
       .borderRadius({ topLeft: this.rightSide ? 12 : 4, topRight: this.rightSide ? 4 : 12, bottomLeft: 12, bottomRight: 12 })
-      .backgroundColor(this.item.imageUrl && !this.item.quote ? '#128995AD' : this.rightSide ? '#315ECF' : $r('app.color.profile_card'))
+      .backgroundColor(this.item.imageUrl && !this.item.quote ? $r('app.color.skeleton') : this.rightSide ? $r('app.color.accent_solid') : $r('app.color.profile_card'))
       if (this.item.edited) {
         Text('已编辑').fontSize(11).opacity(0.5)
       }
@@ -89,14 +91,14 @@ export struct MessageRow {
       }
       if (this.item.recalled || this.item.contentType === 9 || this.item.position === 'center') {
         Text(this.item.recalled ? (this.rightSide ? '你' : this.item.nickname || '对方') + '撤回了一条消息' : this.item.text)
-          .fontSize(13).opacity(0.62).textAlign(TextAlign.Center).constraintSize({ maxWidth: '88%' })
+          .fontSize(Motion.caption).opacity(0.62).textAlign(TextAlign.Center).constraintSize({ maxWidth: '88%' }).transition(Motion.reveal())
       } else {
         Row({ space: 6 }) {
           if (!this.rightSide) {
             this.avatar()
           }
           if (this.pending && !this.pending.uri) {
-            LoadingProgress().width(16).height(16).color('#8995AD').margin({ top: 8 }).accessibilityText('发送中')
+            LoadingProgress().width(16).height(16).color($r('sys.color.ohos_id_color_text_secondary')).margin({ top: 8 }).accessibilityText('发送中')
           }
           this.bubble()
           if (this.rightSide) {

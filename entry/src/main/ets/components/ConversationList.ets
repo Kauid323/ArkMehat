@@ -19,10 +19,10 @@ export struct ConversationList {
 
   aboutToAppear(): void {
     this.viewModel.store.onRefresh = (apply: () => void) => {
-      const before = this.viewModel.store.items;
+      const before = this.viewModel.conversations;
       apply();
-      if (!this.viewModel.store.pinned.length && !this.scrolling && !this.viewModel.query.trim() && this.last >= this.first) {
-        this.animateRows(before, this.viewModel.store.items);
+      if (!this.scrolling && this.last >= this.first) {
+        this.animateRows(before, this.viewModel.conversations);
       }
     };
   }
@@ -133,10 +133,12 @@ export struct ConversationList {
                   if (row.item.unreadCount > 0) {
                     Text(row.item.unreadCount > 99 ? '99+' : String(row.item.unreadCount))
                       .fontSize(11).fontColor(Color.White).padding({ left: 5, right: 5, top: 1, bottom: 1 })
-                      .borderRadius(10).backgroundColor(row.item.noNotify ? '#8A919D' : '#DA3444')
+                      .scale({ x: this.changed.has(chatKey(row.item)) ? 0.76 : 1, y: this.changed.has(chatKey(row.item)) ? 0.76 : 1 })
+                      .accessibilityText(String(row.item.unreadCount) + ' 条未读消息')
+                      .borderRadius(10).backgroundColor(row.item.noNotify ? $r('app.color.badge_muted') : $r('app.color.badge_unread'))
                   }
                 }.width('100%')
-                .translate({ y: this.changed.has(chatKey(row.item)) ? 12 : 0 })
+                .translate({ y: this.changed.has(chatKey(row.item)) ? 6 : 0 })
                 .opacity(this.changed.has(chatKey(row.item)) ? 0.2 : 1)
               }.layoutWeight(1)
             }.width('100%').constraintSize({ minHeight: 54 }).padding({ left: 14, right: 14, top: 6, bottom: 6 })

@@ -1,3 +1,5 @@
+import { Portrait } from '../components/Portrait';
+import { Motion } from '../components/Motion';
 import type { GroupListMemberGroupMember } from 'yhclient';
 import { Avatar } from '../components/Avatar';
 import { DetailViewModel } from '../viewmodel/DetailViewModel';
@@ -24,7 +26,7 @@ export struct DetailPage {
   field(label: string, value: string) {
     Row({ space: 16 }) {
       Text(label).fontSize(14).opacity(0.65)
-      Text(value).fontSize(15).textAlign(TextAlign.End).layoutWeight(1).copyOption(CopyOptions.LocalDevice)
+      Text(value).fontSize(Motion.body).textAlign(TextAlign.End).layoutWeight(1).copyOption(CopyOptions.LocalDevice)
     }.width('100%').constraintSize({ minHeight: 46 }).padding({ top: 8, bottom: 8 })
   }
 
@@ -48,7 +50,7 @@ export struct DetailPage {
           { value: '移出群聊', action: () => { this.confirm('移出 ' + item.user?.nickname + '？', 'remove', item.user?.userId || ''); } }
         ])
       }
-    }.width('100%').height(48)
+    }.width('100%').constraintSize({ minHeight: 48 }).transition(Motion.reveal())
   }
 
   @Builder
@@ -57,20 +59,20 @@ export struct DetailPage {
       Row({ space: 8 }) {
         Button('发消息').layoutWeight(1).onClick(() => { this.onChat(); })
         Button(this.model.target.type === 2 ? '申请入群' : '申请添加').layoutWeight(1)
-          .buttonStyle(ButtonStyleMode.NORMAL).onClick(() => { this.mode = 'apply'; this.input = ''; })
+          .buttonStyle(ButtonStyleMode.NORMAL).onClick(() => { Motion.change(this.getUIContext(), () => { this.mode = 'apply'; }); this.input = ''; })
       }.width('100%')
       if (this.model.target.type === 2) {
-        Row() {
-          Button('群成员').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.mode = 'members'; this.model.run('members'); })
-          Button('邀请好友').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.mode = 'invite'; this.input = ''; })
-          Button('修改群昵称').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.mode = 'nickname'; this.input = ''; })
+        Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
+          Button('群成员').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { Motion.change(this.getUIContext(), () => { this.mode = 'members'; }); this.model.run('members'); })
+          Button('邀请好友').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { Motion.change(this.getUIContext(), () => { this.mode = 'invite'; }); this.input = ''; })
+          Button('修改群昵称').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { Motion.change(this.getUIContext(), () => { this.mode = 'nickname'; }); this.input = ''; })
         }
       } else {
         Button('删除联系人').role(ButtonRole.ERROR).buttonStyle(ButtonStyleMode.TEXTUAL)
           .onClick(() => { this.confirm('删除联系人 ' + this.model.name + '？', 'delete', ''); })
       }
       if (this.model.notice) {
-        Text(this.model.notice).fontSize(14)
+        Text(this.model.notice).fontSize(14).transition(Motion.reveal())
       }
       if (this.mode === 'members') {
         Search({ value: this.model.memberSearch, placeholder: '查找群成员' }).searchButton('查找')
@@ -85,26 +87,26 @@ export struct DetailPage {
             .layoutWeight(1).onChange((s: string) => { this.input = s; })
           Button(this.mode === 'nickname' ? '保存' : '发送').enabled(this.mode === 'apply' || !!this.input.trim())
             .onClick(() => { this.model.run(this.mode, this.input); })
-        }
+        }.transition(Motion.reveal())
       }
       if (this.model.busy) {
         LoadingProgress().width(24).height(24)
       }
-    }.enabled(!this.model.busy).width('100%').padding(12).backgroundColor($r('app.color.profile_card')).borderRadius(18)
+    }.enabled(!this.model.busy).width('100%').padding(12).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
   }
 
   build() {
     NavDestination() {
       Scroll() {
         Column({ space: 14 }) {
-          Avatar({ name: this.model.name, url: this.model.avatarUrl, avatarSize: 80 })
-          Text(this.model.name || this.model.target.id).fontSize(22).fontWeight(FontWeight.Medium)
+          Portrait({ name: this.model.name, url: this.model.avatarUrl, size: 80, sharedId: 'detail-avatar' })
+          Text(this.model.name || this.model.target.id).fontSize(Motion.heading).fontWeight(FontWeight.Medium)
             .textAlign(TextAlign.Center).copyOption(CopyOptions.LocalDevice)
           Text(this.model.kind).fontSize(12).fontColor($r('sys.color.ohos_id_color_activated'))
-            .padding({ left: 12, right: 12, top: 4, bottom: 4 }).backgroundColor('#163158EF').borderRadius(14)
+            .padding({ left: 12, right: 12, top: 4, bottom: 4 }).backgroundColor($r('app.color.accent_soft')).borderRadius(14)
           if (this.model.introduction) {
-            Text(this.model.introduction).fontSize(15).lineHeight(22).width('100%')
-              .copyOption(CopyOptions.LocalDevice).padding(16).backgroundColor($r('app.color.profile_card')).borderRadius(18)
+            Text(this.model.introduction).fontSize(Motion.body).lineHeight(22).width('100%')
+              .copyOption(CopyOptions.LocalDevice).padding(16).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
           }
           Column() {
             this.field(this.model.kind + ' ID', this.model.target.id)
@@ -112,7 +114,7 @@ export struct DetailPage {
               Divider().opacity(0.4)
               this.field(row.label, row.value)
             }, (row: DetailRow) => row.label)
-          }.width('100%').padding({ left: 16, right: 16 }).backgroundColor($r('app.color.profile_card')).borderRadius(18)
+          }.width('100%').padding({ left: 16, right: 16 }).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
           this.operations()
           if (this.model.loading) {
             LoadingProgress().width(24).height(24)

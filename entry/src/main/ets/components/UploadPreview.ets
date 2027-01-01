@@ -74,6 +74,6 @@ export struct UploadPreview {
       }.width('100%').height('100%').backgroundColor('#66000000')
     }.width(Math.min(170, 196 * this.pending.aspect))
     .height(this.pending.row.contentType === AttachmentType.File ? 110 : Math.min(196, 170 / this.pending.aspect))
-    .backgroundColor('#426DAA').borderRadius(10).clip(true)
+    .backgroundColor($r('app.color.accent_solid')).borderRadius(10).clip(true)
   }
 }

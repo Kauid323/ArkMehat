@@ -1,3 +1,4 @@
+import { Motion } from '../components/Motion';
 import { deviceId } from '../store/Installation';
 import { ApiError, SessionFactory } from 'yhclient';
 import type { SessionScope } from 'yhclient';
@@ -6,6 +7,7 @@ import type { SessionScope } from 'yhclient';
 export struct LoginPage {
   @Param initialMessage: string = '';
   @Event onLogin: (session: SessionScope) => void = () => {};
+  @Local entered: boolean = false;
   @Local email: string = '';
   @Local password: string = '';
   @Local tokenMode: boolean = false;
@@ -29,7 +31,7 @@ export struct LoginPage {
     }
     const generation = ++this.generation;
     this.message = '';
-    this.loading = true;
+    Motion.change(this.getUIContext(), () => { this.loading = true; });
     try {
       const id = this.tokenMode ? '' : await deviceId(this.getUIContext());
       if (generation !== this.generation) {
@@ -49,8 +51,11 @@ export struct LoginPage {
     } catch (error) {
       if (generation === this.generation) {
         this.password = '';
-        this.message = error instanceof ApiError ? error.message : '登录失败，请稍后重试';
-        this.loading = false;
+        const reason = error instanceof ApiError ? error.message : '登录失败，请稍后重试';
+        Motion.change(this.getUIContext(), () => {
+          this.message = reason;
+          this.loading = false;
+        });
       }
     }
   }
@@ -60,29 +65,39 @@ export struct LoginPage {
       Scroll() {
         Column({ space: 12 }) {
           Row({ space: 10 }) {
-            Image($r('app.media.app_icon')).width(40).height(40).borderRadius(10)
+            Image($r('app.media.app_icon')).width(52).height(52).borderRadius(Motion.field)
+              .scale({ x: this.entered ? 1 : 0.78, y: this.entered ? 1 : 0.78 })
+              .opacity(this.entered ? 1 : 0.25)
+              .onAppear(() => { Motion.expand(this.getUIContext(), () => { this.entered = true; }); })
             Column({ space: 2 }) {
-              Text('ArkMehat').fontSize(18).fontWeight(FontWeight.Medium)
-              Text(this.tokenMode ? '云湖令牌登录' : '云湖账号登录').fontSize(13).opacity(0.65)
+              Text('ArkMehat').fontSize(Motion.heading).fontWeight(FontWeight.Medium)
+              Text(this.tokenMode ? '云湖令牌登录' : '云湖账号登录').fontSize(Motion.caption).opacity(0.65)
             }.alignItems(HorizontalAlign.Start)
           }.width('100%').margin({ bottom: 8 })
           if (!this.tokenMode) {
             TextInput({ placeholder: '邮箱地址', text: this.email })
-              .type(InputType.Email).enabled(!this.loading).height(44).fontSize(15).borderRadius(10)
+              .type(InputType.Email).enabled(!this.loading).constraintSize({ minHeight: 48 }).fontSize(Motion.body).borderRadius(Motion.field)
               .onChange((value: string) => { this.email = value; })
           }
           TextInput({ placeholder: this.tokenMode ? '云湖 API Token' : '密码', text: this.password })
-            .type(InputType.Password).enabled(!this.loading).height(44).fontSize(15).borderRadius(10)
+            .type(InputType.Password).enabled(!this.loading).constraintSize({ minHeight: 48 }).fontSize(Motion.body).borderRadius(Motion.field)
             .onChange((value: string) => { this.password = value; })
           if (this.message.length > 0) {
-            Text(this.message).fontColor($r('sys.color.ohos_id_color_warning')).fontSize(13).width('100%')
+            Text(this.message).fontColor($r('sys.color.ohos_id_color_warning')).fontSize(Motion.caption).width('100%').transition(Motion.reveal())
           }
-          Button(this.loading ? '正在登录…' : '登录').width('100%').height(42).fontSize(15)
+          Button() {
+            Row({ space: 8 }) {
+              if (this.loading) {
+                LoadingProgress().width(20).height(20).color(Color.White).transition(Motion.reveal())
+              }
+              Text(this.loading ? '正在登录…' : '登录').fontSize(Motion.body).fontColor(Color.White)
+            }
+          }.width('100%').constraintSize({ minHeight: 48 }).backgroundColor($r('app.color.accent_solid'))
             .enabled(!this.loading && this.password.length > 0 && (this.tokenMode || this.email.trim().length > 0))
             .onClick(() => { this.connect(); })
           Button(this.tokenMode ? '改用邮箱登录' : '使用令牌登录').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(14)
             .enabled(!this.loading).onClick(() => {
-              this.tokenMode = !this.tokenMode;
+              Motion.change(this.getUIContext(), () => { this.tokenMode = !this.tokenMode; });
               this.password = '';
               this.message = '';
             })

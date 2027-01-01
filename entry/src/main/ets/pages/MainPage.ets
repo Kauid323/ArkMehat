@@ -1,3 +1,4 @@
+import { Motion } from '../components/Motion';
 import { ContactsTab } from '../components/ContactsTab';
 import { DiscoverTab } from '../components/DiscoverTab';
 import type { Conversation, SessionScope } from 'yhclient';
@@ -21,7 +22,6 @@ export struct MainPage {
   @Event onOpen: (item: Conversation) => void = () => {};
   @Event onDetail: (item: Conversation) => void = () => {};
   @Event onChatDetail: (target: DetailTarget) => void = () => {};
-  @Event onImage: (key: string) => void = () => {};
   @Param wideLayout: boolean = false;
   @Param activeChat: ChatViewModel | undefined = undefined;
   @Local splitWidth: number = 0;
@@ -45,7 +45,7 @@ export struct MainPage {
   }
 
   private async setFloating(value: boolean): Promise<void> {
-    this.floating = value;
+    Motion.change(this.getUIContext(), () => { this.floating = value; });
     this.saveError = !this.settings;
     if (this.settings) {
       try {
@@ -68,9 +68,10 @@ export struct MainPage {
       SymbolGlyph(symbol).fontSize(23)
         .fontColor([this.selected === index ? $r('sys.color.ohos_id_color_activated') : $r('sys.color.ohos_id_color_text_secondary')])
         .symbolEffect(new BounceSymbolEffect(EffectScope.WHOLE, EffectDirection.UP), this.selected === index)
-      Text(label).fontSize(11).maxLines(1)
+      Text(label).fontSize(11).maxLines(1).maxFontScale(1.35).textOverflow({ overflow: TextOverflow.Ellipsis })
         .fontColor(this.selected === index ? $r('sys.color.ohos_id_color_activated') : $r('sys.color.ohos_id_color_text_secondary'))
     }.width('100%').height(BAR_HEIGHT).justifyContent(FlexAlign.Center).accessibilityGroup(true)
+    .accessibilityText(label + (this.selected === index ? '，已选中' : ''))
   }
 
   build() {
@@ -104,7 +105,7 @@ export struct MainPage {
           })
         }.tabBar(this.tabIcon(4, '我的', $r('sys.symbol.person')))
       }
-      .onChange((index: number) => { this.selected = index; })
+      .onChange((index: number) => { Motion.change(this.getUIContext(), () => { this.selected = index; }); })
       .barPosition(BarPosition.End)
       .vertical(false)
       .barMode(BarMode.Fixed)
@@ -128,7 +129,7 @@ export struct MainPage {
         Stack() {
           if (this.activeChat) {
             ForEach([this.activeChat], (model: ChatViewModel) => {
-              ChatPage({ model: model, onDetail: this.onChatDetail, onImage: this.onImage })
+              ChatPage({ model: model, onDetail: this.onChatDetail })
             }, (model: ChatViewModel) => model.chat.chatType + ':' + model.chat.chatId)
           } else {
             Column({ space: 10 }) {

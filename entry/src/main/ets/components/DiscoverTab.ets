@@ -1,3 +1,4 @@
+import { Motion, LoadingRows } from './Motion';
 import { actionError, conversation } from '../viewmodel/Actions';
 import { Avatar } from './Avatar';
 import type { Conversation, SessionScope } from 'yhclient';
@@ -140,7 +141,7 @@ export struct DiscoverTab {
         if (this.post) {
           ListItem() {
             Column({ space: 10 }) {
-              Text(this.post.title || '文章').fontSize(22).fontWeight(FontWeight.Bold)
+              Text(this.post.title || '文章').fontSize(Motion.heading).fontWeight(FontWeight.Bold)
               Text(this.post.senderNickname || '').fontSize(14).opacity(0.65)
               Text(this.post.content || '').lineHeight(25).copyOption(CopyOptions.LocalDevice)
               Row() {
@@ -156,7 +157,7 @@ export struct DiscoverTab {
           ForEach(this.comments, (item: CommunityCommentCommentListResultCommentsItem) => {
             ListItem() {
               Column({ space: 5 }) {
-                Text(item.senderNickname || '').fontSize(13).opacity(0.65)
+                Text(item.senderNickname || '').fontSize(Motion.caption).opacity(0.65)
                 Text(item.content || '').copyOption(CopyOptions.LocalDevice)
               }.alignItems(HorizontalAlign.Start)
             }
@@ -184,15 +185,15 @@ export struct DiscoverTab {
   lakeCard(item: LakesideListResultListItem) {
     Column({ space: 8 }) {
       Text((['', '群聊', '分区', '文章', '产品'][item.type || 0] || '湖畔') + '  ·  ' +
-        (item.publisher?.nickname || item.source?.senderNickname || item.sourceId || '')).fontSize(13).opacity(0.6)
+        (item.publisher?.nickname || item.source?.senderNickname || item.sourceId || '')).fontSize(Motion.caption).opacity(0.6)
       Text(item.source?.nickname || item.source?.title || item.source?.name || item.content?.name || item.sourceId || '')
         .fontSize(18).fontWeight(FontWeight.Medium)
       Text(item.content?.caption || item.source?.introduction || item.content?.description || item.content?.introduction ||
-        item.source?.content || (item.type === 2 ? (item.source?.postNum ?? 0) + ' 篇文章' : '')).fontSize(15).lineHeight(22)
+        item.source?.content || (item.type === 2 ? (item.source?.postNum ?? 0) + ' 篇文章' : '')).fontSize(Motion.body).lineHeight(22)
       if (item.content?.url) {
-        Text(item.content.url).copyOption(CopyOptions.LocalDevice).fontSize(13)
+        Text(item.content.url).copyOption(CopyOptions.LocalDevice).fontSize(Motion.caption)
       }
-    }.width('100%').alignItems(HorizontalAlign.Start).padding(16).borderRadius(18).backgroundColor($r('app.color.profile_card'))
+    }.width('100%').alignItems(HorizontalAlign.Start).padding(16).borderRadius(Motion.card).backgroundColor($r('app.color.profile_card'))
     .onClick(() => {
       if (item.type === 1) {
         this.onDetail(conversation(item.source?.chatId || item.sourceId || '', 2, item.source?.nickname || '', item.source?.avatarUrl || ''));
@@ -236,9 +237,9 @@ export struct DiscoverTab {
                   if (post.title) {
                     Text(post.title).fontSize(18).fontWeight(FontWeight.Medium).maxLines(2)
                   }
-                  Text(post.content || '').fontSize(15).lineHeight(22).maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis })
-                  Text((post.likeNum ?? 0) + ' 赞    ' + (post.commentNum ?? 0) + ' 评论').fontSize(13).opacity(0.6)
-                }.alignItems(HorizontalAlign.Start).width('100%').padding(16).backgroundColor($r('app.color.profile_card')).borderRadius(18)
+                  Text(post.content || '').fontSize(Motion.body).lineHeight(22).maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis })
+                  Text((post.likeNum ?? 0) + ' 赞    ' + (post.commentNum ?? 0) + ' 评论').fontSize(Motion.caption).opacity(0.6)
+                }.alignItems(HorizontalAlign.Start).width('100%').padding(16).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
               }.onClick(() => { this.open(post.id || 0); })
             })
           }

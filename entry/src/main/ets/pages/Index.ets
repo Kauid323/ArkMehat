@@ -6,7 +6,6 @@ import { ChatPage } from './ChatPage';
 import { DetailPage } from './DetailPage';
 import { DetailViewModel } from '../viewmodel/DetailViewModel';
 import type { DetailTarget } from '../viewmodel/DetailViewModel';
-import { ImageViewer } from './ImageViewer';
 import { ChatViewModel } from '../viewmodel/ChatViewModel';
 import { ImageStore } from '../store/ImageStore';
 import { SessionFactory } from 'yhclient';
@@ -193,15 +192,7 @@ struct Index {
       DetailPage({ model: param as DetailViewModel, onChat: () => { this.chatFromDetail(param as DetailViewModel); } })
     } else if (name === 'Chat' && this.chats.has(param as string)) {
       ChatPage({ model: this.chats.get(param as string) as ChatViewModel,
-        onDetail: (target: DetailTarget) => { this.openDetail(target); },
-        onImage: (key: string) => {
-          if (this.paths.size() === 2) {
-            this.paths.pushPath({ name: 'Image', param: [param as string, key] });
-          }
-        } })
-    } else if (name === 'Image' && this.chats.has((param as string[])[0])) {
-      ImageViewer({ store: (this.chats.get((param as string[])[0]) as ChatViewModel).store,
-        initialKey: (param as string[])[1], onClose: () => { this.paths.pop(); } })
+        onDetail: (target: DetailTarget) => { this.openDetail(target); } })
     } else {
       NavDestination() {
         if (name === 'Login') {
@@ -223,12 +214,7 @@ struct Index {
               this.openDetail({ id: chat.chatId, type: chat.chatType, name: chat.name, avatarUrl: chat.avatarUrl });
             },
             onSignOut: (reason: string) => { this.signOut(reason); },
-            onChatDetail: (target: DetailTarget) => { this.openDetail(target); },
-            onImage: (key: string) => {
-              if (this.activeChatKey) {
-                this.paths.pushPath({ name: 'Image', param: [this.activeChatKey, key] });
-              }
-            }
+            onChatDetail: (target: DetailTarget) => { this.openDetail(target); }
           })
         }
       }

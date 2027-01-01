@@ -1,5 +1,7 @@
+import { ImageViewer } from './ImageViewer';
+import { Motion } from '../components/Motion';
 import { BlurStrategy, HdsNavDestination, ScrollEffectType, hdsEffect, hdsMaterial } from '@kit.UIDesignKit';
-import { uiMaterial } from '@kit.ArkUI';
+import { curves, uiMaterial } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import type { ChatMessage, ChatSearchItem, Conversation } from 'yhclient';
 import { PlusButton } from '../components/PlusButton';
@@ -26,7 +28,8 @@ class ComposerMaterial implements AttributeModifier<RowAttribute> {
 @ComponentV2
 export struct ChatPage {
   @Require @Param model: ChatViewModel;
-  @Event onImage: (key: string) => void = () => {};
+  @Local preview: boolean = false;
+  @Local previewKey: string = '';
   @Event onDetail: (target: DetailTarget) => void = () => {};
   @Local awayFromEnd: boolean = false;
   private scroller: ListScroller = new ListScroller();
@@ -85,8 +88,29 @@ export struct ChatPage {
     clearTimeout(this.readTimer);
   }
 
+  private showImage(key: string): void {
+    if (this.preview) {
+      return;
+    }
+    this.previewKey = key;
+    this.setDrawer(false);
+    Motion.expand(this.getUIContext(), () => { this.preview = true; });
+  }
+
+  private closeImage(): void {
+    Motion.expand(this.getUIContext(), () => { this.preview = false; });
+    if (this.following()) {
+      this.reachedEnd();
+    }
+  }
+
+  @Builder
+  viewer() {
+    ImageViewer({ store: this.model.store, initialKey: this.previewKey, onClose: () => { this.closeImage(); } })
+  }
+
   private following(): boolean {
-    return !this.touching && !this.scrolling && !this.awayFromEnd;
+    return !this.preview && !this.touching && !this.scrolling && !this.awayFromEnd;
   }
 
   private updatePosition(): void {
@@ -161,16 +185,17 @@ export struct ChatPage {
               MessageRow({ item: row.item, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
                 pending: this.model.store.pendingMessage?.row.msgId === row.item.msgId ? this.model.store.pendingMessage : undefined,
                 failed: !!this.model.store.sendError && row.item.msgId === this.model.store.outgoingId,
-                showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.onImage(messageKey(item)); },
+                showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.showImage(messageKey(item)); },
                 onSender: (item: ChatMessage) => {
                   this.onDetail({ id: item.senderId, type: item.senderType, name: item.nickname, avatarUrl: item.avatarUrl });
                 } })
             }
             .bindContextMenu(this.messageActions(row.item), ResponseType.LongPress)
-            .backgroundColor(this.focusId && row.item.msgId === this.focusId ? '#153158EF' : Color.Transparent)
+            .backgroundColor(this.focusId && row.item.msgId === this.focusId ? $r('app.color.accent_soft') : Color.Transparent)
             .transition(TransitionEffect.asymmetric(
-              TransitionEffect.scale({ x: 0.98, y: 0.98, centerX: '50%', centerY: '100%' })
-                .combine(TransitionEffect.opacity(0.8)).animation({ duration: 200, curve: Curve.EaseOut }),
+              TransitionEffect.scale({ x: 0.94, y: 0.94, centerX: '50%', centerY: '100%' })
+                .combine(TransitionEffect.translate({ y: 5 })).combine(TransitionEffect.opacity(0.65))
+                .animation({ curve: curves.springMotion(0.32, 0.86) }),
               TransitionEffect.IDENTITY))
           })
           .key((item: ChatMessage) => messageKey(item))
@@ -215,7 +240,7 @@ export struct ChatPage {
           .accessibilityText(this.hasNew ? '有新消息，回到底部' : '回到底部')
           .onClick(() => { this.bottom(true); })
           if (this.hasNew) {
-            Row().width(10).height(10).borderRadius(5).backgroundColor('#315ECF').margin(2).hitTestBehavior(HitTestMode.None)
+            Row().width(10).height(10).borderRadius(5).backgroundColor($r('app.color.accent_solid')).margin(2).hitTestBehavior(HitTestMode.None)
               .transition(TransitionEffect.scale({ x: 0.4, y: 0.4 }).animation({ duration: 160 }))
           }
         }.margin({ right: 14, bottom: this.composerInset + 10 })
@@ -269,13 +294,13 @@ export struct ChatPage {
   }
 
   @Builder
-  attachment(label: string, icon: Resource, tint: string, action: AttachmentAction) {
+  attachment(label: string, icon: Resource, tint: Resource, action: AttachmentAction) {
     Button({ type: ButtonType.Normal }) {
       Column({ space: 6 }) {
         SymbolGlyph(icon).fontSize(25).fontColor([tint])
-        Text(label).fontSize(13).fontColor($r('sys.color.ohos_id_color_text_primary'))
+        Text(label).fontSize(Motion.caption).fontColor($r('sys.color.ohos_id_color_text_primary'))
       }
-    }.height(76).layoutWeight(1).padding(0).borderRadius(18)
+    }.height(76).layoutWeight(1).padding(0).borderRadius(Motion.card)
     .backgroundColor($r('app.color.profile_card')).accessibilityText(label)
     .enabled(!this.model.loading && !this.model.preparing && this.model.store.delivery !== Delivery.Sending)
     .onClick(() => {
@@ -289,10 +314,10 @@ export struct ChatPage {
     // Keep the panel mounted so closing and reversing mid-animation use the same clipping edge.
     Stack({ alignContent: Alignment.Top }) {
       Row({ space: 8 }) {
-        this.attachment('发图', $r('sys.symbol.picture'), '#367DF0', AttachmentAction.Picture)
-        this.attachment('视频', $r('sys.symbol.video'), '#8965DB', AttachmentAction.Video)
-        this.attachment('拍照', $r('sys.symbol.camera'), '#169980', AttachmentAction.Camera)
-        this.attachment('文件', $r('sys.symbol.folder'), '#D98A27', AttachmentAction.File)
+        this.attachment('发图', $r('sys.symbol.picture'), $r('app.color.attachment_photo'), AttachmentAction.Picture)
+        this.attachment('视频', $r('sys.symbol.video'), $r('app.color.attachment_video'), AttachmentAction.Video)
+        this.attachment('拍照', $r('sys.symbol.camera'), $r('app.color.attachment_camera'), AttachmentAction.Camera)
+        this.attachment('文件', $r('sys.symbol.folder'), $r('app.color.attachment_file'), AttachmentAction.File)
       }.width('100%').height(96).padding(10).borderRadius(22)
       .backgroundBlurStyle(BlurStyle.BACKGROUND_REGULAR).backgroundColor($r('app.color.composer_surface'))
       .margin({ top: 8 }).opacity(this.drawerOpen ? 1 : 0)
@@ -311,7 +336,7 @@ export struct ChatPage {
           } else {
             SymbolGlyph($r('sys.symbol.arrow_up')).fontSize(20).fontWeight(FontWeight.Bold).fontColor([Color.White])
           }
-        }.width(36).height(36).padding(0).backgroundColor('#315ECF')
+        }.width(36).height(36).padding(0).backgroundColor($r('app.color.accent_solid'))
         .accessibilityText(this.model.store.sendError && this.model.store.draft === this.model.store.outgoingText ? '重试' : '发送')
         .enabled(!this.model.loading && !this.model.preparing && this.model.store.delivery !== Delivery.Sending &&
           !this.model.store.outgoingAttachment)
@@ -332,13 +357,13 @@ export struct ChatPage {
   @Builder
   composer() {
     if (this.model.attachmentError) {
-      Text(this.model.attachmentError).fontSize(13).fontColor($r('sys.color.ohos_id_color_warning')).padding(6)
+      Text(this.model.attachmentError).fontSize(Motion.caption).fontColor($r('sys.color.ohos_id_color_warning')).padding(6)
         .onClick(() => { this.model.attachmentError = ''; })
     }
     if (this.model.store.sendError && this.model.store.outgoingAttachment) {
       Row() {
         Text(this.model.store.sendError + ' · ' + this.model.store.outgoingAttachment.name)
-          .layoutWeight(1).fontSize(13).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1).fontSize(Motion.caption).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         Button('重试').buttonStyle(ButtonStyleMode.TEXTUAL).enabled(!this.model.loading)
           .onClick(() => { this.model.send(this.model.store.outgoingAttachment); })
         Button('放弃').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.model.store.confirm(); })
@@ -347,14 +372,14 @@ export struct ChatPage {
       Text(this.model.store.draft === this.model.store.outgoingText ? this.model.store.sendError :
         '上一条：' + this.model.store.sendError + ' · ' + this.model.store.outgoingText)
         .copyOption(CopyOptions.LocalDevice).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-        .fontSize(13).fontColor($r('sys.color.ohos_id_color_warning'))
+        .fontSize(Motion.caption).fontColor($r('sys.color.ohos_id_color_warning'))
         .padding({ top: 4, bottom: 4, left: 12, right: 12 })
         .backgroundColor($r('app.color.profile_card')).borderRadius(12)
     }
     Stack() {
       Row({ space: 4 }) {
         TextArea({ text: this.model.store.draft, placeholder: '输入消息' })
-          .layoutWeight(1).fontSize(15).lineHeight(22).maxLines(5)
+          .layoutWeight(1).fontSize(Motion.body).lineHeight(22).maxLines(5)
           .padding({ left: 12, right: 4, top: 7, bottom: 7 }).backgroundColor(Color.Transparent)
           .onFocus(() => { this.setDrawer(false); })
           .onChange((text: string) => { this.setDrawer(false); this.editDraft(text); })
@@ -428,7 +453,7 @@ export struct ChatPage {
   messageActions(item: ChatMessage) {
     Menu() {
       if (item.msgId && !item.recalled && item.msgId !== this.model.store.outgoingId && item.position !== 'center') {
-        MenuItem({ content: '引用' }).onClick(() => { this.model.store.replyTo = item; this.setDrawer(false); })
+        MenuItem({ content: '引用' }).onClick(() => { Motion.change(this.getUIContext(), () => { this.model.store.replyTo = item; }); this.setDrawer(false); })
         MenuItem({ content: '转发' }).onClick(() => { this.showPanel('forward', item); })
         if (item.senderId === this.model.selfId && item.senderType === 1) {
           if (item.contentType === 1 && !item.instructionInfo) {
@@ -482,7 +507,7 @@ export struct ChatPage {
           ForEach(this.model.contextRows, (row: ChatMessage) => {
             ListItem() {
               Text(row.nickname + '：' + (row.recalled ? '消息已撤回' : row.text)).padding(12).width('100%')
-                .backgroundColor(row.msgId === this.focusId ? '#223158EF' : Color.Transparent).borderRadius(12)
+                .backgroundColor(row.msgId === this.focusId ? $r('app.color.accent_soft') : Color.Transparent).borderRadius(12)
             }
           })
         } else {
@@ -536,7 +561,7 @@ export struct ChatPage {
       Column() {
         if (this.model.error) {
           Row({ space: 6 }) {
-            Text(this.model.error).layoutWeight(1).fontSize(13).fontColor($r('sys.color.ohos_id_color_warning'))
+            Text(this.model.error).layoutWeight(1).fontSize(Motion.caption).fontColor($r('sys.color.ohos_id_color_warning'))
             Button('重试').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.load(this.retryEarlier); })
           }.width('100%').padding({ left: 16, right: 8, top: this.statusInset + 56 })
         }
@@ -558,8 +583,9 @@ export struct ChatPage {
                 Row() {
                   Text(this.model.store.replyTo.nickname + '：' + this.model.store.replyTo.text)
                     .layoutWeight(1).maxLines(1).fontSize(14).textOverflow({ overflow: TextOverflow.Ellipsis })
-                  Button('取消引用').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.model.store.replyTo = undefined; })
+                  Button('取消引用').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { Motion.change(this.getUIContext(), () => { this.model.store.replyTo = undefined; }); })
                 }.padding({ left: 14 }).backgroundColor($r('app.color.profile_card')).borderRadius(16)
+                .transition(Motion.reveal())
               }
               this.composer()
             }.width('100%').onAreaChange((_old: Area, area: Area) => {
@@ -571,6 +597,8 @@ export struct ChatPage {
       }.width('100%').height(LayoutPolicy.matchParent)
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     }
+    .bindContentCover(this.preview, this.viewer(), { modalTransition: ModalTransition.NONE,
+      onWillDismiss: () => { this.closeImage(); } })
     .bindSheet($$this.panel, this.actionPanel(), { height: SheetSize.LARGE, showClose: true })
     .onBackPressed(() => {
       if (!this.drawerOpen) {

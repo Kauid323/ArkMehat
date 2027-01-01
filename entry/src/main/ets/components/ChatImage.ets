@@ -86,7 +86,7 @@ export struct ChatImage {
       if (this.failed) {
         Button('重新加载').fontSize(13).height(32).onClick(() => { this.load(); })
       } else if (!this.ready) {
-        LoadingProgress().width(24).height(24).color('#8995AD')
+        LoadingProgress().width(24).height(24).color($r('sys.color.ohos_id_color_text_secondary'))
       }
       if (this.preview && !this.failed) {
         Row().width('100%').height('100%').accessibilityText('查看大图')

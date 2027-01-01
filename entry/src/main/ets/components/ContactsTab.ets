@@ -1,3 +1,4 @@
+import { Motion, LoadingRows } from './Motion';
 import { actionError, conversation } from '../viewmodel/Actions';
 import { Avatar } from './Avatar';
 import type { Conversation, SessionScope } from 'yhclient';
@@ -91,7 +92,9 @@ export struct ContactsTab {
         await this.session.api.friend.agreeApply.execute({ id: id, agree: choice });
         this.loaded = false;
       }
-      this.requests = this.requests.filter(item => item.requestId !== id);
+      Motion.change(this.getUIContext(), () => {
+        this.requests = this.requests.filter(item => item.requestId !== id);
+      });
     } catch (error) {
       this.error = actionError(this.session, error as Error, this.onExpired);
     } finally {
@@ -111,9 +114,9 @@ export struct ContactsTab {
           Button('忽略').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.respond(item.requestId, 0); })
         }.enabled(!this.busy)
       } else {
-        Text(['等待处理', '已同意', '已拒绝', '已过期', '已解散'][item.agree] || '已处理').fontSize(13).opacity(0.6)
+        Text(['等待处理', '已同意', '已拒绝', '已过期', '已解散'][item.agree] || '已处理').fontSize(Motion.caption).opacity(0.6)
       }
-    }.alignItems(HorizontalAlign.Start).width('100%').padding(14).backgroundColor($r('app.color.profile_card')).borderRadius(18)
+    }.alignItems(HorizontalAlign.Start).width('100%').padding(14).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
   }
 
   build() {
@@ -121,10 +124,10 @@ export struct ContactsTab {
       Column({ space: 10 }) {
         Row({ space: 4 }) {
           ForEach(['通讯录', '申请', '全局搜索'], (title: string, i: number) => {
-            Button(title).fontSize(14).layoutWeight(1).height(36)
+            Button(title).fontSize(14).layoutWeight(1).constraintSize({ minHeight: 40 }).maxFontScale(1.4)
               .buttonStyle(this.mode === i ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.TEXTUAL)
               .onClick(() => {
-                this.mode = i;
+                Motion.change(this.getUIContext(), () => { this.mode = i; });
                 this.error = '';
                 this.query = '';
                 if (i === 1 || (i === 0 && !this.loaded)) {
@@ -137,7 +140,7 @@ export struct ContactsTab {
           Search({ value: this.query, placeholder: this.mode === 0 ? '筛选联系人' : '搜索用户、群聊、机器人' })
             .onChange((value: string) => { this.query = value; })
             .onSubmit(() => { if (this.mode === 2) { this.load(); } })
-            .searchButton(this.mode === 2 ? '搜索' : '')
+            .searchButton(this.mode === 2 ? '搜索' : '').transition(Motion.reveal())
         }
         if (this.error) {
           Text(this.error).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning'))
@@ -145,8 +148,8 @@ export struct ContactsTab {
         List({ space: 8 }) {
           if (this.mode === 1) {
             ForEach(this.requests, (item: FriendRequestListFriendRequestItem) => {
-              ListItem() { this.requestRow(item) }
-            })
+              ListItem() { this.requestRow(item) }.transition(Motion.reveal())
+            }, (item: FriendRequestListFriendRequestItem) => String(item.requestId))
             if (this.more) {
               ListItem() { Button('加载更多').onClick(() => { this.load(true); }) }
             }
@@ -166,7 +169,9 @@ export struct ContactsTab {
               }.onClick(() => { this.mode === 0 ? this.onOpen(row.item) : this.onDetail(row.item); })
             }).virtualScroll()
           }
-          if (this.busy) {
+          if (this.busy && !(this.mode === 1 ? this.requests.length : this.rows.length)) {
+            ListItem() { LoadingRows({ label: '正在加载联系人' }) }
+          } else if (this.busy) {
             ListItem() { LoadingProgress().width(28).height(28) }
           } else if (!this.error && !(this.mode === 1 ? this.requests.length : this.rows.length)) {
             ListItem() {

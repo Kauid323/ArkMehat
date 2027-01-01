@@ -68,12 +68,22 @@ export class ConversationStore {
     return false;
   }
 
+  private rearrange(apply: () => void): void {
+    if (this.onRefresh) {
+      this.onRefresh(apply);
+    } else {
+      apply();
+    }
+  }
+
   async loadPins(): Promise<void> {
     const version = ++this.pinVersion;
     try {
       const data = await this.session.api.sticky.list.execute();
       if (this.session.isActive() && version === this.pinVersion) {
-        this.pinned = (data.sticky ?? []).filter(item => !item.delFlag).map(item => item.chatType + ':' + item.chatId);
+        this.rearrange(() => {
+          this.pinned = (data.sticky ?? []).filter(item => !item.delFlag).map(item => item.chatType + ':' + item.chatId);
+        });
       }
     } catch (error) {
       if (this.session.isActive() && error instanceof ApiError && error.kind === ApiErrorKind.Auth) {
@@ -95,12 +105,16 @@ export class ConversationStore {
         const endpoint = remove ? api.sticky.delete : api.sticky.add;
         await endpoint.execute({ chatId: chat.chatId, chatType: chat.chatType });
         this.pinVersion++;
-        this.pinned = remove ? this.pinned.filter(id => id !== key) : [key].concat(this.pinned);
+        this.rearrange(() => {
+          this.pinned = remove ? this.pinned.filter(id => id !== key) : [key].concat(this.pinned);
+        });
       } else if (action === 'mute') {
         await api.friend.noNotify.execute({ chatId: chat.chatId, noNotify: chat.noNotify ? 0 : 1 });
       } else if (action === 'remove') {
         await api.conversation.remove.execute({ chatId: chat.chatId });
-        this.items = this.items.filter(item => chatKey(item) !== key);
+        this.rearrange(() => {
+          this.items = this.items.filter(item => chatKey(item) !== key);
+        });
       } else {
         await api.conversation.dismissNotification.execute({ chatId: chat.chatId });
       }

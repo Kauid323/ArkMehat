@@ -11,6 +11,54 @@
     {
       "name": "composer_surface",
       "value": "#DEEFF2F7"
+    },
+    {
+      "name": "accent_solid",
+      "value": "#305BCC"
+    },
+    {
+      "name": "accent_soft",
+      "value": "#E9EFFF"
+    },
+    {
+      "name": "avatar_text",
+      "value": "#264CBD"
+    },
+    {
+      "name": "badge_muted",
+      "value": "#636C7A"
+    },
+    {
+      "name": "badge_unread",
+      "value": "#C6263D"
+    },
+    {
+      "name": "skeleton",
+      "value": "#E2E7F0"
+    },
+    {
+      "name": "vip_surface",
+      "value": "#FFE6AE"
+    },
+    {
+      "name": "vip_text",
+      "value": "#80500A"
+    },
+    {
+      "name": "attachment_photo",
+      "value": "#2967CC"
+    },
+    {
+      "name": "attachment_video",
+      "value": "#734ACA"
+    },
+    {
+      "name": "attachment_camera",
+      "value": "#087C68"
+    },
+    {
+      "name": "attachment_file",
+      "value": "#A95B0C"
     }
   ]
 }

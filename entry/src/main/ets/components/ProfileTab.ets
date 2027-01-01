@@ -123,7 +123,7 @@ export struct ProfileTab {
               Text('本机').opacity(0.6)
             } else if (entry.deviceId) {
               Button('下线').buttonStyle(ButtonStyleMode.TEXTUAL).role(ButtonRole.ERROR).onClick(() => {
-                this.getUIContext().showAlertDialog({ title: '让 ' + entry.platform + ' 设备下线？',
+                this.getUIContext().showAlertDialog({ message: '让 ' + entry.platform + ' 设备下线？',
                   primaryButton: { value: '取消', action: () => {} },
                   secondaryButton: { value: '下线', action: () => { this.updateAccount('devices', entry.deviceId); } } });
               })

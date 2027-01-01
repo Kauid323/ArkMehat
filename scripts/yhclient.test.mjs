@@ -699,3 +699,78 @@ test('验证码与 Web 换票登录均先校验用户身份，再建立独立会
     session.dispose();
   }
 });
+
+const { MessageStore } = await import('../entry/src/main/ets/store/MessageStore.ets');
+const { MessageSender } = await import('../entry/src/main/ets/store/MessageSender.ets');
+const { DetailViewModel } = await import('../entry/src/main/ets/viewmodel/DetailViewModel.ets');
+const { conversation } = await import('../entry/src/main/ets/viewmodel/Actions.ets');
+
+test('同 ID 的用户和群分别置顶，删除失败不移除本地会话', async () => {
+  const transport = new FakeTransport(async req => {
+    if (req.url.endsWith('/sticky/list')) return json({ code: 1, data: { sticky: [{ chatType: 2, chatId: '42' }] } });
+    if (req.url.endsWith('/conversation/remove')) return json({ code: -1, msg: '删除失败' });
+    return json({ code: 1 });
+  });
+  const session = createSession(transport);
+  const store = new ConversationStore(session, () => assert.fail('unexpected expiry'));
+  const vm = new ConversationViewModel(store);
+  const group = conversation('42', 2, '开发群', '');
+  const person = conversation('42', 1, '开发者', '');
+  store.items = [person, group];
+  await store.loadPins();
+  assert.deepEqual(vm.conversations, [group, person]);
+  await store.change(group, 'pin');
+  assert.ok(transport.requests[1].url.endsWith('/sticky/delete'));
+  assert.deepEqual(vm.conversations, [person, group]);
+  await store.change(group, 'remove');
+  assert.equal(store.items.length, 2);
+  assert.match(store.message, /删除失败/);
+  store.dispose();
+  session.dispose();
+});
+
+test('引用发送保留父消息，编辑不移动消息，撤回后旧快照不能恢复原文', async () => {
+  const transport = new FakeTransport(async () => ok(response()));
+  const session = createSession(transport);
+  const store = new MessageStore();
+  const chat = conversation('g', 2, '开发群', '');
+  const sender = new MessageSender(session, chat, store);
+  const original = { msgId: 'original', senderId: '42', senderType: 1, nickname: '云', text: '你好',
+    sendTime: 100, updateTime: 0, sequence: 1, contentType: 1, quote: '', recalled: false, edited: false };
+  store.merge([original], false);
+  store.replyTo = original;
+  store.draft = '收到';
+  await sender.send('42');
+  assert.equal(store.items.length, 2);
+  assert.equal(store.items[1].parentId, 'original');
+  assert.equal(store.items[1].quote, '云: 你好');
+  assert.equal(store.replyTo, undefined);
+  const body = Buffer.from(transport.requests[0].body);
+  assert.ok(body.includes(Buffer.from('云: 你好')) && body.includes(Buffer.from('original')));
+  store.patchText('original', '修改后', false);
+  assert.equal(store.items[0].text, '修改后');
+  store.merge([original], false);
+  assert.equal(store.items[0].edited, true);
+  store.patchText('original', '', true);
+  store.merge([original], false);
+  assert.equal(store.items[0].recalled, true);
+  assert.equal(store.items[0].text, '');
+  session.dispose();
+});
+
+test('群成员操作校验角色、目标和禁言时长，登录失效回到账号流程', async () => {
+  const transport = new FakeTransport(async req => req.url.endsWith('/friend/apply') ?
+    json({ code: -101, msg: 'expired' }) : json({ code: 1 }));
+  const session = createSession(transport);
+  let expired = false;
+  const model = new DetailViewModel(session, { id: 'g', type: 2, name: '群', avatarUrl: '' }, () => { expired = true; });
+  await model.run('mute', '42');
+  model.owner = true;
+  await model.run('remove', session.accountId);
+  assert.equal(transport.requests.length, 0);
+  await model.run('mute', '42');
+  assert.deepEqual(JSON.parse(Buffer.from(transport.requests[0].body)), { groupId: 'g', userId: '42', gag: 600 });
+  await model.run('apply', '你好');
+  assert.equal(expired, true);
+  session.dispose();
+});

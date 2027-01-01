@@ -6,6 +6,14 @@
 
 ## 1. 目标、边界与当前基线
 
+### 用户应用层（2027-01-01）
+
+- 五个主标签在手机及宽屏均可访问。底栏 56vp，距系统底部避让区 28vp；HdsTabs 自定义 SymbolGlyph 标签使用 BounceSymbolEffect。参考 [华为文档索引](https://developer.huawei.com/config/llms.txt)、[SymbolGlyph](https://developer.huawei.com/consumer/cn/doc/doccenter-references/api/ts-basic-components-symbolglyph#bouncesymboleffect12)。
+- 会话长按置顶、免打扰、已读、删除；聊天长按引用、编辑、撤回、转发至最近会话。聊天搜索可定位已加载的消息，其他消息单独读取前后文。
+- 通讯录、申请处理、全局搜索、资料发消息、群成员分页与搜索、邀请好友、群昵称和权限操作；我的页面可改昵称、查看设备、让其他设备下线。
+- 社区推荐与搜索、文章正文、点赞收藏和评论；湖畔分类、搜索、游标分页、打开群或文章。
+- 离线检查覆盖会话排序、失败保留、引用发送、撤回防回滚及群成员操作。手势与三键导航间距、宽屏切换、权限、真实数据联调待设备验收。
+
 ### yhclient 接口覆盖（2027-01-01）
 
 - 按 [云湖客户端文档](https://yh-api.yyyyt.top/api/v1/) 统计，30 个分组共 228 个去重路径（含七牛查询），另有 16 个 Web 路由。按域名分开统计；重复的 group/live-room 只计一次。方法、入口和认证见 [路由清单](../scripts/yhclient.routes.txt)。

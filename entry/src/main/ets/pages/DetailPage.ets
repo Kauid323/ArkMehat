@@ -29,7 +29,7 @@ export struct DetailPage {
   }
 
   private confirm(title: string, action: string, id: string): void {
-    this.getUIContext().showAlertDialog({ title: title,
+    this.getUIContext().showAlertDialog({ message: title,
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: { value: '确定', action: () => { this.model.run(action, id); } } });
   }
@@ -62,6 +62,7 @@ export struct DetailPage {
       if (this.model.target.type === 2) {
         Row() {
           Button('群成员').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.mode = 'members'; this.model.run('members'); })
+          Button('邀请好友').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.mode = 'invite'; this.input = ''; })
           Button('修改群昵称').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.mode = 'nickname'; this.input = ''; })
         }
       } else {
@@ -80,9 +81,9 @@ export struct DetailPage {
         }
       } else if (this.mode) {
         Row({ space: 6 }) {
-          TextInput({ text: this.input, placeholder: this.mode === 'apply' ? '申请留言（选填）' : '新群昵称' })
+          TextInput({ text: this.input, placeholder: this.mode === 'apply' ? '申请留言（选填）' : this.mode === 'invite' ? '好友云湖 ID' : '新群昵称' })
             .layoutWeight(1).onChange((s: string) => { this.input = s; })
-          Button(this.mode === 'apply' ? '发送' : '保存').enabled(this.mode === 'apply' || !!this.input.trim())
+          Button(this.mode === 'nickname' ? '保存' : '发送').enabled(this.mode === 'apply' || !!this.input.trim())
             .onClick(() => { this.model.run(this.mode, this.input); })
         }
       }

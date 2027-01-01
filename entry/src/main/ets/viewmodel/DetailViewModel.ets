@@ -73,6 +73,9 @@ export class DetailViewModel {
       } else if (action === 'delete') {
         await api.friend.deleteFriend.execute({ chatId: id, chatType: this.target.type });
         this.notice = '已删除联系人';
+      } else if (action === 'invite') {
+        await api.group.invite.execute({ groupId: id, chatId: text.trim(), chatType: 1 });
+        this.notice = '已邀请好友';
       } else if (action === 'nickname') {
         await api.group.editMyGroupNickname.execute({ groupId: id, nickname: text.trim() });
         this.notice = '已修改群昵称';

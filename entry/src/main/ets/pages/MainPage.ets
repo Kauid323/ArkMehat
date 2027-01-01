@@ -88,7 +88,7 @@ export struct MainPage {
         TabContent() {
           DiscoverTab({ session: this.session, lake: false, endOffset: this.endOffset, onDetail: this.onDetail,
             onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
-        }.tabBar(this.tabIcon(2, '社区', $r('sys.symbol.globe')))
+        }.tabBar(this.tabIcon(2, '社区', $r('sys.symbol.share')))
         TabContent() {
           DiscoverTab({ session: this.session, lake: true, endOffset: this.endOffset, onDetail: this.onDetail,
             onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
@@ -127,7 +127,9 @@ export struct MainPage {
         Divider().vertical(true).strokeWidth(1).color($r('sys.color.ohos_id_color_list_separator'))
         Stack() {
           if (this.activeChat) {
-            ChatPage({ model: this.activeChat, onDetail: this.onChatDetail, onImage: this.onImage })
+            ForEach([this.activeChat], (model: ChatViewModel) => {
+              ChatPage({ model: model, onDetail: this.onChatDetail, onImage: this.onImage })
+            }, (model: ChatViewModel) => model.chat.chatType + ':' + model.chat.chatId)
           } else {
             Column({ space: 10 }) {
               SymbolGlyph($r('sys.symbol.message')).fontSize(38)

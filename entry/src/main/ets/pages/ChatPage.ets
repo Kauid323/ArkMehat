@@ -435,7 +435,7 @@ export struct ChatPage {
             MenuItem({ content: '编辑' }).onClick(() => { this.showPanel('edit', item); })
           }
           MenuItem({ content: '撤回' }).onClick(() => {
-            this.getUIContext().showAlertDialog({ title: '撤回这条消息？',
+            this.getUIContext().showAlertDialog({ message: '撤回这条消息？',
               primaryButton: { value: '取消', action: () => {} },
               secondaryButton: { value: '撤回', action: () => { this.applyAction('recall', item); } } });
           })
@@ -473,7 +473,7 @@ export struct ChatPage {
             ListItem() {
               Text(chat.name).width('100%').padding(14)
             }.onClick(() => {
-              this.getUIContext().showAlertDialog({ title: '转发给 ' + chat.name + '？',
+              this.getUIContext().showAlertDialog({ message: '转发给 ' + chat.name + '？',
                 primaryButton: { value: '取消', action: () => {} },
                 secondaryButton: { value: '发送', action: () => { this.applyAction('forward', this.chosen, chat); } } });
             })
@@ -571,7 +571,7 @@ export struct ChatPage {
       }.width('100%').height(LayoutPolicy.matchParent)
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     }
-    .bindSheet($this.panel, this.actionPanel(), { height: SheetSize.LARGE, showClose: true })
+    .bindSheet($$this.panel, this.actionPanel(), { height: SheetSize.LARGE, showClose: true })
     .onBackPressed(() => {
       if (!this.drawerOpen) {
         return false;

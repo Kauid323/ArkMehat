@@ -1,8 +1,10 @@
 import { actionError, conversation } from '../viewmodel/Actions';
 import { Avatar } from './Avatar';
 import type { Conversation, SessionScope } from 'yhclient';
-import type { CommunityPostsPostListRecommendResultPostsItem, LakesideListResultListItem,
+import type { CommunityPostsPostListRecommendResultPostsItem, CommunitySearchResultPostsItem, LakesideListResultListItem,
   CommunityPostsPostDetailResultPost, CommunityCommentCommentListResultCommentsItem } from 'yhclient';
+
+type ArticleRow = CommunityPostsPostListRecommendResultPostsItem | CommunitySearchResultPostsItem;
 
 @ComponentV2
 export struct DiscoverTab {
@@ -14,7 +16,7 @@ export struct DiscoverTab {
   @Local error: string = '';
   @Local query: string = '';
   @Param lake: boolean = false;
-  @Local posts: CommunityPostsPostListRecommendResultPostsItem[] = [];
+  @Local posts: ArticleRow[] = [];
   @Local entries: LakesideListResultListItem[] = [];
   @Local category: number = 0;
   @Local more: boolean = false;
@@ -53,11 +55,25 @@ export struct DiscoverTab {
         this.more = !!data.hasMore && !!this.cursor && this.cursor !== cursor;
       } else {
         const page = next ? this.page + 1 : 1;
-        const data = await this.session.api.community.postsPostListRecommend.execute({ size: 20, page: page });
-        const posts = data.posts ?? [];
+        const word = next ? this.keyword : this.query.trim();
+        const posts: ArticleRow[] = [];
+        let total = 0;
+        if (word) {
+          const search = await this.session.api.community.search.execute({ typ: 3, keyword: word, size: 20, page: page });
+          for (const hit of search.posts ?? []) {
+            posts.push(hit);
+          }
+        } else {
+          const data = await this.session.api.community.postsPostListRecommend.execute({ size: 20, page: page });
+          total = data.total ?? 0;
+          for (const post of data.posts ?? []) {
+            posts.push(post);
+          }
+        }
+        this.keyword = word;
         this.posts = next ? this.posts.concat(posts) : posts;
         this.page = page;
-        this.more = posts.length > 0 && (data.total ? this.posts.length < data.total : posts.length === 20);
+        this.more = posts.length > 0 && (total ? this.posts.length < total : posts.length === 20);
       }
     } catch (error) {
       this.error = actionError(this.session, error as Error, this.onExpired);
@@ -189,9 +205,9 @@ export struct DiscoverTab {
   build() {
     Navigation() {
       Column({ space: 10 }) {
+        Search({ value: this.query, placeholder: this.lake ? '搜索湖畔' : '搜索社区文章' }).searchButton('搜索')
+          .onChange((s: string) => { this.query = s; }).onSubmit(() => { this.load(); })
         if (this.lake) {
-          Search({ value: this.query, placeholder: '搜索湖畔' }).searchButton('搜索')
-            .onChange((s: string) => { this.query = s; }).onSubmit(() => { this.load(); })
           Row() {
             ForEach(['推荐', '群聊', '文章', '产品'], (label: string, i: number) => {
               Button(label).fontSize(14).layoutWeight(1).height(34)
@@ -209,7 +225,7 @@ export struct DiscoverTab {
               ListItem() { this.lakeCard(item) }
             })
           } else {
-            ForEach(this.posts, (post: CommunityPostsPostListRecommendResultPostsItem) => {
+            ForEach(this.posts, (post: ArticleRow) => {
               ListItem() {
                 Column({ space: 10 }) {
                   Row({ space: 8 }) {

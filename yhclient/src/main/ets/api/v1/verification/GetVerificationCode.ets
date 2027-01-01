@@ -4,9 +4,9 @@ import { AuthPolicy, HttpMethod } from '../../../network/RequestContext';
 export interface VerificationGetVerificationCodeRequest {
   mobile: string;
   code: string;
-  captcha_type: string;
+  captcha_type?: string;
   id: string;
-  x: number;
+  x?: number;
   platform: string;
 }
 

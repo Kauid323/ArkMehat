@@ -6,6 +6,11 @@
 
 ## 1. 目标、边界与当前基线
 
+### 手机号登录 / 注册（2027-01-01）
+
+- 登录页通过 yhclient 获取图形验证码、发短信并调用 verification-login，沿用身份校验与安全存储。图形验证码模式省略滑块专用参数。保留邮箱及令牌入口。
+- [用户接口](https://yh-api.yyyyt.top/api/v1/user.html)未列出独立注册接口，首次验证是否建号由云湖决定。待真机验证图形验证码、短信送达及全新手机号首次使用。
+
 ### 视觉与交互（2027-01-01）
 
 - 参考 [华为文档索引](https://developer.huawei.com/config/llms.txt) 和 [geometryTransition 的 follow 示例](https://developer.huawei.com/consumer/cn/doc/doccenter-references/api/ts-transition-animation-geometrytransition.md)。聊天图片及个人、联系人头像使用全屏模态共享元素；点按或系统返回收起，翻页后使用当前图片标识。

@@ -1,7 +1,8 @@
+import { common } from '@kit.AbilityKit';
 import { Motion } from '../components/Motion';
 import { deviceId } from '../store/Installation';
 import { ApiError, SessionFactory } from 'yhclient';
-import type { SessionScope } from 'yhclient';
+import type { PublicApi, SessionScope } from 'yhclient';
 
 @ComponentV2
 export struct LoginPage {
@@ -10,11 +11,151 @@ export struct LoginPage {
   @Local entered: boolean = false;
   @Local email: string = '';
   @Local password: string = '';
-  @Local tokenMode: boolean = false;
   @Local loading: boolean = false;
   @Local message: string = '';
   private factory: SessionFactory = new SessionFactory();
   private generation: number = 0;
+
+  @Local mode: string = 'phone';
+  @Local mobile: string = '';
+  @Local challenge: string = '';
+  @Local pictureCode: string = '';
+  @Local sms: string = '';
+  @Local pending: boolean = false;
+  @Local remaining: number = 0;
+  @Local agreed: boolean = false;
+  private challengeId: string = '';
+  private timer: number = -1;
+  private api: PublicApi = this.factory.publicApi();
+
+  private switchMode(mode: string): void {
+    if (this.loading || this.pending || this.mode === mode) {
+      return;
+    }
+    this.password = '';
+    this.sms = '';
+    this.message = '';
+    this.resetPicture();
+    Motion.change(this.getUIContext(), () => { this.mode = mode; });
+  }
+
+  private resetPicture(): void {
+    this.challengeId = '';
+    this.pictureCode = '';
+    this.challenge = '';
+  }
+
+  private countdown(): void {
+    const until = Date.now() + 60000;
+    this.remaining = 60;
+    this.timer = setInterval(() => {
+      this.remaining = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      if (!this.remaining) {
+        clearInterval(this.timer);
+      }
+    }, 1000);
+  }
+
+  private async verify(refresh: boolean): Promise<void> {
+    if (this.pending || this.loading || this.remaining > 0) {
+      return;
+    }
+    if (!/^1[0-9]{10}$/.test(this.mobile)) {
+      this.message = '请输入 11 位手机号';
+      return;
+    }
+    const generation = this.generation;
+    const send = !refresh && this.challengeId.length > 0;
+    this.pending = true;
+    this.message = '';
+    try {
+      if (send) {
+        await this.api.verificationGetVerificationCode.execute({ mobile: this.mobile, id: this.challengeId,
+          code: this.pictureCode.trim(), platform: 'harmonyos' });
+        if (generation === this.generation) {
+          this.resetPicture();
+          this.sms = '';
+          this.countdown();
+          this.getUIContext().getPromptAction().showToast({ message: '短信验证码已发送' });
+        }
+      } else {
+        this.resetPicture();
+        const result = await this.api.userCaptcha.execute();
+        if (generation !== this.generation) {
+          return;
+        }
+        if (!result.id || !result.b64s) {
+          this.message = '图形验证码加载失败，请重试';
+          return;
+        }
+        this.challengeId = result.id;
+        const image = result.b64s.trim();
+        this.challenge = image.startsWith('data:image/') ? image :
+          'data:image/png;base64,' + image.replace(/^image\/+png;base64,?/i, '');
+      }
+    } catch (error) {
+      if (generation === this.generation) {
+        this.resetPicture();
+        this.message = error instanceof ApiError ? error.message : '获取验证码失败，请重试';
+      }
+    } finally {
+      if (generation === this.generation) {
+        this.pending = false;
+      }
+    }
+  }
+
+  private async agreement(path: string): Promise<void> {
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      await context.openLink('https://www.yhchat.com/support/' + path);
+    } catch (error) {
+      this.message = '无法打开链接，请访问 www.yhchat.com/support/' + path;
+    }
+  }
+
+  @Builder
+  phoneForm() {
+    TextInput({ placeholder: '手机号', text: this.mobile }).type(InputType.PhoneNumber)
+      .constraintSize({ minHeight: 48 }).borderRadius(Motion.field).enabled(!this.pending && !this.loading)
+      .onChange((value: string) => {
+        this.mobile = value.replace(/\s/g, '');
+        this.sms = '';
+        this.message = '';
+        this.resetPicture();
+      })
+    if (this.challenge) {
+      Row({ space: 8 }) {
+        TextInput({ placeholder: '图形验证码', text: this.pictureCode }).layoutWeight(1)
+          .constraintSize({ minHeight: 48 }).enabled(!this.pending)
+          .onChange((value: string) => { this.pictureCode = value; })
+        Image(this.challenge).width(120).height(48).objectFit(ImageFit.Contain).backgroundColor(Color.White)
+          .accessibilityText('点击更换图形验证码').onClick(() => { this.verify(true); })
+          .onError(() => {
+            this.resetPicture();
+            this.message = '验证码图片无法显示，请重新获取';
+          })
+      }.width('100%').transition(Motion.reveal())
+    }
+    Row({ space: 8 }) {
+      TextInput({ placeholder: '短信验证码', text: this.sms }).layoutWeight(1).type(InputType.Number)
+        .constraintSize({ minHeight: 48 }).enabled(!this.loading && !this.pending)
+        .onChange((value: string) => { this.sms = value; })
+      Button(this.pending ? '请稍候…' : this.remaining > 0 ? this.remaining + ' 秒后重发' :
+        this.challenge ? '发送短信' : '获取验证码').fontSize(14).constraintSize({ minHeight: 44 })
+        .enabled(!this.pending && !this.loading && !this.remaining && (!this.challenge || !!this.pictureCode.trim()))
+        .onClick(() => { this.verify(false); })
+    }.width('100%')
+    Row() {
+      Checkbox().select(this.agreed).accessibilityText('已阅读并同意云湖用户协议和隐私协议')
+        .onChange((value: boolean) => { this.agreed = value; })
+      Text('同意云湖').fontSize(Motion.caption)
+      Button('用户协议').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(Motion.caption).padding(6)
+        .onClick(() => { this.agreement('agreement'); })
+      Button('隐私协议').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(Motion.caption).padding(6)
+        .onClick(() => { this.agreement('privacy_policy'); })
+    }.width('100%').enabled(!this.loading)
+  }
 
   aboutToAppear(): void {
     this.message = this.initialMessage;
@@ -22,22 +163,27 @@ export struct LoginPage {
 
   aboutToDisappear(): void {
     this.generation++;
+    clearInterval(this.timer);
+    this.api.dispose();
+    this.resetPicture();
+    this.sms = '';
     this.password = '';
   }
 
   private async connect(): Promise<void> {
-    if (this.loading) {
+    if (this.loading || this.pending) {
       return;
     }
     const generation = ++this.generation;
     this.message = '';
     Motion.change(this.getUIContext(), () => { this.loading = true; });
     try {
-      const id = this.tokenMode ? '' : await deviceId(this.getUIContext());
+      const id = this.mode === 'token' ? '' : await deviceId(this.getUIContext());
       if (generation !== this.generation) {
         return;
       }
-      const session = this.tokenMode ? await this.factory.loginWithToken(this.password, true) :
+      const session = this.mode === 'phone' ? await this.factory.loginWithVerification(this.mobile, this.sms, id, true) :
+        this.mode === 'token' ? await this.factory.loginWithToken(this.password, true) :
         await this.factory.loginWithEmail(this.email, this.password, id, true);
       if (generation !== this.generation) {
         session.dispose();
@@ -51,6 +197,7 @@ export struct LoginPage {
     } catch (error) {
       if (generation === this.generation) {
         this.password = '';
+        this.sms = '';
         const reason = error instanceof ApiError ? error.message : '登录失败，请稍后重试';
         Motion.change(this.getUIContext(), () => {
           this.message = reason;
@@ -71,17 +218,21 @@ export struct LoginPage {
               .onAppear(() => { Motion.expand(this.getUIContext(), () => { this.entered = true; }); })
             Column({ space: 2 }) {
               Text('ArkMehat').fontSize(Motion.heading).fontWeight(FontWeight.Medium)
-              Text(this.tokenMode ? '云湖令牌登录' : '云湖账号登录').fontSize(Motion.caption).opacity(0.65)
+              Text(this.mode === 'phone' ? '手机号登录 / 注册' : this.mode === 'email' ? '邮箱登录' : '令牌登录').fontSize(Motion.caption).opacity(0.65)
             }.alignItems(HorizontalAlign.Start)
           }.width('100%').margin({ bottom: 8 })
-          if (!this.tokenMode) {
+          if (this.mode === 'phone') {
+            this.phoneForm()
+          } else if (this.mode === 'email') {
             TextInput({ placeholder: '邮箱地址', text: this.email })
               .type(InputType.Email).enabled(!this.loading).constraintSize({ minHeight: 48 }).fontSize(Motion.body).borderRadius(Motion.field)
               .onChange((value: string) => { this.email = value; })
           }
-          TextInput({ placeholder: this.tokenMode ? '云湖 API Token' : '密码', text: this.password })
-            .type(InputType.Password).enabled(!this.loading).constraintSize({ minHeight: 48 }).fontSize(Motion.body).borderRadius(Motion.field)
-            .onChange((value: string) => { this.password = value; })
+          if (this.mode !== 'phone') {
+            TextInput({ placeholder: this.mode === 'token' ? '云湖 API Token' : '密码', text: this.password })
+              .type(InputType.Password).enabled(!this.loading).constraintSize({ minHeight: 48 }).fontSize(Motion.body).borderRadius(Motion.field)
+              .onChange((value: string) => { this.password = value; })
+          }
           if (this.message.length > 0) {
             Text(this.message).fontColor($r('sys.color.ohos_id_color_warning')).fontSize(Motion.caption).width('100%').transition(Motion.reveal())
           }
@@ -90,17 +241,27 @@ export struct LoginPage {
               if (this.loading) {
                 LoadingProgress().width(20).height(20).color(Color.White).transition(Motion.reveal())
               }
-              Text(this.loading ? '正在登录…' : '登录').fontSize(Motion.body).fontColor(Color.White)
+              Text(this.loading ? '正在登录…' : this.mode === 'phone' ? '登录 / 注册' : '登录').fontSize(Motion.body).fontColor(Color.White)
             }
           }.width('100%').constraintSize({ minHeight: 48 }).backgroundColor($r('app.color.accent_solid'))
-            .enabled(!this.loading && this.password.length > 0 && (this.tokenMode || this.email.trim().length > 0))
+            .enabled(!this.loading && !this.pending && (this.mode === 'phone' ?
+              this.agreed && /^1[0-9]{10}$/.test(this.mobile) && !!this.sms.trim() :
+              !!this.password && (this.mode === 'token' || !!this.email.trim())))
             .onClick(() => { this.connect(); })
-          Button(this.tokenMode ? '改用邮箱登录' : '使用令牌登录').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(14)
-            .enabled(!this.loading).onClick(() => {
-              Motion.change(this.getUIContext(), () => { this.tokenMode = !this.tokenMode; });
-              this.password = '';
-              this.message = '';
-            })
+          Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
+            if (this.mode !== 'phone') {
+              Button('手机号登录 / 注册').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(14)
+                .onClick(() => { this.switchMode('phone'); })
+            }
+            if (this.mode !== 'email') {
+              Button('邮箱登录').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(14)
+                .onClick(() => { this.switchMode('email'); })
+            }
+            if (this.mode !== 'token') {
+              Button('令牌登录').buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(14)
+                .onClick(() => { this.switchMode('token'); })
+            }
+          }.enabled(!this.loading && !this.pending)
         }.width('100%').constraintSize({ maxWidth: 360 }).padding({ top: 20, bottom: 20 })
       }.width('100%').height('100%').padding({ left: 24, right: 24 })
     }

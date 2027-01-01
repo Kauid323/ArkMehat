@@ -786,3 +786,18 @@ test('文章只展开 Markdown 云湖图片，保留普通链接、外站和纯�
     { text: '标题 ', image: '' }, { text: '示例', image: url }, { text: tail, image: '' }
   ]);
 });
+
+test('手机号图形验证和发短信使用公开接口，不发送滑块字段', async () => {
+  const transport = new FakeTransport(async req => json(req.url.endsWith('/captcha') ?
+    { code: 1, data: { id: 'picture', b64s: 'png' } } : { code: 1 }));
+  const api = new sdk.SessionFactory(new FakeProvider([transport])).publicApi();
+  const picture = await api.userCaptcha.execute();
+  const request = { mobile: '13800000000', id: picture.id, code: 'aB23', platform: 'harmonyos' };
+  await api.verificationGetVerificationCode.execute(request);
+  assert.equal(transport.requests[0].url, 'https://chat-go.jwzhd.com/v1/user/captcha');
+  const sms = transport.requests[1];
+  assert.equal(sms.url, 'https://chat-go.jwzhd.com/v1/verification/get-verification-code');
+  assert.equal(sms.headers.token, undefined);
+  assert.deepEqual(JSON.parse(Buffer.from(sms.body).toString()), request);
+  api.dispose();
+});

@@ -1,3 +1,4 @@
+import type { common } from '@kit.AbilityKit';
 import { Motion } from './Motion';
 import { FileDownloadStatus, fileKindColor, fileKindLabel, fileTransfer, formatFileSize } from '../store/FileTransfer';
 import type { FileInfo, FileTransferTask } from '../store/FileTransfer';
@@ -22,10 +23,13 @@ export struct FileCard {
 
   @Computed
   get actionLabel(): string {
+    if (this.task.saving) {
+      return '正在保存';
+    }
     switch (this.task.status) {
       case FileDownloadStatus.Downloading: return '暂停下载 ' + this.info.name;
       case FileDownloadStatus.Paused: return '继续下载 ' + this.info.name;
-      case FileDownloadStatus.Completed: return this.info.name + ' 已下载';
+      case FileDownloadStatus.Completed: return (this.task.readySize ? '保存到下载目录 ' : '打开 ') + this.info.name;
       case FileDownloadStatus.Failed: return '重试下载 ' + this.info.name;
       default: return '下载 ' + this.info.name;
     }
@@ -33,10 +37,13 @@ export struct FileCard {
 
   @Computed
   get stateText(): string {
+    if (this.task.saving) {
+      return '正在保存';
+    }
     switch (this.task.status) {
       case FileDownloadStatus.Downloading: return this.task.percent + '%';
       case FileDownloadStatus.Paused: return '已暂停';
-      case FileDownloadStatus.Completed: return '已下载';
+      case FileDownloadStatus.Completed: return this.task.readySize ? '保存到下载' : '已下载';
       default: return '';
     }
   }
@@ -82,8 +89,6 @@ export struct FileCard {
       .hitTestBehavior(HitTestMode.None)
     }
     .width(38).height(38)
-    .accessibilityText(this.actionLabel)
-    .onClick(() => { fileTransfer.toggle(this.task); })
   }
 
   build() {
@@ -105,7 +110,11 @@ export struct FileCard {
               .maxLines(1)
           }
         }.alignItems(VerticalAlign.Center)
-        if (this.task.status === FileDownloadStatus.Failed && this.task.error) {
+        if (this.task.status === FileDownloadStatus.Completed && !this.task.readySize) {
+          Text(this.task.path.split('/').slice(-3).join('/')).fontSize(11).opacity(0.7)
+            .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        if (this.task.error) {
           Text(this.task.error).fontSize(11)
             .fontColor($r('sys.color.ohos_id_color_warning'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -117,5 +126,10 @@ export struct FileCard {
     .width(228).padding(10).borderRadius(14)
     .backgroundColor(this.mine ? $r('app.color.accent_soft') : $r('app.color.profile_card'))
     .alignItems(VerticalAlign.Center)
+    .accessibilityGroup(true).accessibilityText(this.actionLabel)
+    .onClick(() => {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      fileTransfer.toggle(this.task, context);
+    })
   }
 }

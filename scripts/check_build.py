@@ -19,20 +19,26 @@ def check(name, data):
         raise SystemExit(f'Potential credential or local path: {name}')
 
 
+def check_package_member(name, data):
+    if name.lower().endswith('.map'):
+        raise SystemExit(f'Source map must not be packaged: {name}')
+    check(name, data)
+
+
 def check_har(path):
     with tarfile.open(path) as archive:
         files = [item for item in archive if item.isfile()]
         if not any(item.name.endswith('/oh-package.json5') for item in files):
             raise SystemExit('Missing HAR package manifest')
         for item in files:
-            check(item.name, archive.extractfile(item).read())
+            check_package_member(item.name, archive.extractfile(item).read())
     print(f'{path}: {len(files)} files')
 
 
 def check_hap(path):
     with zipfile.ZipFile(path) as archive:
         for name in archive.namelist():
-            check(name, archive.read(name))
+            check_package_member(name, archive.read(name))
         app = json.loads(archive.read('module.json'))['app']
     expected = json.loads(Path('AppScope/app.json5').read_text())['app']
     for key in ('bundleName', 'versionCode', 'versionName'):

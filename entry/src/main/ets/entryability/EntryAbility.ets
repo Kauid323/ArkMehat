@@ -11,7 +11,7 @@ export default class EntryAbility extends UIAbility {
   private mainWindow: window.Window | undefined = undefined;
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
-    fileTransfer.init(this.context.filesDir);
+    fileTransfer.init(this.context);
     notifications.initialize(this.context);
     notifications.handleWant(want);
     this.setupPush();

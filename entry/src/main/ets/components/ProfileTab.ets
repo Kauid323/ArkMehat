@@ -1,7 +1,7 @@
 import { HdsNavigation, HdsNavigationTitleMode, HdsNavDestination } from '@kit.UIDesignKit';
-import { gradientTitle, titleAction } from './GradientTitle';
+import { gradientTitle, pullTitle, titleAction } from './GradientTitle';
 import { PageLink } from './PageLink';
-import { ActionIcon } from './ActionIcon';
+import { ProfileEditor } from './ProfileEditor';
 import { Motion, LoadingRows } from './Motion';
 import { actionError } from '../viewmodel/Actions';
 import { deviceId } from '../store/Installation';
@@ -21,7 +21,7 @@ export struct ProfileTab {
   @Event onSignOut: (reason: string) => void = () => {};
 
   @Local devices: UserClientsClientsInfo[] = [];
-  @Local nickname: string = '';
+  @Local editing: boolean = false;
   @Local saving: boolean = false;
   @Local current: string = '';
   private model: ProfileViewModel = new ProfileViewModel();
@@ -66,7 +66,7 @@ export struct ProfileTab {
     this.message = this.model.message;
   }
 
-  private async updateAccount(action: string, id: string = ''): Promise<void> {
+  private async loadDevices(id: string = ''): Promise<void> {
     if (this.saving) {
       return;
     }
@@ -74,19 +74,11 @@ export struct ProfileTab {
     this.message = '';
     try {
       const user = this.session.api.user;
-      if (action === 'nickname') {
-        await user.editNickname.execute({ nickname: this.nickname.trim() });
-        if (this.paths.getAllPathName()[0] === '修改昵称') {
-          this.paths.pop();
-        }
-        await this.refresh();
-      } else {
-        this.current = await deviceId(this.getUIContext());
-        if (id && id !== this.current) {
-          await user.deviceOffline.execute({ deviceId: id });
-        }
-        this.devices = (await user.clients.execute()).devices;
+      this.current = await deviceId(this.getUIContext());
+      if (id && id !== this.current) {
+        await user.deviceOffline.execute({ deviceId: id });
       }
+      this.devices = (await user.clients.execute()).devices;
     } catch (error) {
       this.message = actionError(this.session, error as Error, () => { this.onSignOut('登录已失效，请重新登录'); });
     } finally {
@@ -96,6 +88,7 @@ export struct ProfileTab {
 
   private homeScroller: Scroller = new Scroller();
   private accountScroller: Scroller = new Scroller();
+  @Consumer() statusInset: number = 0;
   private paths: NavPathStack = new NavPathStack();
 
   @Builder
@@ -103,11 +96,15 @@ export struct ProfileTab {
     HdsNavDestination() {
       Scroll(this.accountScroller) {
         Column({ space: 12 }) {
-          if (name === '修改昵称') {
-            Row({ space: 8 }) {
-              TextInput({ text: this.nickname, placeholder: '新昵称' }).layoutWeight(1).onChange((s: string) => { this.nickname = s; })
-              ActionIcon({ icon: $r('sys.symbol.checkmark'), label: '保存' }).enabled(!!this.nickname.trim()).onClick(() => { this.updateAccount('nickname'); })
-            }.transition(Motion.reveal())
+          if (name === '编辑个人资料' && this.info) {
+            ProfileEditor({ session: this.session, user: this.info,
+              onExpired: () => { this.onSignOut('登录已失效，请重新登录'); },
+              onSaving: (busy: boolean) => { this.editing = busy; },
+              onSaved: () => {
+                this.paths.pop();
+                this.refresh();
+                this.getUIContext().getPromptAction().showToast({ message: '个人资料已保存' });
+              } })
           } else if (name === '外观') {
             Row() {
               Text('底部导航栏').fontSize(Motion.body).layoutWeight(1)
@@ -133,7 +130,7 @@ export struct ProfileTab {
                   Button('下线').buttonStyle(ButtonStyleMode.TEXTUAL).role(ButtonRole.ERROR).onClick(() => {
                     this.getUIContext().showAlertDialog({ message: '让 ' + entry.platform + ' 设备下线？',
                       primaryButton: { value: '取消', action: () => {} },
-                      secondaryButton: { value: '下线', action: () => { this.updateAccount('devices', entry.deviceId); } } });
+                      secondaryButton: { value: '下线', action: () => { this.loadDevices(entry.deviceId); } } });
                   })
                 }
               }.width('100%').constraintSize({ minHeight: 44 }).transition(Motion.reveal())
@@ -148,6 +145,7 @@ export struct ProfileTab {
         }.width('100%').padding({ left: 16, right: 16, top: 16, bottom: 16 + this.endOffset }).enabled(!this.saving)
       }.height('100%').width('100%').align(Alignment.Top)
     }.titleBar(gradientTitle(name))
+    .onBackPressed(() => this.editing)
     .bindToScrollable([this.accountScroller])
     .backgroundColor($r('app.color.start_window_background'))
   }
@@ -203,13 +201,14 @@ export struct ProfileTab {
         Column({ space: 16 }) {
           if (this.info) {
             this.details(this.info)
-            PageLink({ title: '修改昵称', icon: $r('sys.symbol.square_and_pencil'), onOpen: () => {
-              this.nickname = this.info?.nickname || '';
-              this.paths.pushPath({ name: '修改昵称' });
-            } }).enabled(!this.saving)
+            PageLink({ title: '编辑个人资料', icon: $r('sys.symbol.square_and_pencil'), onOpen: () => {
+              this.message = '';
+              this.hideContacts();
+              this.paths.pushPath({ name: '编辑个人资料' });
+            } }).enabled(!this.saving && !this.loading)
             PageLink({ title: '在线设备', icon: $r('sys.symbol.desktop'), onOpen: () => {
               this.paths.pushPath({ name: '在线设备' });
-              this.updateAccount('devices');
+              this.loadDevices();
             } }).enabled(!this.saving)
           } else if (this.loading) {
             LoadingRows({ label: '正在读取个人信息' })
@@ -225,6 +224,7 @@ export struct ProfileTab {
             })
         }.width('100%').padding({ left: 16, right: 16, top: 12, bottom: 16 + this.endOffset })
       }.width('100%').height('100%').align(Alignment.Top)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     }
     .navDestination(this.account)
     .mode(NavigationMode.Stack)
@@ -233,6 +233,10 @@ export struct ProfileTab {
     ]))
     .bindToScrollable([this.homeScroller])
     .titleMode(HdsNavigationTitleMode.FREE)
+    .parallelGesture(PanGesture({ direction: PanDirection.Down, distance: 24 })
+      .onActionStart((event: GestureEvent) => {
+        pullTitle(event, this.statusInset, this.paths, this.homeScroller);
+      }))
     .backgroundColor($r('app.color.start_window_background'))
     .onVisibleAreaChange([0], (visible: boolean) => {
       if (!visible) {

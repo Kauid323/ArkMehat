@@ -1,4 +1,24 @@
-import type { Conversation } from 'yhclient';
+import type { Conversation, SessionScope } from 'yhclient';
+import { conversation } from './Actions';
+
+export async function addressBook(session: SessionScope): Promise<Conversation[]> {
+  const rows: Conversation[] = [];
+  const seen = new Set<string>();
+  const book = await session.api.friend.addressBookList.execute({});
+  for (const section of book.list) {
+    const type = section.chatType || (section.title === '用户' ? 1 :
+      section.title.includes('群聊') ? 2 : section.title === '机器人' ? 3 : 0);
+    for (const entry of section.list) {
+      const key = type + ':' + entry.id;
+      if (!entry.id || seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      rows.push(conversation(entry.id, type, entry.name || entry.nickname, entry.avatarUrl));
+    }
+  }
+  return rows;
+}
 
 export class ContactEntry {
   item: Conversation;

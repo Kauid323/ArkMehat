@@ -40,7 +40,7 @@ jobs:
       - name: Compile SDK and unsigned app
         run: |
           set -o pipefail
-          flags=(--mode module -p product=default -p buildMode=debug --no-daemon --no-incremental)
+          flags=(--mode module -p product=default -p buildMode=release --no-daemon --no-incremental)
           hvigorw assembleHar -p module=yhclient@default "${flags[@]}" 2>&1 | tee har.log
           hvigorw assembleHap -p module=entry@default "${flags[@]}" 2>&1 | tee hap.log
           if grep -F 'API is supported since SDK version' har.log hap.log; then

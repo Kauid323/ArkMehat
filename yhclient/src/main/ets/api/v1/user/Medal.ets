@@ -12,7 +12,7 @@ export class UserMedalMedal {
   sort: number = 0;
 }
 
-function readUserMedalMedal(bytes: Uint8Array): UserMedalMedal {
+export function readUserMedalMedal(bytes: Uint8Array): UserMedalMedal {
   const reader = new ProtoReader(bytes);
   const value = new UserMedalMedal();
   while (!reader.isEnd()) {

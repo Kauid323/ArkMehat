@@ -152,6 +152,7 @@ export struct ConversationList {
         .key((item: Conversation) => chatKey(item))
         .virtualScroll()
     }.width('100%').contentEndOffset(this.endOffset)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .onScrollIndex((first: number, last: number) => {
       this.first = Math.max(0, first);
       this.last = last;

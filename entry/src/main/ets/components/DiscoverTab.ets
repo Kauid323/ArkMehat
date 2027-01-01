@@ -1,6 +1,6 @@
 import { LakeCard } from './LakeCard';
 import { HdsNavigation, HdsNavigationTitleMode, HdsNavDestination } from '@kit.UIDesignKit';
-import { gradientTitle, titleAction } from './GradientTitle';
+import { gradientTitle, pullTitle, titleAction } from './GradientTitle';
 import { SegmentBar } from './SegmentBar';
 import { SubHeaderV2, SubHeaderV2OperationItem, SubHeaderV2OperationType, SubHeaderV2Title } from '@kit.ArkUI';
 import { LAKE_TITLES, LakeSection, LakeSource } from '../viewmodel/LakeSource';
@@ -41,6 +41,7 @@ export struct DiscoverTab {
   @Local selectedLakeItem?: LakesideListResultListItem;
   @Local category: number = 0;
   @Local more: boolean = false;
+  @Consumer() statusInset: number = 0;
   private paths: NavPathStack = new NavPathStack();
   @Local blocks: ArticleBlock[] = [];
   @Local expandedImage: number = -1;
@@ -465,6 +466,7 @@ export struct DiscoverTab {
         }
       }, (section: LakeSection) => section.tab.toString())
     }.width('100%').height('100%').contentEndOffset(this.endOffset + 12)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 
   @Builder
@@ -535,6 +537,7 @@ export struct DiscoverTab {
           ListItem() { Text('暂无内容').opacity(0.6).width('100%').textAlign(TextAlign.Center) }
         }
       }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset + 12)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .opacity(this.busy && !this.posts.length ? 0.65 : 1)
       .animation({ duration: 200, curve: Curve.EaseOut })
     }.height('100%').padding({ left: 16, right: 16 })
@@ -555,6 +558,10 @@ export struct DiscoverTab {
     .navDestination(this.destination)
     .mode(NavigationMode.Stack)
     .titleMode(HdsNavigationTitleMode.FREE)
+    .parallelGesture(PanGesture({ direction: PanDirection.Down, distance: 24 })
+      .onActionStart((event: GestureEvent) => {
+        pullTitle(event, this.statusInset, this.paths, this.homeScroller);
+      }))
     .backgroundColor($r('app.color.start_window_background'))
   }
 }

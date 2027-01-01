@@ -1,8 +1,8 @@
 import { HdsNavigation, HdsNavigationTitleMode, HdsNavDestination } from '@kit.UIDesignKit';
-import { gradientTitle, titleAction } from './GradientTitle';
+import { gradientTitle, pullTitle, titleAction } from './GradientTitle';
 import { UIUtils } from '@kit.ArkUI';
 import { i18n } from '@kit.LocalizationKit';
-import { ContactEntry, ContactIndex, sortContacts } from '../viewmodel/ContactIndex';
+import { addressBook, ContactEntry, ContactIndex, sortContacts } from '../viewmodel/ContactIndex';
 import { SegmentBar } from './SegmentBar';
 import { ActionIcon } from './ActionIcon';
 import { PageTail } from './PageTail';
@@ -27,9 +27,16 @@ export struct ContactsTab {
   @Local slideOffset: number = 0;
   @Local selectedLetter: number = 0;
   private toolsScroller: ListScroller = new ListScroller();
+  @Consumer() statusInset: number = 0;
   private paths: NavPathStack = new NavPathStack();
   private scroller: ListScroller = new ListScroller();
   private reload: boolean = false;
+  @Consumer() bookRevision: number = 0;
+
+  @Monitor('bookRevision')
+  refreshBook(): void {
+    this.load();
+  }
 
   aboutToAppear(): void {
     this.load();
@@ -48,21 +55,7 @@ export struct ContactsTab {
     this.busy = true;
     this.error = '';
     try {
-      const rows: Conversation[] = [];
-      const seen = new Set<string>();
-      const book = await this.session.api.friend.addressBookList.execute({});
-      for (const section of book.list) {
-        const type = section.chatType || (section.title === '用户' ? 1 :
-          section.title.includes('群聊') ? 2 : section.title === '机器人' ? 3 : 0);
-        for (const entry of section.list) {
-          const key = type + ':' + entry.id;
-          if (!entry.id || seen.has(key)) {
-            continue;
-          }
-          seen.add(key);
-          rows.push(conversation(entry.id, type, entry.name || entry.nickname, entry.avatarUrl));
-        }
-      }
+      const rows = await addressBook(this.session);
       const index = i18n.getInstance('zh-CN');
       this.contacts = sortContacts(rows, (name: string) => name ? index.getIndex(name) : '#');
       this.resetPosition();
@@ -133,6 +126,7 @@ export struct ContactsTab {
           }
         }).key((entry: ContactEntry) => entry.item.chatType + ':' + entry.item.chatId).virtualScroll()
       }.height('100%').layoutWeight(1).contentEndOffset(this.endOffset).scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .onScrollIndex((first: number) => {
         const entry = this.directory.rows[first];
         if (entry) {
@@ -188,12 +182,19 @@ export struct ContactsTab {
     .bindToScrollable([this.scroller]).navDestination(this.tools)
     .mode(NavigationMode.Stack)
     .titleMode(HdsNavigationTitleMode.FREE)
+    .parallelGesture(PanGesture({ direction: PanDirection.Down, distance: 24 })
+      .onActionStart((event: GestureEvent) => {
+        if (this.directory.rows.length > 0) {
+          pullTitle(event, this.statusInset, this.paths, this.scroller);
+        }
+      }))
     .backgroundColor($r('app.color.start_window_background'))
   }
 }
 
 @ComponentV2
 export struct ContactTools {
+  @Param groupId: string = '';
   @Require @Param scroller: ListScroller;
   @Require @Param session: SessionScope;
   @Param endOffset: number = 0;
@@ -240,7 +241,8 @@ export struct ContactTools {
         const data = await api.friend.requestList.execute({ page: page, size: 30 });
         const signature = data.friendRequests.map(item => item.requestId).join(',');
         const visible = freshRows<FriendRequestListFriendRequestItem>(next ? this.requests : [],
-          data.friendRequests.filter(item => item.ignore !== 1), item => String(item.requestId));
+          data.friendRequests.filter(item => item.ignore !== 1 && (!this.groupId ||
+            (item.chatId === this.groupId && !item.agree && item.senderId !== this.session.accountId))), item => String(item.requestId));
         this.requests = next ? this.requests.concat(visible) : visible;
         this.page = page;
         this.more = !!signature && (!next || signature !== this.lastRequestPage) &&
@@ -274,7 +276,11 @@ export struct ContactTools {
       if (choice === 0) {
         await this.session.api.friend.ignoreApply.execute({ id: id, ignore: 1 });
       } else {
-        await this.session.api.friend.agreeApply.execute({ id: id, agree: choice });
+        if (this.groupId) {
+          await this.session.api.group.agreeInvite.execute({ id: id, agree: choice });
+        } else {
+          await this.session.api.friend.agreeApply.execute({ id: id, agree: choice });
+        }
         if (choice === 1) {
           this.onChanged();
         }

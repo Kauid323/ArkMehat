@@ -62,29 +62,35 @@ export struct ChatImage {
     }
   }
 
+  @Styles
+  imageDrag() {
+    .width('100%').height('100%').draggable(this.ready)
+    .onPreDrag((status: PreDragStatus) => {
+      if (status === PreDragStatus.ACTION_DETECTING_STATUS && !this.dragUri) {
+        this.prepareDrag();
+      }
+    })
+    .onDragStart((event: DragEvent): DragItemInfo => {
+      const record = new unifiedDataChannel.Image();
+      record.imageUri = this.dragUri || this.uri;
+      event.setData(new unifiedDataChannel.UnifiedData(record));
+      return {};
+    })
+  }
+
   build() {
     Stack() {
       if (this.uri && !this.failed) {
-        Image(this.uri).width('100%').height('100%').objectFit(ImageFit.Contain)
-          .autoResize(this.preview).draggable(this.ready)
-          .bindContextMenuWithResponse(this.menu, { preview: MenuPreviewMode.IMAGE })
-          .onPreDrag((status: PreDragStatus) => {
-            if (status === PreDragStatus.ACTION_DETECTING_STATUS && !this.dragUri) {
-              this.prepareDrag();
-            }
-          })
-          .onDragStart((event: DragEvent): DragItemInfo => {
-            const record = new unifiedDataChannel.Image();
-            record.imageUri = this.dragUri || this.uri;
-            event.setData(new unifiedDataChannel.UnifiedData(record));
-            return {};
-          })
-          .onComplete((event) => {
-            if (event?.loadingStatus === 1) {
-              this.ready = true;
-            }
-          })
-          .onError(() => { this.failed = true; })
+        if (this.menu) {
+          Image(this.uri).objectFit(ImageFit.Contain).autoResize(this.preview).imageDrag()
+            .bindContextMenuWithResponse(this.menu, { preview: MenuPreviewMode.IMAGE })
+            .onComplete((event) => { if (event?.loadingStatus === 1) { this.ready = true; } })
+            .onError(() => { this.failed = true; })
+        } else {
+          Image(this.uri).objectFit(ImageFit.Contain).autoResize(this.preview).imageDrag()
+            .onComplete((event) => { if (event?.loadingStatus === 1) { this.ready = true; } })
+            .onError(() => { this.failed = true; })
+        }
       }
       if (this.failed) {
         ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重新加载' }).onClick(() => { this.load(); })

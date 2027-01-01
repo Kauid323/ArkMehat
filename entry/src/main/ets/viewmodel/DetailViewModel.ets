@@ -1,5 +1,6 @@
-import { freshRows, actionError } from './Actions';
-import type { GroupListMemberGroupMember } from 'yhclient';
+import { actionError } from './Actions';
+import type { Conversation, GroupDetail, UserMedalMedal } from 'yhclient';
+import { addressBook } from './ContactIndex';
 import { ApiError, ApiErrorKind } from 'yhclient';
 import type { SessionScope } from 'yhclient';
 
@@ -27,16 +28,11 @@ export class DetailViewModel {
   @Trace error: string = '';
   @Trace busy: boolean = false;
   @Trace notice: string = '';
-  @Trace members: GroupListMemberGroupMember[] = [];
-  @Trace more: boolean = false;
-  @Trace memberRetry: string = '';
   @Trace owner: boolean = false;
   @Trace admin: boolean = false;
-  @Trace memberSearch: string = '';
-  private page: number = 0;
-  private keyword: string = '';
-  private readonly session: SessionScope;
-  private readonly expired: () => void;
+  readonly session: SessionScope;
+  onBookChanged: () => void = () => {};
+  readonly expired: () => void;
   private readonly generation: number;
   private request: number = 0;
 
@@ -59,62 +55,100 @@ export class DetailViewModel {
     return request === this.request && this.session.isActive() && this.generation === this.session.generation();
   }
 
+  @Trace contacts: Conversation[] = [];
+  @Trace bookReady: boolean = false;
+  @Trace bookError: string = '';
+  @Trace applied: boolean = false;
+  @Trace group: GroupDetail | undefined = undefined;
+  @Trace medals: UserMedalMedal[] = [];
+  @Trace closed: boolean = false;
+
+  get self(): boolean {
+    return this.target.type === 1 && this.target.id === this.session.accountId;
+  }
+
+  get known(): boolean {
+    return this.contacts.some(item => item.chatType === this.target.type && item.chatId === this.target.id);
+  }
+
+  get canManage(): boolean {
+    return !!this.group && this.known && !this.closed && (this.owner || this.admin);
+  }
+
+  async loadBook(): Promise<void> {
+    const generation = this.generation;
+    this.bookError = '';
+    try {
+      const rows = await addressBook(this.session);
+      if (this.session.isActive() && generation === this.session.generation()) {
+        this.contacts = rows;
+        this.bookReady = true;
+      }
+    } catch (error) {
+      this.bookReady = false;
+      this.bookError = actionError(this.session, error as Error, this.expired);
+    }
+  }
+
+  async perform(task: () => Promise<void>, message: string, refresh: boolean = false): Promise<void> {
+    const request = this.request;
+    if (this.busy || !this.current(request) || this.closed) {
+      return;
+    }
+    this.busy = true;
+    this.notice = '';
+    try {
+      await task();
+      if (this.current(request)) {
+        if (message) {
+          this.notice = message;
+        }
+        if (refresh) {
+          await this.load();
+        }
+      }
+    } catch (error) {
+      if (this.current(request)) {
+        this.notice = actionError(this.session, error as Error, this.expired);
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
   async run(action: string, text: string = ''): Promise<void> {
-    if (this.busy || !this.session.isActive() || (action === 'more' && !this.more)) {
+    if (!this.bookReady || this.self || this.closed) {
       return;
     }
     const api = this.session.api;
     const id = this.target.id;
-    this.busy = true;
-    this.notice = '';
-    try {
-      if (action === 'apply') {
-        await api.friend.apply.execute({ chatId: id, chatType: this.target.type, remark: text.trim() });
-        this.notice = '申请已发送';
-      } else if (action === 'delete') {
-        await api.friend.deleteFriend.execute({ chatId: id, chatType: this.target.type });
-        this.notice = '已删除联系人';
-      } else if (action === 'invite') {
-        await api.group.invite.execute({ groupId: id, chatId: text.trim(), chatType: 1 });
-        this.notice = '已邀请好友';
-      } else if (action === 'nickname') {
-        await api.group.editMyGroupNickname.execute({ groupId: id, nickname: text.trim() });
-        this.notice = '已修改群昵称';
-        await this.load();
-      } else if (action === 'members' || action === 'more') {
-        this.memberRetry = '';
-        const page = action === 'more' ? this.page + 1 : 1;
-        const word = page === 1 ? this.memberSearch.trim() : this.keyword;
-        const data = await api.group.listMember.execute({ groupId: id, memberName: word, page: page, size: 30 });
-        this.page = page;
-        this.keyword = word;
-        const fresh = freshRows<GroupListMemberGroupMember>(page === 1 ? [] : this.members, data.members,
-          item => item.user?.userId || '');
-        this.members = page === 1 ? fresh : this.members.concat(fresh);
-        this.more = fresh.length > 0 && (data.membersTotal ? page * 30 < data.membersTotal : data.members.length === 30);
-        if (!this.members.length) {
-          this.notice = '未找到成员';
-        }
-        if (data.members.some(item => item.user?.userId === this.session.accountId && item.userLevel >= 2)) {
-          this.admin = true;
-        }
-      } else if ((this.owner || this.admin) && text && text !== this.session.accountId) {
-        if (action === 'remove') {
-          await api.group.removeMember.execute({ groupId: id, userId: text });
-          this.members = this.members.filter(item => item.user?.userId !== text);
-          this.notice = '已移出群聊';
+    const type = this.target.type;
+    if (action === 'apply' && !this.known && !this.applied) {
+      await this.perform(async () => {
+        await api.friend.apply.execute({ chatId: id, chatType: type, remark: text.trim() });
+        this.applied = true;
+        await this.loadBook();
+        this.onBookChanged();
+      }, '申请已发送');
+    } else if (this.known && (action === 'delete' || action === 'dismiss')) {
+      if (type === 2 && (!this.group || this.owner !== (action === 'dismiss'))) {
+        return;
+      }
+      await this.perform(async () => {
+        if (action === 'dismiss' && type === 2) {
+          await api.group.dismissGroup.execute({ groupId: id });
+          this.closed = true;
         } else {
-          await api.group.gagMember.execute({ groupId: id, userId: text, gag: action === 'mute' ? 600 : 0 });
-          this.notice = action === 'mute' ? '已禁言 10 分钟' : '已解除禁言';
+          await api.friend.deleteFriend.execute({ chatId: id, chatType: type });
         }
-      }
-    } catch (error) {
-      if (action === 'members' || action === 'more') {
-        this.memberRetry = action;
-      }
-      this.notice = actionError(this.session, error as Error, this.expired);
-    } finally {
-      this.busy = false;
+        this.contacts = this.contacts.filter(item => item.chatId !== id || item.chatType !== type);
+        this.applied = false;
+        this.onBookChanged();
+      }, action === 'dismiss' ? '群聊已解散' : type === 2 ? '已退出群聊' : '已删除联系人');
+    } else if (this.known && type === 2 && action === 'nickname') {
+      await this.perform(async () => {
+        await api.group.editMyGroupNickname.execute({ groupId: id, nickname: text.trim() });
+      }, '已修改群昵称', true);
     }
   }
 
@@ -136,7 +170,12 @@ export class DetailViewModel {
       if (this.target.type === 2) {
         const group = await api.group.info.execute(id);
         profileId = group.id;
-        this.owner = group.ownerId === this.session.accountId;
+        if (!this.current(request) || profileId !== id) {
+          throw new Error('群资料不匹配');
+        }
+        this.group = group;
+        this.owner = group.level === 100 || group.ownerId === this.session.accountId;
+        this.admin = group.level === 2;
         name = group.name;
         avatar = group.avatarUrl;
         introduction = group.introduction;
@@ -156,6 +195,9 @@ export class DetailViewModel {
       } else {
         const user = await api.user.getUser.execute(id);
         profileId = user.id;
+        if (this.current(request) && profileId === id) {
+          this.medals = user.medals.sort((a: UserMedalMedal, b: UserMedalMedal) => a.sort - b.sort);
+        }
         name = user.name;
         avatar = user.avatarUrl;
         introduction = user.introduction;

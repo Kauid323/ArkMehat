@@ -1,4 +1,8 @@
-import { fileIo as fs } from '@kit.CoreFileKit';
+import type { common } from '@kit.AbilityKit';
+import type { BusinessError } from '@kit.BasicServicesKit';
+import { preferences } from '@kit.ArkData';
+import { filePreview } from '@kit.PreviewKit';
+import { fileIo as fs, fileUri, picker } from '@kit.CoreFileKit';
 import { http } from '@kit.NetworkKit';
 import type { ChatMessage } from 'yhclient';
 import { HostConfig } from 'yhclient';
@@ -186,6 +190,8 @@ export class FileTransferTask {
   @Trace percent: number = 0;
   @Trace error: string = '';
   @Trace path: string = '';
+  @Trace saving: boolean = false;
+  readySize: number = 0;
   sandboxPath: string = '';
   restartFromZero: boolean = false;
   readonly reportedIds: Set<string> = new Set();
@@ -283,11 +289,59 @@ export class FileTransferManager {
   private root: string = '';
   private reporter?: (msgId: string, downloadPath: string) => Promise<void>;
 
-  init(filesDir: string): void {
-    const clean = filesDir.replace(/[\\/]+$/, '');
-    if (clean) {
-      this.root = clean + '/downloads';
+  private directory: string = '';
+  private settings?: preferences.Preferences;
+
+  init(context: common.UIAbilityContext): void {
+    this.root = context.filesDir + '/downloads';
+    try {
+      this.settings = preferences.getPreferencesSync(context, { name: 'download_location' });
+      this.directory = this.settings.getSync('directory', '') as string;
+    } catch (_) {
+      this.directory = '';
     }
+  }
+
+  private async authorize(context: common.UIAbilityContext): Promise<boolean> {
+    if (this.directory) {
+      try {
+        if (await fs.access(this.directory)) {
+          return true;
+        }
+      } catch (_) {
+        // The directory may have been removed or its grant revoked.
+      }
+    }
+    const options = new picker.DocumentSaveOptions();
+    options.pickerMode = picker.DocumentPickerMode.DOWNLOAD;
+    const results = await new picker.DocumentViewPicker(context).save(options);
+    if (!results.length) {
+      return false;
+    }
+    this.directory = new fileUri.FileUri(results[0]).path.replace(/\/+$/, '');
+    if (!this.directory) {
+      return false;
+    }
+    try {
+      this.settings?.putSync('directory', this.directory);
+      await this.settings?.flush();
+    } catch (_) {
+      // The current selection is still usable.
+    }
+    return true;
+  }
+
+  private restoredPath(info: FileInfo, record: string): string {
+    const local = this.targetPath(info.url, info.name);
+    if (record === local) {
+      return local;
+    }
+    // A synced receipt must never grant access to arbitrary local paths.
+    if (!this.directory || !record.startsWith(this.directory + '/')) {
+      return '';
+    }
+    const name = record.slice(this.directory.length + 1);
+    return name && name !== '.' && name !== '..' && !name.includes('/') && !name.includes('\\') ? record : '';
   }
 
   setReporter(reporter?: (msgId: string, downloadPath: string) => Promise<void>): void {
@@ -298,11 +352,13 @@ export class FileTransferManager {
     let task = this.tasks.get(info.key);
     if (!task) {
       task = new FileTransferTask(info);
+      recordPath = this.restoredPath(info, recordPath);
       const existing = recordPath ? this.fileSize(recordPath) : 0;
       if (existing > 0) {
         task.status = FileDownloadStatus.Completed;
         task.path = recordPath;
-        task.sandboxPath = recordPath;
+        task.sandboxPath = this.targetPath(info.url, info.name);
+        task.readySize = recordPath === task.sandboxPath ? existing : 0;
         task.downloaded = existing;
         task.total = Math.max(info.size, existing);
         task.percent = 100;
@@ -315,17 +371,49 @@ export class FileTransferManager {
     return task;
   }
 
-  toggle(task: FileTransferTask): void {
+  async toggle(task: FileTransferTask, context: common.UIAbilityContext): Promise<void> {
+    if (task.saving || this.tasks.get(task.key) !== task) {
+      return;
+    }
     if (task.status === FileDownloadStatus.Downloading) {
       this.pause(task);
-    } else if (task.status === FileDownloadStatus.Completed) {
       return;
+    }
+    if (task.status === FileDownloadStatus.Completed && this.fileSize(task.path) > 0 && task.path !== task.sandboxPath) {
+      try {
+        const uri = fileUri.getUriFromPath(task.path);
+        await filePreview.openPreview(context, { title: task.name, uri: uri, mimeType: '' });
+      } catch (_) {
+        task.error = '无法预览，请在文件管理中打开';
+      }
+      return;
+    }
+    task.saving = true;
+    task.error = '';
+    try {
+      if (!await this.authorize(context) || this.tasks.get(task.key) !== task) {
+        return;
+      }
+    } catch (_) {
+      task.error = '无法访问下载目录，请重试';
+      return;
+    } finally {
+      task.saving = false;
+    }
+    if (task.status === FileDownloadStatus.Completed) {
+      task.reportedIds.clear();
+      task.status = FileDownloadStatus.Idle;
+      task.path = '';
+    }
+    if (task.readySize > 0 && this.fileSize(task.sandboxPath) === task.readySize) {
+      await this.finish(task, task.readySize);
     } else {
+      task.readySize = 0;
       this.start(task);
     }
   }
 
-  start(task: FileTransferTask): void {
+  private start(task: FileTransferTask): void {
     if (task.status === FileDownloadStatus.Downloading || this.runs.has(task.key)) {
       return;
     }
@@ -351,20 +439,10 @@ export class FileTransferManager {
     if (!task.sandboxPath) {
       task.sandboxPath = this.targetPath(task.url, task.name);
     }
-    let existing = task.restartFromZero ? 0 : this.fileSize(task.sandboxPath);
+    const existing = task.restartFromZero ? 0 : this.fileSize(task.sandboxPath);
     task.restartFromZero = false;
-    if (task.status === FileDownloadStatus.Completed) {
-      if (existing > 0) {
-        return;
-      }
-      task.status = FileDownloadStatus.Idle;
-      task.downloaded = 0;
-      task.percent = 0;
-      task.path = '';
-      existing = 0;
-    }
     if (task.sizeHint > 0 && existing >= task.sizeHint) {
-      this.completeLocal(task, existing);
+      this.finish(task, existing);
       return;
     }
     let fd = -1;
@@ -580,18 +658,51 @@ export class FileTransferManager {
     this.finish(task, run.offset);
   }
 
-  private completeLocal(task: FileTransferTask, size: number): void {
-    this.finish(task, size);
-  }
-
-  private finish(task: FileTransferTask, size: number): void {
+  private async finish(task: FileTransferTask, size: number): Promise<void> {
+    task.saving = true;
+    task.readySize = size;
     task.downloaded = size;
     task.total = Math.max(task.total, size);
     task.percent = 100;
     task.error = '';
-    task.path = task.sandboxPath;
-    task.status = FileDownloadStatus.Completed;
-    this.report(task);
+    try {
+      task.path = await this.publish(task);
+      task.readySize = 0;
+      task.status = FileDownloadStatus.Completed;
+      if (this.tasks.get(task.key) === task) {
+        this.report(task);
+      }
+    } catch (_) {
+      this.directory = '';
+      task.status = FileDownloadStatus.Failed;
+      task.error = '文件已缓存，点击重试保存';
+    } finally {
+      task.saving = false;
+    }
+  }
+
+  private async publish(task: FileTransferTask): Promise<string> {
+    const directory = this.directory;
+    if (!directory) {
+      throw new Error('缺少下载目录');
+    }
+    const name = this.cleanName(task.name);
+    const dot = name.lastIndexOf('.');
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const suffix = dot > 0 ? name.slice(dot) : '';
+    for (let index = 0; index < 10000; index++) {
+      const target = directory + '/' + stem + (index ? ' (' + index + ')' : '') + suffix;
+      try {
+        // Mode 1 never replaces a file, including a concurrent download with the same name.
+        await fs.moveFile(task.sandboxPath, target, 1);
+        return target;
+      } catch (error) {
+        if ((error as BusinessError).code !== 13900015) {
+          throw error;
+        }
+      }
+    }
+    throw new Error('同名文件过多');
   }
 
   private cleanup(run: DownloadRun, destroy: boolean): void {
@@ -651,11 +762,16 @@ export class FileTransferManager {
     this.reporter = undefined;
   }
 
-  private targetPath(url: string, name: string): string {
+  private cleanName(name: string): string {
     let clean = (name || 'file').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim();
     if (!clean || clean === '.' || clean === '..') {
       clean = 'file';
     }
+    return clean;
+  }
+
+  private targetPath(url: string, name: string): string {
+    const clean = this.cleanName(name);
     const dot = clean.lastIndexOf('.');
     const ext = dot > 0 && dot < clean.length - 1 ? clean.slice(dot + 1).slice(0, 12) : '';
     const stem = (ext ? clean.slice(0, dot) : clean).slice(0, 72) || 'file';

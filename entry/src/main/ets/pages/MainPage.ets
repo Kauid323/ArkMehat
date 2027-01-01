@@ -1,4 +1,4 @@
-import { UIUtils } from '@kit.ArkUI';
+import { AnimatorResult } from '@kit.ArkUI';
 import { HdsTabs, HdsTabsFloatingStyle, hdsMaterial } from '@kit.UIDesignKit';
 import { ContactsTab } from '../components/ContactsTab';
 import { DiscoverTab } from '../components/DiscoverTab';
@@ -25,11 +25,10 @@ export struct MainPage {
   @Param wideLayout: boolean = false;
   @Param activeChat: ChatViewModel | undefined = undefined;
   @Local splitWidth: number = 0;
-  @Consumer() statusInset: number = 0;
   @Consumer() bottomInset: number = 0;
   @Local floating: boolean = false;
-  @Local morphing: boolean = false;
-  private styleVersion: number = 0;
+  @Local floatProgress: number = 0;
+  private barAnimator?: AnimatorResult;
   @Local saveError: boolean = false;
   private settings: preferences.Preferences | undefined = undefined;
 
@@ -39,26 +38,48 @@ export struct MainPage {
       if (context) {
         this.settings = preferences.getPreferencesSync(context, { name: 'appearance' });
         this.floating = this.settings.getSync('floatingTabBar', false) === true;
+        this.floatProgress = this.floating ? 1 : 0;
       }
     } catch (error) {
       this.settings = undefined;
     }
   }
 
+  aboutToDisappear(): void {
+    this.stopBarAnimation();
+  }
+
+  private stopBarAnimation(): void {
+    const previous = this.barAnimator;
+    this.barAnimator = undefined;
+    previous?.cancel();
+  }
+
   private async setFloating(value: boolean): Promise<void> {
     if (value === this.floating) {
       return;
     }
-    const version = ++this.styleVersion;
-    // Keep the native floating bar mounted until its side margins finish expanding back to zero.
-    UIUtils.applySync(() => { this.morphing = true; });
-    this.getUIContext().animateTo({ duration: 300, curve: Curve.EaseInOut, onFinish: () => {
-      if (version === this.styleVersion) {
-        this.morphing = false;
-      }
-    } }, () => {
-      UIUtils.applySync(() => { this.floating = value; });
+    this.stopBarAnimation();
+    this.floating = value;
+    const target = value ? 1 : 0;
+    // HDS takes a style object, so interpolate its numeric margin explicitly in both directions.
+    const animation = this.getUIContext().createAnimator({
+      duration: 300, easing: 'ease-in-out', delay: 0, fill: 'forwards', direction: 'normal',
+      iterations: 1, begin: this.floatProgress, end: target
     });
+    this.barAnimator = animation;
+    animation.onFrame = (progress: number) => {
+      if (this.barAnimator === animation) {
+        this.floatProgress = progress;
+      }
+    };
+    animation.onFinish = () => {
+      if (this.barAnimator === animation) {
+        this.floatProgress = target;
+        this.barAnimator = undefined;
+      }
+    };
+    animation.play();
     this.saveError = !this.settings;
     if (this.settings) {
       try {
@@ -76,17 +97,22 @@ export struct MainPage {
   }
 
   @Computed
+  get useFloatingBar(): boolean {
+    return this.floating || this.floatProgress > 0;
+  }
+
+  @Computed
   get endOffset(): number {
-    return this.floating || this.morphing ? FLOATING_HEIGHT + this.barGap + 8 : 0;
+    return this.useFloatingBar ? FLOATING_HEIGHT + this.barGap + 8 : 0;
   }
 
   @Computed
   get floatingStyle(): HdsTabsFloatingStyle | undefined {
-    if (!this.floating && !this.morphing) {
+    if (!this.useFloatingBar) {
       return undefined;
     }
     return {
-      barSideMargin: this.floating ? (this.wideLayout || this.splitWidth < 600 ? 16 : this.splitWidth < 840 ? 24 : 32) : 0,
+      barSideMargin: this.floatProgress * (this.wideLayout || this.splitWidth < 600 ? 16 : this.splitWidth < 840 ? 24 : 32),
       barBottomMargin: this.barGap,
       gradientMask: { maskColor: Color.Transparent },
       systemMaterialEffect: {
@@ -129,12 +155,12 @@ export struct MainPage {
       .vertical(false)
       .scrollable(false)
       .animationDuration(300)
-      .barOverlap(this.floating || this.morphing)
+      .barOverlap(this.useFloatingBar)
       .barBackgroundBlurStyle(BlurStyle.NONE)
       .barFloatingStyle(this.floatingStyle)
       .width(this.wideLayout ? (this.splitWidth >= 900 ? 380 : 320) : '100%').height(LayoutPolicy.matchParent)
-      .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.BOTTOM])
-      .padding({ top: this.statusInset, bottom: this.floating || this.morphing ? 0 : this.barGap })
+      .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
+      .padding({ bottom: this.useFloatingBar ? 0 : this.barGap })
       .backgroundColor($r('app.color.start_window_background'))
       if (this.wideLayout) {
         Divider().vertical(true).strokeWidth(1).color($r('sys.color.ohos_id_color_list_separator'))

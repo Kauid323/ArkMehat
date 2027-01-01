@@ -58,7 +58,7 @@ export type { BotLlmCleanContentRequest } from './api/v1/bot/LlmCleanContent';
 export type { BotLlmKnowledgeListRequest, BotLlmKnowledgeListResultListItem, BotLlmKnowledgeListResult } from './api/v1/bot/LlmKnowledgeList';
 export type { BotLlmKnowledgeCreateRequest } from './api/v1/bot/LlmKnowledgeCreate';
 export type { BotConsoleMyBotsResultListBotsItem, BotConsoleMyBotsResultList, BotConsoleMyBotsResult } from './api/v1/bot/ConsoleMyBots';
-export type { BotGroupPermissionGetResult } from './api/v1/bot/GroupPermissionGet';
+export type { BotGroupPermissionGetRequest, BotGroupPermissionGetResult } from './api/v1/bot/GroupPermissionGet';
 export type { BotLlmLlmSettingRefParamsRequest, BotLlmLlmSettingRefParamsResult } from './api/v1/bot/LlmLlmSettingRefParams';
 export type { BotGroupPermissionEditRequest } from './api/v1/bot/GroupPermissionEdit';
 export type { BotFollowerListRequest, BotFollowerListUser, BotFollowerListResult } from './api/v1/bot/FollowerList';

@@ -1,5 +1,5 @@
 import { HdsNavigation, HdsNavigationTitleMode, HdsNavDestination } from '@kit.UIDesignKit';
-import { gradientTitle, titleAction } from './GradientTitle';
+import { gradientTitle, pullTitle, titleAction } from './GradientTitle';
 import { ActionIcon } from './ActionIcon';
 import { Motion, LoadingRows } from './Motion';
 import { ContactTools } from './ContactsTab';
@@ -11,6 +11,7 @@ import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
 export struct ConversationTab {
   @Require @Param session: SessionScope;
   @Event onExpired: () => void = () => {};
+  @Consumer() statusInset: number = 0;
   private paths: NavPathStack = new NavPathStack();
   private scroller: ListScroller = new ListScroller();
   private searchScroller: ListScroller = new ListScroller();
@@ -85,6 +86,12 @@ export struct ConversationTab {
     ], 2))
     .bindToScrollable([this.scroller])
     .titleMode(HdsNavigationTitleMode.FREE)
+    .parallelGesture(PanGesture({ direction: PanDirection.Down, distance: 24 })
+      .onActionStart((event: GestureEvent) => {
+        if (this.viewModel.conversations.length > 0) {
+          pullTitle(event, this.statusInset, this.paths, this.scroller);
+        }
+      }))
     .backgroundColor($r('app.color.start_window_background'))
   }
 }

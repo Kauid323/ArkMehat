@@ -23,6 +23,7 @@ import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
 @Entry
 @ComponentV2
 struct Index {
+  @Provider() bookRevision: number = 0;
   @Provider() images: ImageStore = new ImageStore();
   private chats: Map<string, ChatViewModel> = new Map();
   private paths: NavPathStack = new NavPathStack();
@@ -76,7 +77,7 @@ struct Index {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
       if (context) {
-        fileTransfer.init(context.filesDir);
+        fileTransfer.init(context);
         notifications.requestPermission(context);
       }
     } catch (error) {
@@ -223,11 +224,11 @@ struct Index {
     this.detach();
   }
 
-  private openDetail(target: DetailTarget): void {
+  private openDetail(target: DetailTarget, member: boolean = false): void {
     const session = this.session;
     if (!session || !session.isActive() || this.signingOut || !target.id ||
       (target.type !== 1 && target.type !== 2 && target.type !== 3) ||
-      this.paths.getAllPathName().includes('Detail')) {
+      (!member && this.paths.getAllPathName().includes('Detail'))) {
       return;
     }
     const model = new DetailViewModel(session, target, () => {
@@ -235,6 +236,11 @@ struct Index {
         this.signOut('登录已失效，请重新登录');
       }
     });
+    model.onBookChanged = () => {
+      if (this.session === session) {
+        this.bookRevision++;
+      }
+    };
     this.paths.pushPath({ name: 'Detail', param: model });
   }
 
@@ -291,7 +297,9 @@ struct Index {
       DetailPage({ model: param as DetailViewModel, onChat: () => { this.chatFromDetail(param as DetailViewModel); },
         onOperation: (mode: string) => { this.paths.pushPath({ name: 'Detail/' + mode, param: param }); } })
     } else if (name.startsWith('Detail/')) {
-      DetailPage({ model: param as DetailViewModel, mode: name.substring(7) })
+      DetailPage({ model: param as DetailViewModel, mode: name.substring(7),
+        onOperation: (mode: string) => { this.paths.pushPath({ name: 'Detail/' + mode, param: param }); },
+        onMember: (target: DetailTarget) => { this.openDetail(target, true); } })
     } else if (name === 'Chat' && this.chats.has(param as string)) {
       ChatPage({ model: this.chats.get(param as string) as ChatViewModel,
         onDetail: (target: DetailTarget) => { this.openDetail(target); } })

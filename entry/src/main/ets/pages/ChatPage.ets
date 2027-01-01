@@ -182,7 +182,7 @@ export struct ChatPage {
           .each((row: RepeatItem<ChatMessage>) => {
             ListItem() {
               MessageRow({ item: row.item, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
-                pending: this.model.store.pendingMedia?.row === row.item ? this.model.store.pendingMedia : undefined,
+                pending: this.model.store.pendingMedia?.row.msgId === row.item.msgId ? this.model.store.pendingMedia : undefined,
                 failed: !!this.model.store.sendError && row.item.msgId === this.model.store.outgoingId,
                 entering: this.entering.has(row.item.msgId), onEnter: (id: string) => { this.playSend(id); },
                 showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.onImage(messageKey(item)); },
@@ -335,8 +335,7 @@ export struct ChatPage {
             SymbolGlyph($r('sys.symbol.arrow_up')).fontSize(20).fontWeight(FontWeight.Bold).fontColor([Color.White])
           }
         }.width(36).height(36).padding(0).backgroundColor('#315ECF')
-        .accessibilityText(this.model.store.delivery === Delivery.Sending ? '发送中' :
-          this.model.store.sendError && this.model.store.draft === this.model.store.outgoingText ? '重试' : '发送')
+        .accessibilityText(this.model.store.sendError && this.model.store.draft === this.model.store.outgoingText ? '重试' : '发送')
         .enabled(!this.model.loading && !this.model.store.outgoingAttachment)
         .focusOnTouch(false)
         .onClick(() => { this.submit(); })

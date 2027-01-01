@@ -54,6 +54,9 @@ export async function selectAttachment(context: common.UIAbilityContext, action:
 export async function prepareAttachment(selection: Selection, path: string): Promise<UploadSource> {
   const file = await fs.open(selection.uri, fs.OpenMode.READ_ONLY);
   try {
+    if (selection.type === AttachmentType.Video && (await fs.stat(file.fd)).size > 500 * 1024 * 1024) {
+      throw new ApiError(ApiErrorKind.Encode, '请选择不超过 500 MB 的视频');
+    }
     // NetworkKit multipart reads a sandbox path, not the temporary picker URI.
     await fs.copyFile(file.fd, path);
   } finally {

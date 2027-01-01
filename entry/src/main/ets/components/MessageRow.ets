@@ -10,7 +10,7 @@ export struct MessageRow {
   @Require @Param selfId: string;
   @Param groupChat: boolean = false;
   @Param showTime: boolean = false;
-  @Param pending?: PendingMedia;
+  @Param pending: PendingMedia | undefined = undefined;
   @Param failed: boolean = false;
   @Param entering: boolean = false;
   @Event onEnter: (id: string) => void = () => {};

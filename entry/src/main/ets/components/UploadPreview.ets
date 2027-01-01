@@ -55,8 +55,10 @@ export struct UploadPreview {
       } else if (this.frame) {
         Image(this.frame).width('100%').height('100%').objectFit(ImageFit.Cover).draggable(false)
       } else {
-        Text(this.pending.row.text).fontSize(13).fontColor(Color.White).maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis }).padding(8).align(Alignment.Bottom)
+        Column() {
+          Text(this.pending.row.text).fontSize(13).fontColor(Color.White).maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis }).padding(8)
+        }.width('100%').height('100%').justifyContent(FlexAlign.End)
       }
       Stack() {
         if (this.failed) {

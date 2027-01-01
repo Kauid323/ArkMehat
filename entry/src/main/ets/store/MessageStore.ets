@@ -47,7 +47,7 @@ export class MessageStore {
   private blocked: Set<string> = new Set();
 
   find(id: string): ChatMessage | undefined {
-    return id ? this.items.find(item => item !== this.pendingMedia?.row && item.msgId === id) : undefined;
+    return id ? this.items.find(item => item.msgId !== this.pendingMedia?.row.msgId && item.msgId === id) : undefined;
   }
 
   appendStream(id: string, delta: string): void {
@@ -122,7 +122,7 @@ export class MessageStore {
   removePending(): void {
     const pending = this.pendingMedia;
     if (pending) {
-      const index = this.items.indexOf(pending.row);
+      const index = this.items.findIndex(item => item.msgId === pending.row.msgId);
       if (index >= 0) {
         this.items.splice(index, 1);
       }
@@ -164,7 +164,7 @@ export class MessageStore {
   }
 
   cursor(): string {
-    return this.items.find((item: ChatMessage) => item !== this.pendingMedia?.row && !!item.msgId)?.msgId ?? '';
+    return this.items.find((item: ChatMessage) => item.msgId !== this.pendingMedia?.row.msgId && !!item.msgId)?.msgId ?? '';
   }
 
   // The server can return either order, overlap a previous page, or repeat it entirely.
@@ -190,7 +190,7 @@ export class MessageStore {
         item.quote = '';
         item.position = 'center';
       }
-      if (old && old === this.pendingMedia?.row) {
+      if (old && old.msgId === this.pendingMedia?.row.msgId) {
         this.pendingMedia = undefined;
       } else if (old) {
         if (old.recalled || (!item.recalled && !this.blocked.has(item.msgId) &&

@@ -37,6 +37,12 @@ export struct ChatPage {
   @Local lightX: number = 0;
   @Local lightY: number = 0;
   @Local glow: number = 0;
+  @Local composerHeight: number = 48;
+
+  @Computed
+  get composerInset(): number {
+    return this.composerHeight + (this.keyboardVisible ? 4 : this.bottomInset + 2);
+  }
   private readTimer: number = -1;
   private initialLoad: boolean = true;
 
@@ -138,7 +144,7 @@ export struct ChatPage {
           .key((item: ChatMessage) => messageKey(item))
           .virtualScroll()
       }.width('100%').height('100%').stackFromEnd(true).maintainVisibleContentPosition(true)
-      .contentEndOffset(4).contentStartOffset(this.model.error ? 4 : this.statusInset + 56)
+      .contentEndOffset(this.composerInset + 4).contentStartOffset(this.model.error ? 4 : this.statusInset + 56)
       .onAppear(() => { this.mounted = true; })
       .onDisAppear(() => { this.mounted = false; })
       .onReachEnd(() => { this.reachedEnd(); })
@@ -167,11 +173,11 @@ export struct ChatPage {
             Row().width(10).height(10).borderRadius(5).backgroundColor('#315ECF').margin(2).hitTestBehavior(HitTestMode.None)
               .transition(TransitionEffect.scale({ x: 0.4, y: 0.4 }).animation({ duration: 160 }))
           }
-        }.margin({ right: 14, bottom: 10 })
+        }.margin({ right: 14, bottom: this.composerInset + 10 })
         .transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: 10 }))
           .combine(TransitionEffect.scale({ x: 0.85, y: 0.85 })).animation({ duration: 180, curve: Curve.EaseOut }))
       }
-    }.width('100%').layoutWeight(1)
+    }.width('100%').height('100%')
   }
 
   private touchComposer(event: TouchEvent): void {
@@ -249,7 +255,8 @@ export struct ChatPage {
         '上一条：' + this.model.store.sendError + ' · ' + this.model.store.outgoingText)
         .copyOption(CopyOptions.LocalDevice).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         .fontSize(13).fontColor($r('sys.color.ohos_id_color_warning'))
-        .padding({ top: 6, left: 16, right: 16 })
+        .padding({ top: 4, bottom: 4, left: 12, right: 12 })
+        .backgroundColor($r('app.color.profile_card')).borderRadius(12)
     }
     Row({ space: 4 }) {
       TextArea({ text: this.model.store.draft, placeholder: '输入消息' })
@@ -265,7 +272,7 @@ export struct ChatPage {
     }).buildEffect())
     .overlay(this.touchLight(), { align: Alignment.Center })
     .onTouch((event: TouchEvent) => { this.touchComposer(event); })
-    .margin({ left: 12, right: 12, top: 4, bottom: this.keyboardVisible ? 4 : this.bottomInset + 2 })
+    .margin({ top: 4 })
   }
 
   private titleOptions(): Record<string, Object> {
@@ -300,18 +307,26 @@ export struct ChatPage {
             Button('重试').buttonStyle(ButtonStyleMode.TEXTUAL).onClick(() => { this.load(this.retryEarlier); })
           }.width('100%').padding({ left: 16, right: 8, top: this.statusInset + 56 })
         }
-        if (this.model.store.items.length) {
-          this.messageListView()
-        } else {
+        Stack({ alignContent: Alignment.Bottom }) {
+          if (this.model.store.items.length) {
+            this.messageListView()
+          } else {
+            Column() {
+              if (this.model.loading) {
+                LoadingProgress().width(28).height(28)
+              } else if (!this.model.error) {
+                Text('暂无消息').fontSize(14).opacity(0.6)
+              }
+            }.width('100%').height('100%').justifyContent(FlexAlign.Center)
+          }
           Column() {
-            if (this.model.loading) {
-              LoadingProgress().width(28).height(28)
-            } else if (!this.model.error) {
-              Text('暂无消息').fontSize(14).opacity(0.6)
-            }
-          }.layoutWeight(1).justifyContent(FlexAlign.Center)
-        }
-        this.composer()
+            this.composer()
+          }
+          .margin({ left: 12, right: 12, bottom: this.keyboardVisible ? 4 : this.bottomInset + 2 })
+          .onAreaChange((_old: Area, area: Area) => {
+            this.composerHeight = Number(area.height);
+          })
+        }.width('100%').layoutWeight(1)
       }.width('100%').height(LayoutPolicy.matchParent)
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     }

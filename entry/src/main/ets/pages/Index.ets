@@ -1,7 +1,11 @@
 import { conversation } from '../viewmodel/Actions';
+import type { common } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { Sync } from '../sync/Sync';
 import { deviceId } from '../store/Installation';
+import { fileTransfer } from '../store/FileTransfer';
+import { notifications } from '../notification/NotificationService';
+import type { NotificationTarget } from '../notification/NotificationService';
 import { ChatPage } from './ChatPage';
 import { DetailPage } from './DetailPage';
 import { DetailViewModel } from '../viewmodel/DetailViewModel';
@@ -27,6 +31,8 @@ struct Index {
   private factory: SessionFactory = new SessionFactory();
   private active: boolean = false;
   private signingOut: boolean = false;
+  private mainReady: boolean = false;
+  private pendingTarget?: NotificationTarget;
   @Local windowWidth: number = 0;
   @Local activeChatKey: string = '';
 
@@ -65,6 +71,19 @@ struct Index {
     } catch (error) {
       console.warn('ArkMehat: window insets unavailable');
     }
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      if (context) {
+        fileTransfer.init(context.filesDir);
+        notifications.requestPermission(context);
+      }
+    } catch (error) {
+      // Storage and notification authorization are best-effort on the page layer.
+    }
+    notifications.setTargetListener((target: NotificationTarget) => {
+      this.pendingTarget = target;
+      this.flushTarget();
+    });
     this.restore();
   }
 
@@ -83,11 +102,20 @@ struct Index {
       this.attach(session);
     }
     this.paths.pushPath({ name: session ? 'Main' : 'Login' });
+    if (session) {
+      this.mainReady = true;
+      this.flushTarget();
+    }
   }
 
   private attach(session: SessionScope): void {
     this.session = session;
     this.images.attach(session);
+    fileTransfer.setReporter(async (msgId: string, downloadPath: string): Promise<void> => {
+      if (this.session === session && session.isActive()) {
+        await session.api.msg.fileDownloadRecord.execute({ msgId: msgId, downloadPath: downloadPath });
+      }
+    });
     const sync = new Sync(session, () => {
       if (this.session === session) {
         this.signOut('登录已失效，请重新登录');
@@ -98,17 +126,40 @@ struct Index {
     deviceId(this.getUIContext()).then((id: string) => {
       if (this.session === session && session.isActive()) {
         session.startLive(id, sync);
+        notifications.bindUploader((token: string) => {
+          if (this.session === session && session.isActive()) {
+            this.reportPush(session, id, token);
+          }
+        });
       }
     });
   }
 
+  private async reportPush(session: SessionScope, id: string, token: string): Promise<void> {
+    try {
+      const open = await notifications.isEnabled();
+      if (this.session !== session || !session.isActive()) {
+        return;
+      }
+      await session.api.user.notificationInfo.execute({
+        deviceId: id, registrationId: token, isOpen: open ? 1 : 0, type: 2
+      });
+    } catch (error) {
+      // Push registration is optional and must not disrupt normal messaging.
+    }
+  }
+
   private detach(): void {
+    fileTransfer.reset();
+    notifications.bindUploader(undefined);
+    notifications.clearActive();
     this.sync?.dispose();
     this.sync = undefined;
     this.conversations = undefined;
     this.chats.clear();
     this.activeChatKey = '';
     this.session = undefined;
+    this.mainReady = false;
   }
 
   private async signOut(reason: string): Promise<void> {
@@ -127,6 +178,8 @@ struct Index {
       this.signingOut = false;
     }
     if (this.active) {
+      this.pendingTarget = undefined;
+      notifications.cancelAll();
       this.detach();
       if (this.paths.size() > 1) {
         this.paths.popToIndex(0, false);
@@ -138,6 +191,7 @@ struct Index {
 
   aboutToDisappear(): void {
     this.active = false;
+    notifications.setTargetListener(undefined);
     this.hostWindow?.off('avoidAreaChange', this.onInsets);
     this.hostWindow?.off('keyboardHeightChange', this.onKeyboard);
     this.hostWindow = undefined;
@@ -166,11 +220,27 @@ struct Index {
     this.openChat(chat);
   }
 
-  private openChat(chat: Conversation): void {
+  private flushTarget(): void {
+    const target = this.pendingTarget;
+    if (!target || !this.mainReady || !this.session || !this.sync || !this.session.isActive() || this.signingOut) {
+      return;
+    }
+    this.pendingTarget = undefined;
+    if (this.paths.size() > 1) {
+      this.paths.popToIndex(0, false);
+    }
+    const known = this.sync.conversations.items.find(item =>
+      item.chatType === target.chatType && item.chatId === target.chatId);
+    const chat = known ? known : conversation(target.chatId, target.chatType, target.name, target.avatarUrl);
+    this.openChat(chat, target.msgId);
+  }
+
+  private openChat(chat: Conversation, focusMsgId: string = ''): void {
     const session = this.session;
     if (!this.sync || !session || !session.isActive() || this.signingOut || this.paths.size() !== 1) {
       return;
     }
+    notifications.cancelConversation(chat.chatType, chat.chatId);
     const key = `${chat.chatType}:${chat.chatId}`;
     if (!this.chats.has(key)) {
       this.chats.set(key, new ChatViewModel(session, this.sync.open(chat), () => {
@@ -178,6 +248,10 @@ struct Index {
           this.signOut('登录已失效，请重新登录');
         }
       }));
+    }
+    const model = this.chats.get(key);
+    if (model && focusMsgId) {
+      model.requestFocus(focusMsgId);
     }
     if (this.windowWidth >= 600) {
       this.activeChatKey = key;
@@ -204,6 +278,8 @@ struct Index {
             onLogin: (session: SessionScope) => {
               this.attach(session);
               this.paths.replacePath({ name: 'Main' });
+              this.mainReady = true;
+              this.flushTarget();
             }
           })
         } else if (name === 'Main' && this.session && this.conversations) {

@@ -38,6 +38,30 @@ export class ChatViewModel {
   @Trace matches: ChatSearchItem[] = [];
   @Trace contextRows: ChatMessage[] = [];
   @Trace targets: Conversation[] = [];
+  @Trace focusMsgId: string = '';
+  @Trace focusTick: number = 0;
+
+  requestFocus(msgId: string): void {
+    if (!msgId) {
+      return;
+    }
+    this.focusMsgId = msgId;
+    this.focusTick++;
+  }
+
+  async locate(msgId: string): Promise<ChatMessage | undefined> {
+    if (!this.session.isActive()) {
+      return undefined;
+    }
+    try {
+      return await this.sync.locate(msgId);
+    } catch (error) {
+      if (error instanceof ApiError && error.kind === ApiErrorKind.Auth) {
+        this.onExpired();
+      }
+      return undefined;
+    }
+  }
 
   async perform(action: string, text: string = '', row?: ChatMessage, target?: Conversation): Promise<boolean> {
     if (this.working || !this.session.isActive()) {

@@ -133,6 +133,41 @@ export class ChatSync {
     }
   }
 
+  // Walk back through contiguous history pages until the target message is in the store.
+  async locate(msgId: string, maxPages: number = 10): Promise<ChatMessage | undefined> {
+    if (!msgId || !this.session.isActive()) {
+      return undefined;
+    }
+    const existing = this.store.find(msgId);
+    if (existing) {
+      return existing;
+    }
+    const visited = new Set<string>();
+    for (let i = 0; i < maxPages; i++) {
+      if (!this.session.isActive()) {
+        return undefined;
+      }
+      const cursor = this.store.cursor();
+      if (!cursor || visited.has(cursor)) {
+        break;
+      }
+      visited.add(cursor);
+      const messages = await this.page(cursor);
+      if (!this.session.isActive() || !messages.length) {
+        break;
+      }
+      this.store.merge(messages, true);
+      const hit = this.store.find(msgId);
+      if (hit) {
+        return hit;
+      }
+      if (this.store.items[0]?.msgId === cursor) {
+        break;
+      }
+    }
+    return undefined;
+  }
+
   async pull(live: boolean = false): Promise<void> {
     if (this.running) {
       this.pending = true;

@@ -1,5 +1,6 @@
 import { ApiError, ApiErrorKind } from 'yhclient';
 import type { Conversation, SessionScope } from 'yhclient';
+import { notifications } from '../notification/NotificationService';
 
 export function chatKey(chat: Conversation): string {
   return `${chat.chatType}:${chat.chatId}`;
@@ -56,6 +57,7 @@ export class ConversationStore {
     try {
       await this.session.api.conversation.dismissNotification.execute({ chatId: chat.chatId });
       if (this.session.isActive()) {
+        notifications.cancelConversation(chat.chatType, chat.chatId);
         this.revision++;
         this.invalidate(chat.chatId);
         return true;
@@ -112,11 +114,13 @@ export class ConversationStore {
         await api.friend.noNotify.execute({ chatId: chat.chatId, noNotify: chat.noNotify ? 0 : 1 });
       } else if (action === 'remove') {
         await api.conversation.remove.execute({ chatId: chat.chatId });
+        notifications.cancelConversation(chat.chatType, chat.chatId);
         this.rearrange(() => {
           this.items = this.items.filter(item => chatKey(item) !== key);
         });
       } else {
         await api.conversation.dismissNotification.execute({ chatId: chat.chatId });
+        notifications.cancelConversation(chat.chatType, chat.chatId);
       }
       this.revision++;
       this.invalidate();

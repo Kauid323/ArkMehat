@@ -1,5 +1,6 @@
 import type { Conversation, LiveEvent, LiveListener, SessionScope } from 'yhclient';
 import { chatKey, ConversationStore } from '../store/ConversationStore';
+import { notifications } from '../notification/NotificationService';
 import { ChatSync } from './ChatSync';
 
 export class Sync implements LiveListener {
@@ -92,6 +93,16 @@ export class Sync implements LiveListener {
       }
     }
     target?.receive(event);
+    if (event.command === 'push_message' && message && id && type && this.userId) {
+      const known = this.conversations.items.find(item => item.chatType === type && item.chatId === id);
+      const openChat = target && target.chat.chatType === type && target.chat.chatId === id ? target.chat : undefined;
+      const chat = known ?? openChat;
+      const name = chat?.name || (type === 2 ? '群聊' : (message.nickname || id));
+      notifications.notify({
+        chatId: id, chatType: type, name: name, avatarUrl: chat?.avatarUrl || '',
+        noNotify: chat?.noNotify ?? false, selfId: this.userId, message: message
+      }).catch(() => {});
+    }
     if (event.command !== 'stream_message' || !target) {
       this.conversations.invalidate(id);
     }

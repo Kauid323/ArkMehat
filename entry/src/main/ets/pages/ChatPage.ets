@@ -14,6 +14,7 @@ import type { DetailTarget } from '../viewmodel/DetailViewModel';
 import { common } from '@kit.AbilityKit';
 import { AttachmentAction } from '../storage/AttachmentPicker';
 import { Delivery, messageKey } from '../store/MessageStore';
+import { notifications } from '../notification/NotificationService';
 
 const DRAWER_HEIGHT: number = 104;
 
@@ -39,6 +40,8 @@ export struct ChatPage {
   private retryEarlier: boolean = false;
 
   private arrivalTimer: number = -1;
+  private autoFollow: boolean = false;
+  private followSmooth: boolean = false;
   private initialPosition: boolean = true;
   private mounted: boolean = false;
   private visible: boolean = false;
@@ -61,33 +64,69 @@ export struct ChatPage {
   private touching: boolean = false;
   private scrolling: boolean = false;
   private firstVisible: number = -1;
+  private pendingFocus: string = '';
+  private handledFocusTick: number = 0;
+  private locating: boolean = false;
+  private focusTimer: number = -1;
 
   aboutToAppear(): void {
     this.active = true;
-    // Only a local send may request a scroll. Socket pushes and sync merges never do.
+    notifications.setActiveChat(this.model.chat.chatType, this.model.chat.chatId);
+    this.applyFocusRequest();
+    // Local sends always return to the latest message; live inserts only follow while already at the bottom.
     this.model.store.onLocalSend = () => {
       if (this.visible && !this.preview) {
         this.bottom(true);
       }
     };
-    this.model.store.onLive = () => {
+    this.model.store.onLive = (appended: boolean) => {
       this.hasNew = true;
-      clearTimeout(this.arrivalTimer);
-      this.arrivalTimer = setTimeout(() => {
-        if (this.active) {
-          this.updatePosition();
+      if (this.canFollow()) {
+        if (appended) {
+          this.scheduleFollow(true);
+        } else if (!this.autoFollow || !this.scrolling) {
+          this.scheduleFollow(false);
         }
-      }, 32);
+      }
     };
     this.load(false);
   }
 
   aboutToDisappear(): void {
+    notifications.clearActiveChat(this.model.chat.chatType, this.model.chat.chatId);
     this.model.store.onLive = undefined;
     this.model.store.onLocalSend = undefined;
     clearTimeout(this.arrivalTimer);
+    this.arrivalTimer = -1;
+    clearTimeout(this.focusTimer);
+    this.focusTimer = -1;
+    this.locating = false;
+    this.autoFollow = false;
+    this.followSmooth = false;
     this.active = false;
     clearTimeout(this.readTimer);
+  }
+
+  @Monitor('model.focusTick')
+  onFocusTick(): void {
+    this.applyFocusRequest();
+  }
+
+  private applyFocusRequest(): void {
+    const tick = this.model.focusTick;
+    if (tick === this.handledFocusTick) {
+      return;
+    }
+    this.handledFocusTick = tick;
+    const msgId = this.model.focusMsgId;
+    if (!msgId) {
+      return;
+    }
+    this.pendingFocus = msgId;
+    this.focusId = msgId;
+    if (this.visible && this.mounted && !this.model.loading) {
+      this.locatePending();
+    }
   }
 
   private showImage(key: string): void {
@@ -112,13 +151,59 @@ export struct ChatPage {
     return !this.panel && !this.preview && !this.touching && !this.scrolling && !this.awayFromEnd;
   }
 
+  private canFollow(): boolean {
+    return this.active && this.visible && this.mounted && !this.panel && !this.preview &&
+      !this.touching && !this.awayFromEnd && (this.autoFollow || !this.scrolling);
+  }
+
+  private scheduleFollow(smooth: boolean): void {
+    // Let Repeat apply the data change before targeting the new last row.
+    this.autoFollow = true;
+    if (smooth) {
+      this.followSmooth = true;
+    }
+    if (this.arrivalTimer < 0) {
+      this.arrivalTimer = setTimeout(() => { this.flushFollow(); }, 32);
+    }
+  }
+
+  private flushFollow(): void {
+    this.arrivalTimer = -1;
+    if (!this.autoFollow) {
+      return;
+    }
+    if (!this.active || !this.visible || !this.mounted || this.panel || this.preview ||
+      this.touching || this.awayFromEnd || !this.model.store.items.length) {
+      this.autoFollow = false;
+      this.followSmooth = false;
+      this.updatePosition();
+      return;
+    }
+    const smooth = this.followSmooth;
+    this.followSmooth = false;
+    this.scroller.scrollToIndex(this.model.store.items.length - 1, smooth, ScrollAlign.END);
+    if (!smooth) {
+      // Streaming growth pins the bottom without replaying a new-message animation.
+      this.autoFollow = false;
+      this.reachedEnd();
+    } else if (this.scroller.isAtEnd()) {
+      // A short thread may not scroll at all, so no scroll callback would settle it.
+      this.autoFollow = false;
+      this.reachedEnd();
+    }
+  }
+
   private updatePosition(): void {
     if (!this.mounted || !this.visible || this.panel || this.preview) {
       return;
     }
     if (!this.scroller.isAtEnd()) {
-      this.awayFromEnd = true;
+      if (!this.autoFollow) {
+        this.awayFromEnd = true;
+      }
     } else if (!this.touching && !this.scrolling) {
+      this.autoFollow = false;
+      this.followSmooth = false;
       this.reachedEnd();
     }
   }
@@ -139,8 +224,14 @@ export struct ChatPage {
 
   private bottom(smooth: boolean = false): void {
     if (this.active && this.model.store.items.length && this.mounted) {
-      this.scroller.scrollToIndex(this.model.store.items.length - 1, smooth, ScrollAlign.END);
-      if (!smooth) {
+      if (smooth) {
+        this.autoFollow = true;
+        this.followSmooth = true;
+        this.scroller.scrollToIndex(this.model.store.items.length - 1, true, ScrollAlign.END);
+      } else {
+        this.autoFollow = false;
+        this.followSmooth = false;
+        this.scroller.scrollToIndex(this.model.store.items.length - 1, false, ScrollAlign.END);
         this.reachedEnd();
       }
     }
@@ -152,14 +243,72 @@ export struct ChatPage {
     }
     this.retryEarlier = earlier;
     if (await this.model.load(earlier) && !earlier) {
-      this.positionInitial();
+      if (this.pendingFocus) {
+        this.locatePending();
+      } else {
+        this.positionInitial();
+      }
     }
   }
 
   private positionInitial(): void {
     if (this.initialPosition && this.visible && this.mounted && !this.model.loading && !this.model.error) {
       this.initialPosition = false;
+      if (this.pendingFocus) {
+        this.locatePending();
+        return;
+      }
       this.bottom();
+    }
+  }
+
+  private async locatePending(): Promise<void> {
+    const target = this.pendingFocus;
+    if (!target || this.locating || this.model.loading || !this.active || !this.visible || !this.mounted) {
+      return;
+    }
+    this.locating = true;
+    let index = this.model.store.items.findIndex(item => item.msgId === target);
+    if (index < 0) {
+      const hit = await this.model.locate(target);
+      if (this.active && hit) {
+        index = this.model.store.items.findIndex(item => item.msgId === target);
+      }
+    }
+    if (!this.active) {
+      this.locating = false;
+      return;
+    }
+    if (index >= 0) {
+      this.pendingFocus = '';
+      this.locating = false;
+      this.focusId = target;
+      this.initialPosition = false;
+      this.autoFollow = false;
+      this.followSmooth = false;
+      this.awayFromEnd = true;
+      this.hasNew = false;
+      clearTimeout(this.focusTimer);
+      // Wait for Repeat to mount the scrolled window before targeting the row.
+      this.focusTimer = setTimeout(() => {
+        this.focusTimer = -1;
+        if (!this.active || !this.visible || !this.mounted) {
+          return;
+        }
+        const at = this.model.store.items.findIndex(item => item.msgId === target);
+        if (at >= 0) {
+          this.scroller.scrollToIndex(at, false, ScrollAlign.CENTER);
+        }
+      }, 32);
+      return;
+    }
+    this.locating = false;
+    this.pendingFocus = '';
+    // Very old messages outside the loaded window: show the focused context view instead.
+    const ok = await this.model.perform('locate', target);
+    if (this.active && ok && this.model.contextRows.length > 0) {
+      this.mode = 'search';
+      this.panel = true;
     }
   }
 
@@ -207,6 +356,10 @@ export struct ChatPage {
         if (event.type === TouchType.Down) {
           this.initialPosition = false;
           this.touching = true;
+          this.autoFollow = false;
+          this.followSmooth = false;
+          clearTimeout(this.arrivalTimer);
+          this.arrivalTimer = -1;
           this.setDrawer(false);
         } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
           this.touching = false;
@@ -216,6 +369,10 @@ export struct ChatPage {
       .onScrollStart(() => { this.scrolling = true; })
       .onScrollStop(() => {
         this.scrolling = false;
+        if (this.autoFollow && !this.scroller.isAtEnd()) {
+          this.autoFollow = false;
+          this.followSmooth = false;
+        }
         this.updatePosition();
       })
       .onReachEnd(() => { this.updatePosition(); })
@@ -638,14 +795,28 @@ export struct ChatPage {
     })
     .onShown(() => {
       this.visible = true;
-      this.positionInitial();
+      notifications.setActiveChat(this.model.chat.chatType, this.model.chat.chatId);
+      this.applyFocusRequest();
+      if (this.pendingFocus && !this.model.loading && this.model.store.items.length) {
+        this.initialPosition = false;
+        this.locatePending();
+      } else {
+        this.positionInitial();
+      }
       this.updatePosition();
     })
     .onHidden(() => {
       this.visible = false;
+      notifications.clearActiveChat(this.model.chat.chatType, this.model.chat.chatId);
       this.drawerOpen = false;
       this.touching = false;
       this.scrolling = false;
+      this.autoFollow = false;
+      this.followSmooth = false;
+      clearTimeout(this.arrivalTimer);
+      this.arrivalTimer = -1;
+      clearTimeout(this.focusTimer);
+      this.focusTimer = -1;
       this.glow = 0;
     })
     .titleBar(this.titleOptions())

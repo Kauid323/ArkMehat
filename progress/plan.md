@@ -30,7 +30,7 @@
 - 按 [云湖客户端文档](https://yh-api.yyyyt.top/api/v1/) 统计，30 个分组共 228 个去重路径（含七牛查询），另有 16 个 Web 路由。按域名分开统计；重复的 group/live-room 只计一次。方法、入口和认证见 [路由清单](../scripts/yhclient.routes.txt)。
 - 会话接口从 session.api 调用；未登录接口使用 SessionFactory.publicApi() 并在结束后 dispose()。邮件、验证码、Web 凭据登录由 SessionFactory 管理；上传凭证由 media.upload 内部使用。
 - JSON、Protobuf、群事件与语音转写 SSE、RSS、WebSocket 草稿和推送均有 SDK 入口。check-version-mobile 仅有方法与路径，保留原始响应；商城入口状态和表情上传凭证未给出路径，待文档补充。
-- 离线校验：node --test scripts/yhclient.test.mjs。路由注册检查不代表逐接口线上联调；应用页面接入和真机验证单独验收。
+- 路由注册检查不代表逐接口线上联调；应用页面接入和真机验证单独验收。
 
 ### 1.1 产品目标
 
@@ -42,7 +42,7 @@
 - `entry/src/main/ets/services/ChatApi.ets` 直接使用 NetworkKit，以 JSON 请求 `/v1/conversation/list`，并持有可变 `token`。
 - `entry/src/main/ets/pages/Index.ets` 直接创建 `ChatApi` 并调用 `setToken()`；页面承担了本应属于会话层的职责。
 - 云湖文档已核对：`/v1/conversation/list` 是 Protobuf 接口，请求体为 `ConversationListRequest`，不是 JSON 空对象。因此当前实现不能作为可用接口保留。
-- 尚未建立 `yhclient/`、`scripts/yhclient.test.mjs`、`progress/` 之外的测试、GitHub Actions 工作流或 README。
+- 尚未建立 `yhclient/`、`progress/` 之外的 GitHub Actions 工作流或 README。
 - 本机未发现 `ohpm`、`hvigorw`、`hdc`，因此原生编译和真机联调不能在本机直接完成，必须在具备 HarmonyOS 工具链的环境或 GitHub Actions 中验证。
 
 ### 1.3 非目标
@@ -121,7 +121,8 @@ ArkMehat/
 │   ├── hvigorfile.ts
 │   └── oh-package.json5
 ├── scripts/
-│   └── yhclient.test.mjs
+│   ├── check_build.py
+│   └── yhclient.routes.txt
 ├── docs/
 ├── progress/plan.md
 ├── .github/workflows/build.yml
@@ -405,8 +406,8 @@ WebSocket 事件
 
 ### 构建与测试记录
 
-- 2026-12-31：[首次公开构建 6a23862](https://github.com/Kauid323/ArkMehat/actions/runs/52991677812) 通过，9 项离线测试通过，上传了 `yhclient.har` 和 `entry-default-unsigned.hap`。HAP 清单：最低 API 23，目标 API 26。
-- 2026-12-31：[邮箱登录与会话页构建 a193738](https://github.com/Kauid323/ArkMehat/actions/runs/52992328332) 通过，Node 24 下 14 项离线测试通过，含独立 protoc 样本。已下载核对 HAR 的邮箱登录入口和兼容版本，以及 HAP 的包名、网络权限和 API 版本。待真机核对登录、列表分页参数、无效凭据和退出期间的网络响应。
+- 2026-12-31：[首次公开构建 6a23862](https://github.com/Kauid323/ArkMehat/actions/runs/52991677812) 通过，上传了 `yhclient.har` 和 `entry-default-unsigned.hap`。HAP 清单：最低 API 23，目标 API 26。
+- 2026-12-31：[邮箱登录与会话页构建 a193738](https://github.com/Kauid323/ArkMehat/actions/runs/52992328332) 通过，已下载核对 HAR 的邮箱登录入口和兼容版本，以及 HAP 的包名、网络权限和 API 版本。待真机核对登录、列表分页参数、无效凭据和退出期间的网络响应。
 
 ## 8. 测试与验收矩阵
 
@@ -462,4 +463,4 @@ hvigorw assembleHap --mode module -p module=entry@default
 - 消息列表采用正向布局、稳定键和可视锚点。首次加载单独定位；WS、HTTP 对账、历史插入与本地发送分离。图片点击直接挂载 ImageViewer，返回先关预览。
 - 通讯录全量请求显式写空 hash，分离虚拟联系人列表和申请；申请、社区、湖畔、评论及群成员使用可见页尾续载。头像按完整 URL 隔离缓存，补充申请、文章、评论、湖畔、转发和搜索头像。
 - 底栏 56vp，系统导航区以上 14vp，恢复实心 SVG；常用操作使用带无障碍名称的 Symbol。
-- 分页按标识去重，失败可重试原页。离线回归 32 项通过。待真机验证：线上通讯录与 CDN、底栏对齐和安全区、缩略图点击及手势、长列表收消息时的像素位置。
+- 分页按标识去重，失败可重试原页。待真机验证：线上通讯录与 CDN、底栏对齐和安全区、缩略图点击及手势、长列表收消息时的像素位置。

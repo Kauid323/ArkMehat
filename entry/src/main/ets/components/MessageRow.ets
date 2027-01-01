@@ -5,6 +5,36 @@ import { PendingMessage, messageKey } from '../store/MessageStore';
 import { UploadPreview } from './UploadPreview';
 import { Avatar } from './Avatar';
 import { ChatImage } from './ChatImage';
+import { FileCard } from './FileCard';
+import { fileTransfer, parseFileInfo } from '../store/FileTransfer';
+import type { FileInfo, FileTransferTask } from '../store/FileTransfer';
+
+class QuoteParts {
+  author: string = '';
+  text: string = '';
+
+  constructor(raw: string) {
+    const value = raw.trim();
+    const ascii = value.indexOf(': ');
+    const wide = value.indexOf('：');
+    let at = -1;
+    let sep = 0;
+    if (ascii > 0 && (wide < 0 || ascii < wide)) {
+      at = ascii;
+      sep = 2;
+    } else if (wide > 0) {
+      at = wide;
+      sep = 1;
+    }
+    const tail = at > 0 ? value.slice(at + sep).trim() : '';
+    if (at > 0 && at <= 24 && tail && !tail.startsWith('//')) {
+      this.author = value.slice(0, at).trim();
+      this.text = tail;
+    } else {
+      this.text = value;
+    }
+  }
+}
 
 @ComponentV2
 export struct MessageRow {
@@ -55,32 +85,89 @@ export struct MessageRow {
       })
   }
 
+  @Computed
+  get quoteParts(): QuoteParts {
+    return new QuoteParts(this.item.quote || '');
+  }
+
+  @Computed
+  get hasVisual(): boolean {
+    return !!(this.pending?.uri || this.item.imageUrl);
+  }
+
+  @Computed
+  get fileInfo(): FileInfo | undefined {
+    return parseFileInfo(this.item);
+  }
+
+  @Computed
+  get fileTask(): FileTransferTask | undefined {
+    const info = this.fileInfo;
+    return info ? fileTransfer.task(info, this.item.msgId, this.item.fileDownloadRecord?.downloadPath ?? '') : undefined;
+  }
+
+  @Computed
+  get hasFile(): boolean {
+    return !(this.pending && this.pending.uri) && !!this.fileInfo;
+  }
+
+  @Computed
+  get hasSurface(): boolean {
+    return this.hasVisual || this.hasFile;
+  }
+
+  @Builder
+  quoteBlock() {
+    Column({ space: 2 }) {
+      if (this.quoteParts.author) {
+        Text(this.quoteParts.author).fontSize(11).fontWeight(FontWeight.Medium)
+          .fontColor($r('sys.color.ohos_id_color_text_primary')).maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      Text(this.quoteParts.text).fontSize(Motion.caption).lineHeight('18fp').maxLines(2)
+        .fontColor($r('sys.color.ohos_id_color_text_secondary'))
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+    .alignItems(HorizontalAlign.Start)
+    .padding({ left: 9, right: 9, top: 6, bottom: 6 })
+    .constraintSize({ maxWidth: '100%' })
+    .borderRadius(10)
+    .backgroundColor($r('app.color.accent_soft'))
+    .borderWidth({ left: 2 })
+    .borderColor($r('app.color.accent_solid'))
+  }
+
   @Builder
   bubble() {
     Column({ space: 2 }) {
       if (!this.rightSide && this.groupChat && this.item.nickname) {
         Text(this.item.nickname).fontSize(12).opacity(0.65).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       }
-      Column({ space: 3 }) {
+      Column({ space: 4 }) {
         if (this.item.quote) {
-          Text(this.item.quote).fontSize(Motion.caption).opacity(0.7).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-            .fontColor(this.rightSide ? Color.White : $r('sys.color.ohos_id_color_text_primary'))
-            .padding({ left: 7 }).borderWidth({ left: 2 }).borderColor(this.rightSide ? '#AAFFFFFF' : '#808A93A8')
+          this.quoteBlock()
         }
-        if (this.pending && this.pending.uri) {
-          UploadPreview({ pending: this.pending, failed: this.failed })
-        } else if (this.item.imageUrl) {
-          Stack() {
-            ChatImage({ url: this.item.imageUrl, preview: true, allowDrag: false, onOpen: () => { this.onImage(this.item); } })
-          }.width(Math.min(170, 196 * this.aspect)).aspectRatio(this.aspect).borderRadius(Motion.field).clip(true)
-          .geometryTransition('photo:' + messageKey(this.item), { follow: true }).transition(TransitionEffect.OPACITY)
-        } else {
-          Text(this.item.text).fontSize(Motion.body).wordBreak(WordBreak.BREAK_WORD)
-            .fontColor(this.rightSide ? Color.White : $r('sys.color.ohos_id_color_text_primary'))
-        }
-      }.alignItems(HorizontalAlign.Start).padding(this.pending?.uri || (this.item.imageUrl && !this.item.quote) ? 0 : { left: 9, right: 9, top: 5, bottom: 5 })
-      .borderRadius({ topLeft: this.rightSide ? 12 : 4, topRight: this.rightSide ? 4 : 12, bottomLeft: 12, bottomRight: 12 })
-      .backgroundColor(this.item.imageUrl && !this.item.quote ? $r('app.color.skeleton') : this.rightSide ? $r('app.color.accent_solid') : $r('app.color.profile_card'))
+        Column({ space: 3 }) {
+          if (this.pending && this.pending.uri) {
+            UploadPreview({ pending: this.pending, failed: this.failed })
+          } else if (this.item.imageUrl) {
+            Stack() {
+              ChatImage({ url: this.item.imageUrl, preview: true, allowDrag: false, onOpen: () => { this.onImage(this.item); } })
+            }.width(Math.min(170, 196 * this.aspect)).aspectRatio(this.aspect).borderRadius(Motion.field).clip(true)
+            .geometryTransition('photo:' + messageKey(this.item), { follow: true }).transition(TransitionEffect.OPACITY)
+          } else if (this.fileInfo && this.fileTask) {
+            FileCard({ info: this.fileInfo, task: this.fileTask, mine: this.rightSide })
+          } else {
+            Text(this.item.text).fontSize(Motion.body).wordBreak(WordBreak.BREAK_WORD)
+              .fontColor(this.rightSide ? Color.White : $r('sys.color.ohos_id_color_text_primary'))
+          }
+        }.alignItems(HorizontalAlign.Start)
+        .padding(this.hasSurface ? 0 : { left: 9, right: 9, top: 5, bottom: 5 })
+        .borderRadius({ topLeft: this.rightSide ? 12 : 4, topRight: this.rightSide ? 4 : 12, bottomLeft: 12, bottomRight: 12 })
+        .backgroundColor(this.hasSurface ? Color.Transparent :
+          this.rightSide ? $r('app.color.accent_solid') : $r('app.color.profile_card'))
+      }.alignItems(this.rightSide ? HorizontalAlign.End : HorizontalAlign.Start)
+      .constraintSize({ maxWidth: '100%' })
       .bindContextMenu(this.messageMenu(), ResponseType.LongPress)
       if (this.item.edited) {
         Text('已编辑').fontSize(11).opacity(0.5)
@@ -101,7 +188,7 @@ export struct MessageRow {
   @Builder
   messageMenu() {
     Menu() {
-      if (this.item.text && !this.item.imageUrl) {
+      if (this.item.text && !this.item.imageUrl && !this.hasFile) {
         MenuItem({ content: '复制' }).onClick(() => { this.copyText(); })
       }
       if (this.item.msgId && !this.pending && !this.failed) {

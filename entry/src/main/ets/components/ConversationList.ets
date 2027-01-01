@@ -1,3 +1,4 @@
+import { UIUtils } from '@kit.ArkUI';
 import { Motion } from './Motion';
 import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
 import { chatKey } from '../store/ConversationStore';
@@ -20,10 +21,10 @@ export struct ConversationList {
 
   aboutToAppear(): void {
     this.viewModel.store.onRefresh = (apply: () => void) => {
-      const before = this.viewModel.conversations;
+      const before = this.viewModel.resolve();
       apply();
       if (!this.scrolling && this.last >= this.first) {
-        this.animateRows(before, this.viewModel.conversations);
+        this.animateRows(before, this.viewModel.resolve());
       }
     };
   }
@@ -70,8 +71,11 @@ export struct ConversationList {
         return;
       }
       this.getUIContext().animateTo({ duration: this.scrolling ? 0 : 340, curve: Curve.EaseOut }, () => {
-        this.offsets = new Map<string, number>();
-        this.changed = new Set<string>();
+        // V2 marks state dirty asynchronously; flush the target frame synchronously for animateTo.
+        UIUtils.applySync(() => {
+          this.offsets = new Map<string, number>();
+          this.changed = new Set<string>();
+        });
       });
     }));
   }
@@ -120,12 +124,6 @@ export struct ConversationList {
                 Row({ space: 8 }) {
                   Text(row.item.name).fontSize(Motion.body).fontWeight(FontWeight.Medium).layoutWeight(1)
                     .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-                  if (this.viewModel.store.pinned.includes(chatKey(row.item))) {
-                    Text('置顶').fontSize(11).fontColor($r('sys.color.ohos_id_color_activated'))
-                  }
-                  if (row.item.noNotify) {
-                    Text('免打扰').fontSize(11).opacity(0.6)
-                  }
                   Text(this.timeLabel(row.item.msgTime || row.item.updateTime)).fontSize(11).opacity(0.55)
                 }.width('100%')
                 Row({ space: 8 }) {

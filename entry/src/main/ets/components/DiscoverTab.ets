@@ -1,3 +1,5 @@
+import { SegmentBar } from './SegmentBar';
+import { LakeSource } from '../viewmodel/LakeSource';
 import { ActionIcon } from './ActionIcon';
 import { PageTail } from './PageTail';
 import { ChatImage } from './ChatImage';
@@ -23,7 +25,10 @@ export struct DiscoverTab {
   @Local query: string = '';
   @Param lake: boolean = false;
   @Local posts: ArticleRow[] = [];
-  @Local entries: LakesideListResultListItem[] = [];
+  private feed: LakeSource = new LakeSource();
+  private lakeScroller: Scroller = new Scroller();
+  @Local lakeCount: number = 0;
+  @Local columns: number = 2;
   @Local category: number = 0;
   @Local more: boolean = false;
   private paths: NavPathStack = new NavPathStack();
@@ -62,11 +67,14 @@ export struct DiscoverTab {
         const cursor = next ? this.cursor : '';
         const data = await this.session.api.lakeside.list.execute({ tab: this.category, cursor: cursor,
           keyword: word, size: 20, excludeCommunity: false });
-        const fresh = freshRows<LakesideListResultListItem>(next ? this.entries : [], data.list ?? [], item => item.id || '');
-        this.entries = next ? this.entries.concat(fresh) : fresh;
+        const added = this.feed.update(data.list ?? [], next);
+        if (!next && this.lakeCount > 0) {
+          this.lakeScroller.scrollEdge(Edge.Top);
+        }
+        this.lakeCount = this.feed.totalCount();
         this.keyword = word;
         this.cursor = data.nextCursor ?? '';
-        this.more = fresh.length > 0 && !!data.hasMore && !!this.cursor && this.cursor !== cursor;
+        this.more = added > 0 && !!data.hasMore && !!this.cursor && this.cursor !== cursor;
       } else {
         const page = next ? this.page + 1 : 1;
         const word = next ? this.keyword : this.query.trim();
@@ -266,23 +274,69 @@ export struct DiscoverTab {
     }
   }
 
+  private loadNearEnd(last: number): void {
+    if (this.more && !this.busy && !this.error && last >= 0 && last + 6 >= this.lakeCount) {
+      this.load(true);
+    }
+  }
+
+  @Builder
+  lakeFooter() {
+    Row() {
+      if (this.busy) {
+        LoadingProgress().width(26).height(26).accessibilityText('正在加载湖畔')
+      } else if (this.more && !this.error) {
+        PageTail({ onNext: () => { this.loadNearEnd(this.lakeCount - 1); } })
+      }
+    }.width('100%').justifyContent(FlexAlign.Center).padding({ top: 8, bottom: 12 })
+  }
+
+  @Builder
+  lakeFlow() {
+    if (this.lakeCount > 0) {
+      WaterFlow({ footer: this.lakeFooter(), layoutMode: WaterFlowLayoutMode.SLIDING_WINDOW,
+        scroller: this.lakeScroller }) {
+        LazyForEach(this.feed, (item: LakesideListResultListItem) => {
+          FlowItem() {
+            this.lakeCard(item)
+          }.width('100%')
+        }, (item: LakesideListResultListItem, index: number) => this.feed.key(item, index))
+      }
+      .columnsTemplate('1fr '.repeat(this.columns).trim()).columnsGap(10).rowsGap(10)
+      .width('100%').layoutWeight(1)
+      .onAreaChange((_old: Area, area: Area) => {
+        const width = Number(area.width);
+        this.columns = width < 280 ? 1 : width >= 760 ? 4 : width >= 540 ? 3 : 2;
+      })
+      .onScrollIndex((_first: number, last: number) => { this.loadNearEnd(last); })
+      .onReachEnd(() => { this.loadNearEnd(this.lakeCount - 1); })
+    } else if (this.busy) {
+      LoadingRows({ label: '正在加载湖畔' })
+    } else if (!this.error) {
+      Text('暂无内容').opacity(0.6).margin({ top: 40 })
+    }
+  }
+
   @Builder
   lakeCard(item: LakesideListResultListItem) {
     Column({ space: 8 }) {
       Row({ space: 8 }) {
         Avatar({ url: item.publisher?.avatarUrl || item.source?.senderAvatar || item.source?.avatarUrl || item.source?.avatar || '',
-          name: item.publisher?.nickname || item.source?.senderNickname || item.source?.nickname || '湖', avatarSize: 30 })
+          name: item.publisher?.nickname || item.source?.senderNickname || item.source?.nickname || '湖', avatarSize: 24 })
         Text((['', '群聊', '分区', '文章', '产品'][item.type || 0] || '湖畔') + '  ·  ' +
-          (item.publisher?.nickname || item.source?.senderNickname || item.sourceId || '')).fontSize(Motion.caption).opacity(0.6).layoutWeight(1)
+          (item.publisher?.nickname || item.source?.senderNickname || item.sourceId || '')).fontSize(12).opacity(0.6).layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       Text(item.source?.nickname || item.source?.title || item.source?.name || item.content?.name || item.sourceId || '')
-        .fontSize(18).fontWeight(FontWeight.Medium)
+        .fontSize(16).fontWeight(FontWeight.Medium).maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
       Text(item.content?.caption || item.source?.introduction || item.content?.description || item.content?.introduction ||
-        item.source?.content || (item.type === 2 ? (item.source?.postNum ?? 0) + ' 篇文章' : '')).fontSize(Motion.body).lineHeight('24fp')
+        item.source?.content || (item.type === 2 ? (item.source?.postNum ?? 0) + ' 篇文章' : '')).fontSize(14).maxLines(8)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
       if (item.content?.url) {
-        Text(item.content.url).copyOption(CopyOptions.LocalDevice).fontSize(Motion.caption)
+        Text(item.content.url).copyOption(CopyOptions.LocalDevice).fontSize(12).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
       }
-    }.width('100%').alignItems(HorizontalAlign.Start).padding(16).borderRadius(Motion.card).backgroundColor($r('app.color.profile_card'))
+    }.width('100%').alignItems(HorizontalAlign.Start).padding(12).borderRadius(Motion.card).backgroundColor($r('app.color.profile_card'))
+    .accessibilityGroup(item.type === 1 || item.type === 3)
+    .accessibilityDescription(item.type === 1 ? '查看群聊资料' : item.type === 3 ? '打开文章' : '')
     .scale({ x: this.pressed && this.pressed === item.sourceId ? 0.98 : 1,
       y: this.pressed && this.pressed === item.sourceId ? 0.98 : 1 })
     .animation({ duration: 120, curve: Curve.EaseOut })
@@ -306,18 +360,13 @@ export struct DiscoverTab {
         Search({ value: this.query, placeholder: this.lake ? '搜索湖畔' : '搜索社区文章' }).searchButton('搜索')
           .onChange((s: string) => { this.query = s; }).onSubmit(() => { this.load(); })
         if (this.lake) {
-          Row() {
-            ForEach(['推荐', '群聊', '文章', '产品'], (label: string, i: number) => {
-              Button(label).fontSize(14).layoutWeight(1).constraintSize({ minHeight: 40 }).maxFontScale(1.5)
-                .buttonStyle(this.category === i ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.TEXTUAL)
-                .onClick(() => {
-                  if (this.category !== i) {
-                    Motion.change(this.getUIContext(), () => { this.category = i; this.entries = []; this.more = false; });
-                    this.load();
-                  }
-                })
-            })
-          }.enabled(!this.busy)
+          SegmentBar({ labels: ['推荐', '群聊', '文章', '产品'], selected: this.category,
+            onSelect: (index: number) => {
+              this.category = index;
+              this.lakeCount = 0;
+              this.more = false;
+              this.load();
+            } }).enabled(!this.busy)
         }
         if (this.error) {
           Row() {
@@ -325,12 +374,10 @@ export struct DiscoverTab {
             ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试加载' }).onClick(() => { this.load(this.retryNext); })
           }
         }
-        List({ space: 12 }) {
-          if (this.lake) {
-            ForEach(this.entries, (item: LakesideListResultListItem) => {
-              ListItem() { this.lakeCard(item) }
-            })
-          } else {
+        if (this.lake) {
+          this.lakeFlow()
+        } else {
+          List({ space: 12 }) {
             ForEach(this.posts, (post: ArticleRow) => {
               ListItem() {
                 Column({ space: 10 }) {
@@ -350,19 +397,19 @@ export struct DiscoverTab {
                 .onTouch((event: TouchEvent) => { this.press(event, String(post.id)); })
               }.onClick(() => { this.open(post.id || 0); })
             })
-          }
-          if (this.busy && !(this.lake ? this.entries.length : this.posts.length)) {
-            ListItem() { LoadingRows({ label: this.lake ? '正在加载湖畔' : '正在加载社区' }) }
-          } else if (this.busy) {
-            ListItem() { LoadingProgress().width(28).height(28) }
-          } else if (this.more && !this.error) {
-            ListItem() { PageTail({ onNext: () => { this.load(true); } }) }
-          } else if (!this.error && !(this.lake ? this.entries.length : this.posts.length)) {
-            ListItem() { Text('暂无内容').opacity(0.6).width('100%').textAlign(TextAlign.Center) }
-          }
-        }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset + 12)
-        .opacity(this.busy && !(this.lake ? this.entries.length : this.posts.length) ? 0.65 : 1)
-        .animation({ duration: 200, curve: Curve.EaseOut })
+            if (this.busy && !this.posts.length) {
+              ListItem() { LoadingRows({ label: '正在加载社区' }) }
+            } else if (this.busy) {
+              ListItem() { LoadingProgress().width(28).height(28) }
+            } else if (this.more && !this.error) {
+              ListItem() { PageTail({ onNext: () => { this.load(true); } }) }
+            } else if (!this.error && !this.posts.length) {
+              ListItem() { Text('暂无内容').opacity(0.6).width('100%').textAlign(TextAlign.Center) }
+            }
+          }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset + 12)
+          .opacity(this.busy && !this.posts.length ? 0.65 : 1)
+          .animation({ duration: 200, curve: Curve.EaseOut })
+        }
       }.height('100%').padding({ left: 16, right: 16 })
     }.title(this.lake ? '湖畔' : '社区')
     .menus([{ value: '刷新', icon: $r('sys.symbol.arrow_clockwise'), action: () => { this.load(); } }])

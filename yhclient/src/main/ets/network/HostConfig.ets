@@ -4,6 +4,7 @@ export class HostConfig {
   static readonly SOCKET: string = 'wss://chat-ws-go.jwzhd.com/ws';
   static readonly CHAT: string = 'https://chat-go.jwzhd.com';
   static readonly CDN_REFERER: string = 'http://myapp.jwznb.com';
+  static readonly FILE_REFERER: string = 'http://myapp.jwznb.com/';
 
   static uploadUrl(region: string): string {
     return region === 'video' ? 'https://upload-cn-east-2.qiniup.com/' : 'https://upload-z2.qiniup.com/';
@@ -19,6 +20,18 @@ export class HostConfig {
       return '';
     }
     return 'https://chat-img.jwznb.com/' + url.replace(/^\//, '');
+  }
+
+  static fileUrl(value: string): string {
+    const url = value.trim();
+    if (/^https?:\/\/chat-file\.jwznb\.com\/[^\s\\]+$/i.test(url)) {
+      return url.replace(/^http:/i, 'https:');
+    }
+    // File messages normally carry an object key (fileUrl). Keep it inside the official file host.
+    if (!url || /[:\\\s]/.test(url) || url.startsWith('//') || url.split('/').includes('..')) {
+      return '';
+    }
+    return 'https://chat-file.jwznb.com/' + url.replace(/^\//, '');
   }
 
   static cdnUrl(url: string): string {

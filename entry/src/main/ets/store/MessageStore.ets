@@ -1,4 +1,4 @@
-import type { ChatMessage, SentAttachment } from 'yhclient';
+import type { ChatMessage, MessageContent, SentAttachment } from 'yhclient';
 
 @ObservedV2
 export class PendingMessage {
@@ -29,6 +29,46 @@ export function compareMessages(a: ChatMessage, b: ChatMessage): number {
   return a.sendTime - b.sendTime || a.sequence - b.sequence || a.msgId.localeCompare(b.msgId);
 }
 
+function cloneMessage(item: ChatMessage): ChatMessage {
+  return {
+    parentId: item.parentId, sender: item.sender, instructionInfo: item.instructionInfo,
+    fileDownloadRecord: item.fileDownloadRecord, content: item.content,
+    msgId: item.msgId, sequence: item.sequence, senderId: item.senderId, senderType: item.senderType,
+    nickname: item.nickname, avatarUrl: item.avatarUrl, position: item.position, contentType: item.contentType,
+    imageUrl: item.imageUrl, imageWidth: item.imageWidth, imageHeight: item.imageHeight,
+    text: item.text, quote: item.quote, sendTime: item.sendTime, updateTime: item.updateTime,
+    edited: item.edited, recalled: item.recalled
+  };
+}
+
+function preserveMetadata(item: ChatMessage, old: ChatMessage): void {
+  if (!item.imageUrl && old.imageUrl) {
+    item.imageUrl = old.imageUrl;
+  }
+  if (!item.imageWidth && old.imageWidth) {
+    item.imageWidth = old.imageWidth;
+  }
+  if (!item.imageHeight && old.imageHeight) {
+    item.imageHeight = old.imageHeight;
+  }
+  if (!item.sender && old.sender) {
+    item.sender = old.sender;
+  }
+  if (!item.instructionInfo && old.instructionInfo) {
+    item.instructionInfo = old.instructionInfo;
+  }
+  if (!item.content && old.content) {
+    item.content = old.content;
+  } else if (item.content && old.content && item.contentType === 4) {
+    item.content.fileName = item.content.fileName || old.content.fileName;
+    item.content.fileUrl = item.content.fileUrl || old.content.fileUrl;
+    item.content.fileSize = item.content.fileSize || old.content.fileSize;
+  }
+  if (!item.fileDownloadRecord && old.fileDownloadRecord) {
+    item.fileDownloadRecord = old.fileDownloadRecord;
+  }
+}
+
 @ObservedV2
 export class MessageStore {
   @Trace items: ChatMessage[] = [];
@@ -43,7 +83,7 @@ export class MessageStore {
   @Trace pendingMessage?: PendingMessage;
   @Trace outgoingAttachment?: SentAttachment;
 
-  onLive?: () => void;
+  onLive?: (appended: boolean) => void;
   onLocalSend?: () => void;
   private blocked: Set<string> = new Set();
 
@@ -59,12 +99,12 @@ export class MessageStore {
     if (recall && this.replyTo?.msgId === id) {
       this.replyTo = undefined;
     }
-    const changed: ChatMessage = {
-      msgId: id, sequence: old.sequence, senderId: old.senderId, senderType: old.senderType,
-      nickname: old.nickname, avatarUrl: old.avatarUrl, position: old.position, contentType: old.contentType,
-      text: recall ? '' : text, quote: recall ? '' : old.quote, parentId: recall ? undefined : old.parentId,
-      sendTime: old.sendTime, updateTime: old.updateTime, edited: !recall, recalled: recall
-    };
+    const changed = cloneMessage(old);
+    changed.text = recall ? '' : text;
+    changed.quote = recall ? '' : old.quote;
+    changed.parentId = recall ? undefined : old.parentId;
+    changed.edited = !recall;
+    changed.recalled = recall;
     this.push(changed, recall ? 'recall_message' : 'edit_message');
   }
 
@@ -74,18 +114,12 @@ export class MessageStore {
       return;
     }
     // Replace the row object so Repeat rebinds its text without changing the key.
-    const copy: ChatMessage = {
-      msgId: item.msgId, sequence: item.sequence, senderId: item.senderId, senderType: item.senderType,
-      nickname: item.nickname, avatarUrl: item.avatarUrl, position: item.position, contentType: item.contentType,
-      imageUrl: item.imageUrl, imageWidth: item.imageWidth, imageHeight: item.imageHeight,
-      text: item.text, quote: item.quote, sendTime: item.sendTime, updateTime: item.updateTime,
-      edited: item.edited, recalled: item.recalled
-    };
+    const copy = cloneMessage(item);
     copy.text = (item.text === '[暂不支持的消息]' ? '' : item.text) + delta;
     const index = this.items.indexOf(item);
     this.items[index] = copy;
     if (index === this.items.length - 1) {
-      this.onLive?.();
+      this.onLive?.(false);
     }
   }
 
@@ -170,17 +204,28 @@ export class MessageStore {
         break;
       }
     }
+    const attachment = this.outgoingAttachment;
+    let content: MessageContent | undefined = undefined;
+    if (attachment?.type === 4) {
+      content = { fileName: attachment.name, fileUrl: attachment.key, fileSize: attachment.size };
+    } else if (attachment?.type === 2) {
+      content = { imageName: attachment.key, imageWidth: attachment.width, imageHeight: attachment.height };
+    } else if (attachment?.type === 10) {
+      content = { videoUrl: attachment.key, videoDuration: attachment.duration };
+    } else if (attachment?.type === 11) {
+      content = { audioUrl: attachment.key, audioDuration: attachment.duration };
+    }
     const sent: ChatMessage = {
       msgId: msgId, sequence: sequence, senderId: id, senderType: 1,
       nickname: previous?.nickname || '我', avatarUrl: previous?.avatarUrl || '', position: 'right',
-      contentType: this.outgoingAttachment?.type ?? 1,
-      text: this.outgoingAttachment ? (this.outgoingAttachment.type === 2 ? '[图片]' :
-        this.outgoingAttachment.type === 4 ? '[文件] ' + this.outgoingAttachment.name : '[视频]') : this.outgoingText,
-      imageUrl: this.outgoingAttachment?.imageUrl ?? '',
-      imageWidth: this.outgoingAttachment?.width ?? 0, imageHeight: this.outgoingAttachment?.height ?? 0,
+      contentType: attachment?.type ?? 1,
+      text: attachment ? (attachment.type === 2 ? '[图片]' :
+        attachment.type === 4 ? '[文件] ' + attachment.name : '[视频]') : this.outgoingText,
+      imageUrl: attachment?.imageUrl ?? '',
+      imageWidth: attachment?.width ?? 0, imageHeight: attachment?.height ?? 0,
       parentId: this.outgoingReply?.msgId,
       quote: this.outgoingReply ? this.outgoingReply.nickname + ': ' + this.outgoingReply.text : '', sendTime: this.pendingMessage?.row.sendTime ?? Date.now(), updateTime: 0,
-      edited: false, recalled: false
+      edited: false, recalled: false, content: content
     };
     return sent;
   }
@@ -230,6 +275,7 @@ export class MessageStore {
           item.avatarUrl = item.avatarUrl || old.avatarUrl;
           item.nickname = item.nickname || old.nickname;
         }
+        preserveMetadata(item, old);
       }
       add(item);
     }
@@ -272,7 +318,7 @@ export class MessageStore {
     const latest = merged[merged.length - 1];
     if (live && latest && (!previous || (messageKey(previous) !== messageKey(latest) &&
       compareMessages(previous, latest) < 0))) {
-      this.onLive?.();
+      this.onLive?.(true);
     }
   }
 

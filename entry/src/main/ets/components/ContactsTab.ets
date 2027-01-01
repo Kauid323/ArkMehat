@@ -1,4 +1,6 @@
-import { PageLink } from './PageLink';
+import { i18n } from '@kit.LocalizationKit';
+import { ContactEntry, ContactIndex, sortContacts } from '../viewmodel/ContactIndex';
+import { SegmentBar } from './SegmentBar';
 import { ActionIcon } from './ActionIcon';
 import { PageTail } from './PageTail';
 import { Motion, LoadingRows } from './Motion';
@@ -17,29 +19,194 @@ export struct ContactsTab {
   @Local error: string = '';
   @Local query: string = '';
   @Event onOpen: (item: Conversation) => void = () => {};
-  @Local contacts: Conversation[] = [];
-  @Local results: Conversation[] = [];
-  @Local requests: FriendRequestListFriendRequestItem[] = [];
-  @Local mode: number = 0;
-  @Local page: number = 0;
-  @Local more: boolean = false;
-  @Local searched: string = '';
-  @Local loaded: boolean = false;
-  private lastRequestPage: string = '';
-  private retryNext: boolean = false;
+  @Local contacts: ContactEntry[] = [];
+  @Local category: number = 0;
+  @Local selectedLetter: number = 0;
+  private paths: NavPathStack = new NavPathStack();
+  private scroller: ListScroller = new ListScroller();
+  private reload: boolean = false;
 
   aboutToAppear(): void {
     this.load();
   }
 
   @Computed
+  get directory(): ContactIndex {
+    return new ContactIndex(this.contacts, this.category, this.query);
+  }
+
+  private async load(): Promise<void> {
+    if (this.busy) {
+      this.reload = true;
+      return;
+    }
+    this.busy = true;
+    this.error = '';
+    try {
+      const rows: Conversation[] = [];
+      const seen = new Set<string>();
+      const book = await this.session.api.friend.addressBookList.execute({});
+      for (const section of book.list) {
+        for (const entry of section.list) {
+          const key = section.chatType + ':' + entry.id;
+          if (!entry.id || seen.has(key)) {
+            continue;
+          }
+          seen.add(key);
+          rows.push(conversation(entry.id, section.chatType, entry.name || entry.nickname, entry.avatarUrl));
+        }
+      }
+      const index = i18n.getInstance('zh-CN');
+      this.contacts = sortContacts(rows, (name: string) => name ? index.getIndex(name) : '#');
+      this.resetPosition();
+    } catch (error) {
+      this.error = actionError(this.session, error as Error, this.onExpired);
+    } finally {
+      this.busy = false;
+      if (this.reload && this.session.isActive()) {
+        this.reload = false;
+        this.load();
+      }
+    }
+  }
+
+  private resetPosition(): void {
+    this.selectedLetter = 0;
+    this.scroller.scrollEdge(Edge.Top);
+  }
+
+  @Builder
+  tools(name: string) {
+    NavDestination() {
+      ContactTools({ session: this.session, mode: name === '全局搜索' ? 2 : 1, onDetail: this.onDetail,
+        onExpired: this.onExpired, onChanged: () => { this.load(); } })
+    }.title(name).backgroundColor($r('app.color.start_window_background'))
+  }
+
+  @Builder
+  contact(item: Conversation) {
+    Row({ space: 10 }) {
+      Avatar({ name: item.name, url: item.avatarUrl })
+        .accessibilityText(item.name + '的资料').onClick(() => { this.onDetail(item); })
+      Column({ space: 4 }) {
+        Text(item.name).fontSize(16).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text((['', '用户', '群聊', '机器人'][item.chatType] || '联系人') + ' · ' + item.chatId)
+          .fontSize(12).opacity(0.6).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+      }.alignItems(HorizontalAlign.Start).layoutWeight(1).accessibilityGroup(true)
+      .constraintSize({ minHeight: 48 }).justifyContent(FlexAlign.Center)
+      .accessibilityDescription('打开会话').onClick(() => { this.onOpen(item); })
+      ActionIcon({ icon: $r('sys.symbol.person'), label: item.name + '的资料' }).onClick(() => { this.onDetail(item); })
+    }.width('100%').padding({ top: 5, bottom: 5 })
+  }
+
+  @Builder
+  addressBook() {
+    Row() {
+      List({ scroller: this.scroller }) {
+        Repeat<ContactEntry>(this.directory.rows).each((row: RepeatItem<ContactEntry>) => {
+          ListItem() {
+            Column() {
+              if (row.index === 0 || this.directory.rows[row.index - 1]?.letter !== row.item.letter) {
+                Text(row.item.letter).fontSize(14).fontWeight(FontWeight.Medium).opacity(0.65)
+                  .width('100%').padding({ top: 8, bottom: 4 })
+              }
+              this.contact(row.item.item)
+            }.width('100%')
+          }
+        }).key((entry: ContactEntry) => entry.item.chatType + ':' + entry.item.chatId).virtualScroll()
+      }.height('100%').layoutWeight(1).contentEndOffset(this.endOffset).scrollBar(BarState.Off)
+      .onScrollIndex((first: number) => {
+        const entry = this.directory.rows[first];
+        if (entry) {
+          this.selectedLetter = this.directory.letters.indexOf(entry.letter);
+        }
+      })
+      if (this.directory.letters.length > 1) {
+        AlphabetIndexer({ arrayValue: this.directory.letters, selected: this.selectedLetter })
+          .height('100%').itemSize(18).autoCollapse(true).usingPopup(true)
+          .selected(this.selectedLetter).alignStyle(IndexerAlign.Right)
+          .onSelect((index: number) => {
+            if (index >= 0 && index < this.directory.starts.length) {
+              this.selectedLetter = index;
+              this.scroller.scrollToIndex(this.directory.starts[index], false, ScrollAlign.START);
+            }
+          })
+      }
+    }.width('100%').layoutWeight(1)
+  }
+
+  @Builder
+  titleActions() {
+    Row() {
+      ActionIcon({ icon: $r('sys.symbol.magnifyingglass'), label: '全局搜索' }).onClick(() => {
+        this.paths.pushPath({ name: '全局搜索' });
+      })
+      ActionIcon({ icon: $r('sys.symbol.person_badge_plus'), label: '好友与入群申请' }).onClick(() => {
+        this.paths.pushPath({ name: '好友与入群申请' });
+      })
+      ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '刷新通讯录' }).enabled(!this.busy)
+        .onClick(() => { if (!this.busy) { this.load(); } })
+    }.padding({ left: 4, right: 8 })
+  }
+
+  build() {
+    Navigation(this.paths) {
+      Column({ space: 10 }) {
+        Search({ value: this.query, placeholder: '搜索名称或云湖 ID' })
+          .onChange((value: string) => { this.query = value; this.resetPosition(); })
+        SegmentBar({ labels: ['全部', '用户', '群聊', '机器人'], selected: this.category,
+          onSelect: (index: number) => { this.category = index; this.resetPosition(); } })
+        if (this.error) {
+          Row() {
+            Text(this.error).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning')).layoutWeight(1)
+            ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试加载通讯录' }).onClick(() => { this.load(); })
+          }
+        }
+        if (this.directory.rows.length) {
+          this.addressBook()
+        } else if (this.busy) {
+          LoadingRows({ label: '正在加载联系人' })
+        } else if (!this.error) {
+          Text(this.query.trim() ? '暂无匹配结果' : '暂无联系人').opacity(0.6).margin({ top: 40 })
+        }
+      }.height('100%').padding({ left: 16, right: 16 })
+    }.title('联系人').navDestination(this.tools)
+    .menus(this.titleActions)
+    .mode(NavigationMode.Stack)
+    .titleMode(NavigationTitleMode.Free)
+    .backgroundColor($r('app.color.start_window_background'))
+  }
+}
+
+@ComponentV2
+struct ContactTools {
+  @Require @Param session: SessionScope;
+  @Param endOffset: number = 0;
+  @Event onDetail: (item: Conversation) => void = () => {};
+  @Event onExpired: () => void = () => {};
+  @Local busy: boolean = false;
+  @Local error: string = '';
+  @Local query: string = '';
+  @Event onChanged: () => void = () => {};
+  @Local results: Conversation[] = [];
+  @Local requests: FriendRequestListFriendRequestItem[] = [];
+  @Require @Param mode: number;
+  @Local page: number = 0;
+  @Local more: boolean = false;
+  @Local searched: string = '';
+  private lastRequestPage: string = '';
+  private retryNext: boolean = false;
+
+  aboutToAppear(): void {
+    if (this.mode === 1) {
+      this.load();
+    }
+  }
+
+  @Computed
   get rows(): Conversation[] {
     const word = this.query.trim().toLowerCase();
-    if (this.mode === 2) {
-      return this.searched === word ? this.results : [];
-    }
-    return this.contacts.filter(item => (this.category === 0 || item.chatType === this.category) &&
-      (item.name.toLowerCase().includes(word) || item.chatId.includes(word)));
+    return this.searched === word ? this.results : [];
   }
 
   private async load(next: boolean = false): Promise<void> {
@@ -53,22 +220,7 @@ export struct ContactsTab {
     this.busy = true;
     try {
       const rows: Conversation[] = [];
-      if (this.mode === 0) {
-        const seen = new Set<string>();
-        const book = await api.friend.addressBookList.execute({});
-        for (const section of book.list) {
-          for (const entry of section.list) {
-            const key = section.chatType + ':' + entry.id;
-            if (!entry.id || seen.has(key)) {
-              continue;
-            }
-            seen.add(key);
-            rows.push(conversation(entry.id, section.chatType, entry.name || entry.nickname, entry.avatarUrl));
-          }
-        }
-        this.contacts = rows;
-        this.loaded = true;
-      } else if (this.mode === 1) {
+      if (this.mode === 1) {
         const page = next ? this.page + 1 : 1;
         const data = await api.friend.requestList.execute({ page: page, size: 30 });
         const signature = data.friendRequests.map(item => item.requestId).join(',');
@@ -108,7 +260,9 @@ export struct ContactsTab {
         await this.session.api.friend.ignoreApply.execute({ id: id, ignore: 1 });
       } else {
         await this.session.api.friend.agreeApply.execute({ id: id, agree: choice });
-        this.loaded = false;
+        if (choice === 1) {
+          this.onChanged();
+        }
       }
       Motion.change(this.getUIContext(), () => {
         this.requests = this.requests.filter(item => item.requestId !== id);
@@ -140,109 +294,57 @@ export struct ContactsTab {
     }.alignItems(HorizontalAlign.Start).width('100%').padding(14).backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
   }
 
-  private paths: NavPathStack = new NavPathStack();
-  @Local category: number = 0;
-
-  @Builder
-  link(title: string, icon: Resource, type: number) {
-    PageLink({ title: title, icon: icon,
-      count: type >= 0 && this.loaded ? this.contacts.filter(item => !type || item.chatType === type).length : -1,
-      onOpen: () => {
-        this.category = type;
-        this.query = '';
-        this.error = '';
-        this.mode = type === -1 ? 1 : type === -2 ? 2 : 0;
-        this.paths.pushPath({ name: title });
-        if (this.mode === 1 || (this.mode === 0 && !this.loaded)) {
-          this.load();
-        }
-      } })
-  }
-
-  @Builder
-  directory(name: string) {
-    NavDestination() {
-      Column({ space: 10 }) {
-        if (this.mode !== 1) {
-          Search({ value: this.query, placeholder: this.mode === 0 ? '筛选联系人' : '搜索用户、群聊、机器人' })
-            .onChange((value: string) => { this.query = value; })
-            .onSubmit(() => { if (this.mode === 2) { this.load(); } })
-            .searchButton(this.mode === 2 ? '搜索' : '').transition(Motion.reveal())
-        }
-        if (this.error) {
-          Row() {
-            Text(this.error).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning')).layoutWeight(1)
-            ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试加载' }).onClick(() => { this.load(this.retryNext); })
-          }
-        }
-        if (this.busy && !(this.mode === 1 ? this.requests.length : this.rows.length)) {
-          LoadingRows({ label: '正在加载联系人' })
-        } else if (!this.error && !(this.mode === 1 ? this.requests.length : this.rows.length) && !(this.mode === 1 && this.more)) {
-          Text(this.mode === 2 && (!this.query.trim() || this.searched !== this.query.trim().toLowerCase()) ?
-            '输入名称或云湖 ID 后搜索' : this.mode === 1 ? '暂无申请' : '暂无匹配结果')
-            .width('100%').textAlign(TextAlign.Center).margin({ top: 40 }).opacity(0.6)
-        } else if (this.mode === 1) {
-          List({ space: 8 }) {
-            ForEach(this.requests, (item: FriendRequestListFriendRequestItem) => {
-              ListItem() { this.requestRow(item) }.transition(Motion.reveal())
-            }, (item: FriendRequestListFriendRequestItem) => String(item.requestId))
-            if (this.busy) {
-              ListItem() { LoadingProgress().width(28).height(28) }
-            } else if (this.more && !this.error) {
-              ListItem() {
-                PageTail({ onNext: () => { this.load(true); } })
-              }
-            }
-          }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset)
-        } else {
-          List({ space: 8 }) {
-            Repeat<Conversation>(this.rows).each((row: RepeatItem<Conversation>) => {
-              ListItem() {
-                Row({ space: 12 }) {
-                  Avatar({ name: row.item.name, url: row.item.avatarUrl })
-                    .onClick(() => { this.onDetail(row.item); })
-                  Column({ space: 4 }) {
-                    Text(row.item.name).maxLines(1).fontSize(16)
-                    Text((['', '用户', '群聊', '机器人'][row.item.chatType] || '') + ' · ' + row.item.chatId)
-                      .fontSize(12).opacity(0.6)
-                  }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-                  ActionIcon({ icon: $r('sys.symbol.person'), label: '资料' }).onClick(() => { this.onDetail(row.item); })
-                }.width('100%').padding({ top: 6, bottom: 6 })
-              }.onClick(() => { this.mode === 0 ? this.onOpen(row.item) : this.onDetail(row.item); })
-            }).key((item: Conversation) => item.chatType + ':' + item.chatId).virtualScroll()
-          }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset)
-        }
-      }.padding({ left: 16, right: 16 }).height('100%')
-    }.title(name).backgroundColor($r('app.color.start_window_background'))
-  }
-
   build() {
-    Navigation(this.paths) {
-      Scroll() {
-        Column({ space: 8 }) {
-          this.link('全局搜索', $r('sys.symbol.magnifyingglass'), -2)
-          this.link('好友与入群申请', $r('sys.symbol.plus'), -1)
-          Text('通讯录').fontSize(14).opacity(0.65).margin({ top: 14, left: 8 })
-          this.link('好友', $r('sys.symbol.person'), 1)
-          this.link('群聊', $r('sys.symbol.person_2'), 2)
-          this.link('机器人', $r('sys.symbol.desktop'), 3)
-          this.link('全部联系人', $r('sys.symbol.message'), 0)
-          if (this.busy) {
-            LoadingProgress().width(28).height(28)
-          } else if (this.error && this.mode === 0) {
-            Text(this.error).fontColor($r('sys.color.ohos_id_color_warning'))
-          }
-        }.alignItems(HorizontalAlign.Start).padding(16).width('100%').enabled(!this.busy)
-      }.height('100%').width('100%').align(Alignment.Top)
-    }.title('联系人').navDestination(this.directory)
-    .menus([{ value: '刷新', icon: $r('sys.symbol.arrow_clockwise'), action: () => {
-      if (!this.busy) {
-        this.mode = 0;
-        this.load();
+    Column({ space: 10 }) {
+      if (this.mode !== 1) {
+        Search({ value: this.query, placeholder: '搜索用户、群聊、机器人' })
+          .onChange((value: string) => { this.query = value; })
+          .onSubmit(() => { if (this.mode === 2) { this.load(); } })
+          .searchButton(this.mode === 2 ? '搜索' : '').transition(Motion.reveal())
       }
-    } }])
-    .mode(NavigationMode.Stack)
-    .titleMode(NavigationTitleMode.Free)
-    .backgroundColor($r('app.color.start_window_background'))
+      if (this.error) {
+        Row() {
+          Text(this.error).fontSize(14).fontColor($r('sys.color.ohos_id_color_warning')).layoutWeight(1)
+          ActionIcon({ icon: $r('sys.symbol.arrow_clockwise'), label: '重试加载' }).onClick(() => { this.load(this.retryNext); })
+        }
+      }
+      if (this.busy && !(this.mode === 1 ? this.requests.length : this.rows.length)) {
+        LoadingRows({ label: '正在加载联系人' })
+      } else if (!this.error && !(this.mode === 1 ? this.requests.length : this.rows.length) && !(this.mode === 1 && this.more)) {
+        Text(this.mode === 2 && (!this.query.trim() || this.searched !== this.query.trim().toLowerCase()) ?
+          '输入名称或云湖 ID 后搜索' : this.mode === 1 ? '暂无申请' : '暂无匹配结果')
+          .width('100%').textAlign(TextAlign.Center).margin({ top: 40 }).opacity(0.6)
+      } else if (this.mode === 1) {
+        List({ space: 8 }) {
+          ForEach(this.requests, (item: FriendRequestListFriendRequestItem) => {
+            ListItem() { this.requestRow(item) }.transition(Motion.reveal())
+          }, (item: FriendRequestListFriendRequestItem) => String(item.requestId))
+          if (this.busy) {
+            ListItem() { LoadingProgress().width(28).height(28) }
+          } else if (this.more && !this.error) {
+            ListItem() {
+              PageTail({ onNext: () => { this.load(true); } })
+            }
+          }
+        }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset)
+      } else {
+        List({ space: 8 }) {
+          Repeat<Conversation>(this.rows).each((row: RepeatItem<Conversation>) => {
+            ListItem() {
+              Row({ space: 12 }) {
+                Avatar({ name: row.item.name, url: row.item.avatarUrl })
+                  .onClick(() => { this.onDetail(row.item); })
+                Column({ space: 4 }) {
+                  Text(row.item.name).maxLines(1).fontSize(16)
+                  Text((['', '用户', '群聊', '机器人'][row.item.chatType] || '') + ' · ' + row.item.chatId)
+                    .fontSize(12).opacity(0.6)
+                }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+                ActionIcon({ icon: $r('sys.symbol.person'), label: '资料' }).onClick(() => { this.onDetail(row.item); })
+              }.width('100%').padding({ top: 6, bottom: 6 })
+            }.onClick(() => { this.onDetail(row.item); })
+          }).key((item: Conversation) => item.chatType + ':' + item.chatId).virtualScroll()
+        }.layoutWeight(1).width('100%').contentEndOffset(this.endOffset)
+      }
+    }.padding({ left: 16, right: 16 }).height('100%')
   }
 }

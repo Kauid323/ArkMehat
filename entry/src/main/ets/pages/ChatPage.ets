@@ -134,7 +134,7 @@ export struct ChatPage {
   }
 
   @Builder
-  messages() {
+  messageListView() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       List({ scroller: this.scroller }) {
         Repeat<ChatMessage>(this.messages)
@@ -289,7 +289,7 @@ export struct ChatPage {
           }.width('100%').padding({ left: 16, right: 8 })
         }
         if (this.model.store.items.length) {
-          this.messages()
+          this.messageListView()
         } else {
           Column() {
             if (this.model.loading) {

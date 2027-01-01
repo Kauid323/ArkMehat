@@ -1,6 +1,7 @@
 import { ApiClient } from '../../network/ApiClient';
 import { ApiError, ApiErrorKind } from '../../network/ApiError';
 import { AuthPolicy, CancelToken, HttpMethod, RequestTarget } from '../../network/RequestContext';
+import type { ResponseDecoder } from '../../network/RequestContext';
 import { decodeUtf8, encodeUtf8 } from '../../protocol/Utf8';
 import { checkJsonResponse } from './JsonResult';
 import type { YunhuJsonResponse } from './JsonResult';
@@ -11,12 +12,12 @@ export interface ServerEvent {
 }
 
 export interface Subscription {
-  cancel(): void;
+  cancel: () => void;
   finished: Promise<void>;
 }
 
 // Split on line boundaries before UTF-8 decoding: a network chunk can bisect a character.
-class EventReader {
+class EventReader implements ResponseDecoder<void> {
   private line: number[] = [];
   private data: string[] = [];
   private event: string = '';

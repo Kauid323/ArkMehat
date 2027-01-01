@@ -5,7 +5,125 @@ import { ProtoWriter } from '../ProtoWriter';
 import { checkResponseHeader, decodeResponseHeader } from '../ResponseHeader';
 import type { ResponseHeaderData } from '../ResponseHeader';
 
+export class MessageTagGroup {
+  id: number = 0;
+  groupId: string = '';
+  tag: string = '';
+  color: string = '';
+}
+
+function readMessageTagGroup(bytes: Uint8Array): MessageTagGroup {
+  const reader = new ProtoReader(bytes);
+  const value = new MessageTagGroup();
+  while (!reader.isEnd()) {
+    const tag = reader.readTag();
+    if (tag.fieldNumber === 1 && tag.wireType === 0) {
+      value.id = reader.readInt64();
+    } else if (tag.fieldNumber === 2 && tag.wireType === 2) {
+      value.groupId = reader.readString();
+    } else if (tag.fieldNumber === 3 && tag.wireType === 2) {
+      value.tag = reader.readString();
+    } else if (tag.fieldNumber === 4 && tag.wireType === 2) {
+      value.color = reader.readString();
+    } else {
+      reader.skipField(tag.wireType);
+    }
+  }
+  return value;
+}
+
+export class MessageSender {
+  senderId: string = '';
+  senderType: number = 0;
+  senderNickname: string = '';
+  senderAvatarUrl: string = '';
+  isVip: number = 0;
+  tags: string[] = [];
+  tagGroups: MessageTagGroup[] = [];
+}
+
+function readMessageSender(bytes: Uint8Array): MessageSender {
+  const reader = new ProtoReader(bytes);
+  const value = new MessageSender();
+  while (!reader.isEnd()) {
+    const tag = reader.readTag();
+    if (tag.fieldNumber === 1 && tag.wireType === 2) {
+      value.senderId = reader.readString();
+    } else if (tag.fieldNumber === 2 && tag.wireType === 0) {
+      value.senderType = reader.readInt32();
+    } else if (tag.fieldNumber === 3 && tag.wireType === 2) {
+      value.senderNickname = reader.readString();
+    } else if (tag.fieldNumber === 4 && tag.wireType === 2) {
+      value.senderAvatarUrl = reader.readString();
+    } else if (tag.fieldNumber === 5 && tag.wireType === 0) {
+      value.isVip = reader.readInt64();
+    } else if (tag.fieldNumber === 6 && tag.wireType === 2) {
+      value.tags.push(reader.readString());
+    } else if (tag.fieldNumber === 7 && tag.wireType === 2) {
+      value.tagGroups.push(readMessageTagGroup(reader.readBytes()));
+    } else {
+      reader.skipField(tag.wireType);
+    }
+  }
+  return value;
+}
+
+export class MessageInstruction {
+  id: number = 0;
+  name: string = '';
+  desc: string = '';
+  instructionType: number = 0;
+}
+
+function readMessageInstruction(bytes: Uint8Array): MessageInstruction {
+  const reader = new ProtoReader(bytes);
+  const value = new MessageInstruction();
+  while (!reader.isEnd()) {
+    const tag = reader.readTag();
+    if (tag.fieldNumber === 1 && tag.wireType === 0) {
+      value.id = reader.readInt64();
+    } else if (tag.fieldNumber === 2 && tag.wireType === 2) {
+      value.name = reader.readString();
+    } else if (tag.fieldNumber === 3 && tag.wireType === 2) {
+      value.desc = reader.readString();
+    } else if (tag.fieldNumber === 4 && tag.wireType === 0) {
+      value.instructionType = reader.readInt32();
+    } else {
+      reader.skipField(tag.wireType);
+    }
+  }
+  return value;
+}
+
+export class MessageFileDownloadRecord {
+  deviceId: string = '';
+  downloadPath: string = '';
+  createTime: number = 0;
+}
+
+function readMessageFileDownloadRecord(bytes: Uint8Array): MessageFileDownloadRecord {
+  const reader = new ProtoReader(bytes);
+  const value = new MessageFileDownloadRecord();
+  while (!reader.isEnd()) {
+    const tag = reader.readTag();
+    if (tag.fieldNumber === 1 && tag.wireType === 2) {
+      value.deviceId = reader.readString();
+    } else if (tag.fieldNumber === 2 && tag.wireType === 2) {
+      value.downloadPath = reader.readString();
+    } else if (tag.fieldNumber === 3 && tag.wireType === 0) {
+      value.createTime = reader.readInt64();
+    } else {
+      reader.skipField(tag.wireType);
+    }
+  }
+  return value;
+}
+
 export interface MessageProto {
+  parentId?: string;
+  sender?: MessageSender;
+  instructionInfo?: MessageInstruction;
+  fileDownloadRecord?: MessageFileDownloadRecord;
   content?: MessageContent;
   msgId: string;
   senderId: string;
@@ -43,31 +161,34 @@ export function encodeList(size: number, previous: string, chatType: number, cha
   return writer.toBytes();
 }
 
-export function encodeByMid(chatType: number, chatId: string, msgId: string): Uint8Array {
+export function encodeBySeq(chatType: number, chatId: string, size: number, sequence?: number,
+  beforeSize?: number, afterSize?: number, msgId?: string): Uint8Array {
   const writer = new ProtoWriter();
-  writer.writeInt32(2, 1);
+  writer.writeInt32(2, size);
+  if (sequence !== undefined) {
+    writer.writeInt32(3, sequence);
+  }
   writer.writeInt32(4, chatType);
   writer.writeString(5, chatId);
-  writer.writeInt32(6, 1);
-  writer.writeString(8, msgId);
+  if (beforeSize !== undefined) {
+    writer.writeInt32(6, beforeSize);
+  }
+  if (afterSize !== undefined) {
+    writer.writeInt32(7, afterSize);
+  }
+  if (msgId !== undefined) {
+    writer.writeString(8, msgId);
+  }
   return writer.toBytes();
 }
 
-function decodeSender(reader: ProtoReader, msg: MessageProto): void {
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.wireType === 2 && tag.fieldNumber === 1) {
-      msg.senderId = reader.readString();
-    } else if (tag.wireType === 0 && tag.fieldNumber === 2) {
-      msg.senderType = reader.readInt32();
-    } else if (tag.wireType === 2 && tag.fieldNumber === 3) {
-      msg.nickname = reader.readString();
-    } else if (tag.wireType === 2 && tag.fieldNumber === 4) {
-      msg.avatarUrl = reader.readString();
-    } else {
-      reader.skipField(tag.wireType);
-    }
-  }
+function decodeSender(bytes: Uint8Array, msg: MessageProto): void {
+  const sender = readMessageSender(bytes);
+  msg.sender = sender;
+  msg.senderId = sender.senderId;
+  msg.senderType = sender.senderType;
+  msg.nickname = sender.senderNickname;
+  msg.avatarUrl = sender.senderAvatarUrl;
 }
 
 function decodeContent(reader: ProtoReader, msg: MessageProto): void {
@@ -83,17 +204,6 @@ function decodeContent(reader: ProtoReader, msg: MessageProto): void {
   msg.postTitle = content.postTitle ?? '';
   msg.duration = content.audioDuration ?? 0;
   msg.tip = content.tip || content.liveStatusText || '';
-}
-
-function decodeInstruction(reader: ProtoReader): string {
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.fieldNumber === 2 && tag.wireType === 2) {
-      return reader.readString();
-    }
-    reader.skipField(tag.wireType);
-  }
-  return '';
 }
 
 function emptyMessage(): MessageProto {
@@ -112,7 +222,7 @@ function decodeItem(reader: ProtoReader): MessageProto {
     if (tag.wireType === 2 && tag.fieldNumber === 1) {
       msg.msgId = reader.readString();
     } else if (tag.wireType === 2 && tag.fieldNumber === 2) {
-      decodeSender(new ProtoReader(reader.readBytes()), msg);
+      decodeSender(reader.readBytes(), msg);
     } else if (tag.wireType === 2 && tag.fieldNumber === 3) {
       msg.position = reader.readString();
     } else if (tag.wireType === 0 && tag.fieldNumber === 4) {
@@ -122,9 +232,14 @@ function decodeItem(reader: ProtoReader): MessageProto {
     } else if (tag.wireType === 0 && tag.fieldNumber === 6) {
       msg.sendTime = reader.readInt64();
     } else if (tag.wireType === 2 && tag.fieldNumber === 7) {
-      msg.instruction = decodeInstruction(new ProtoReader(reader.readBytes()));
+      msg.instructionInfo = readMessageInstruction(reader.readBytes());
+      msg.instruction = msg.instructionInfo.name;
     } else if (tag.wireType === 0 && tag.fieldNumber === 8) {
       msg.recallTime = reader.readInt64();
+    } else if (tag.wireType === 2 && tag.fieldNumber === 9) {
+      msg.parentId = reader.readString();
+    } else if (tag.wireType === 2 && tag.fieldNumber === 13) {
+      msg.fileDownloadRecord = readMessageFileDownloadRecord(reader.readBytes());
     } else if (tag.wireType === 0 && tag.fieldNumber === 10) {
       msg.sequence = reader.readInt64();
     } else if (tag.wireType === 0 && tag.fieldNumber === 11) {
@@ -181,7 +296,7 @@ export function decodePush(bytes: Uint8Array): PushProto {
     if (tag.wireType === 2 && tag.fieldNumber === 1) {
       msg.msgId = reader.readString();
     } else if (tag.wireType === 2 && tag.fieldNumber === 2) {
-      decodeSender(new ProtoReader(reader.readBytes()), msg);
+      decodeSender(reader.readBytes(), msg);
     } else if (tag.wireType === 2 && tag.fieldNumber === 4) {
       push.chatId = reader.readString();
     } else if (tag.wireType === 2 && tag.fieldNumber === 3) {
@@ -195,9 +310,12 @@ export function decodePush(bytes: Uint8Array): PushProto {
     } else if (tag.wireType === 0 && tag.fieldNumber === 8) {
       msg.sendTime = reader.readInt64();
     } else if (tag.wireType === 2 && tag.fieldNumber === 9) {
-      msg.instruction = decodeInstruction(new ProtoReader(reader.readBytes()));
+      msg.instructionInfo = readMessageInstruction(reader.readBytes());
+      msg.instruction = msg.instructionInfo.name;
     } else if (tag.wireType === 0 && tag.fieldNumber === 10) {
       msg.recallTime = reader.readInt64();
+    } else if (tag.wireType === 2 && tag.fieldNumber === 11) {
+      msg.parentId = reader.readString();
     } else if (tag.wireType === 0 && tag.fieldNumber === 12) {
       msg.sequence = reader.readInt64();
     } else if (tag.wireType === 0 && tag.fieldNumber === 13) {

@@ -3,7 +3,7 @@ import { HostConfig } from '../../../network/HostConfig';
 import { ProtoEndpoint } from '../../../network/ProtoEndpoint';
 import { AuthPolicy, HttpMethod } from '../../../network/RequestContext';
 import { decodeList, encodeList } from '../../../protocol/msg/MessageListProto';
-import type { MessageProto } from '../../../protocol/msg/MessageListProto';
+import type { MessageProto, MessageSender, MessageInstruction, MessageFileDownloadRecord } from '../../../protocol/msg/MessageListProto';
 
 export interface ListMessageRequest {
   chatId: string;
@@ -13,6 +13,10 @@ export interface ListMessageRequest {
 }
 
 export interface ChatMessage {
+  parentId?: string;
+  sender?: MessageSender;
+  instructionInfo?: MessageInstruction;
+  fileDownloadRecord?: MessageFileDownloadRecord;
   content?: MessageContent;
   msgId: string;
   sequence: number;
@@ -61,6 +65,9 @@ export function mapMessage(msg: MessageProto): ChatMessage {
   const imageUrl = msg.contentType === 2 && !msg.recallTime ?
     HostConfig.messageImageUrl(msg.imageUrl) || HostConfig.messageImageUrl(msg.imageName) : '';
   return {
+    sender: msg.sender, parentId: msg.recallTime ? undefined : msg.parentId,
+    instructionInfo: msg.recallTime ? undefined : msg.instructionInfo,
+    fileDownloadRecord: msg.recallTime ? undefined : msg.fileDownloadRecord,
     content: msg.recallTime ? undefined : msg.content,
     imageUrl: imageUrl, imageWidth: msg.imageWidth, imageHeight: msg.imageHeight,
     msgId: msg.msgId, sequence: msg.sequence, senderId: msg.senderId, senderType: msg.senderType,

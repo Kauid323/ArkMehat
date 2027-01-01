@@ -279,3 +279,4 @@ export type { WebUserGoldCoinIncreaseDecreaseRecordRequest, WebUserGoldCoinIncre
 export type { LivePayload } from './protocol/ws/LivePayload';
 export { MsgInput, LiveMessage, BotBoardMessage, FileSend, RiskWarningMessage, LiveInviteMessage, CommonMessage, UpdateChatName, UpdateChatAvatar } from './protocol/ws/LivePayload';
 export type { MessageContent } from './protocol/msg/MessageContent';
+export type { MessageSender, MessageTagGroup, MessageInstruction, MessageFileDownloadRecord } from './protocol/msg/MessageListProto';

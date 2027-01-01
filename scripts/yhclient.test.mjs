@@ -28,7 +28,7 @@ registerHooks({
     if (url === 'yh-stub:networkkit') {
       return {
         format: 'module',
-        source: `export const hash = {}; export const util = { generateRandomUUID: () => 'test-uuid' }; export const webSocket = {}; export const asset = {}; export const http = { createHttp() { throw new Error('测试不应直接调用 NetworkKit'); } };`,
+        source: `export const hash = { hash: async () => 'abcd' }; export const util = { generateRandomUUID: () => 'test-uuid' }; export const webSocket = {}; export const asset = {}; export const http = { createHttp() { throw new Error('测试不应直接调用 NetworkKit'); } };`,
         shortCircuit: true
       };
     }
@@ -597,8 +597,17 @@ test('分页字段、消息序列、重复 @ 与引用内容解码', async () =>
   msg.writeString(1, 'id');
   msg.writeInt32(4, 1);
   msg.writeMessage(5, content.toBytes());
+  msg.writeString(9, 'parent');
+  const sender = new ProtoWriter();
+  sender.writeString(1, '42');
+  sender.writeString(6, '管理员');
+  msg.writeMessage(2, sender.toBytes());
   const result = bySeq.decode(response({ items: [msg.toBytes()], total: 21 }));
   assert.equal(result.total, 21);
+  assert.equal(result.messages[0].parentId, 'parent');
+  assert.deepEqual(result.messages[0].sender.tags, ['管理员']);
+  assert.deepEqual([...api.msg.listMessageByMidSeq.encodeRequest({ chatId: 'g', chatType: 2, msgId: 'm',
+    beforeSize: 0, afterSize: 3, sequence: 7, size: 4 })], [16,4,24,7,32,2,42,1,103,48,0,56,3,66,1,109]);
   assert.deepEqual(result.messages[0].content.at, ['a', 'b']);
   assert.equal(result.messages[0].quote, '引用');
   assert.throws(() => api.friend.requestList.decode(Uint8Array.from([10,11,16,155,255,255,255,255,255,255,255,255,1])),
@@ -651,4 +660,42 @@ test('WebSocket 草稿收发和风险提示按 Any.value 解码', async () => {
   const event = packet('risk_warning', warning);
   assert.equal(event.chatType, 2);
   assert.equal(event.payload.content, '提示');
+});
+
+test('五种上传凭证只用于对应的七牛表单', async () => {
+  const transport = new FakeTransport(async req => req.form ?
+    json({ key: req.form.key, hash: 'etag', fsize: 8 }) : json({ code: 1, data: { token: 'ticket' } }));
+  const session = createSession(transport);
+  const types = sdk.AttachmentType;
+  for (const [type, suffix, groupDisk] of [[types.Image, ''], [types.Video, '-video'], [types.File, '2'],
+    [types.Audio, '-audio'], [types.File, '-group-disk', true]]) {
+    const receipt = await session.api.media.upload.execute({ type, groupDisk, name: 'test', path: 'test', size: 8,
+      width: 0, height: 0, extension: 'dat', mime: 'application/octet-stream' });
+    const [ticket, upload] = transport.requests.slice(-2);
+    assert.equal(ticket.url, 'https://chat-go.jwzhd.com/v1/misc/qiniu-token' + suffix);
+    assert.equal(ticket.headers.token, type === types.Audio ? undefined : 'token-1');
+    assert.equal(upload.headers.token, undefined);
+    assert.equal(upload.form.ticket, 'ticket');
+    assert.equal(receipt.hash, 'etag');
+    assert.equal(receipt.token, undefined);
+  }
+  session.dispose();
+});
+
+test('验证码与 Web 换票登录均先校验用户身份，再建立独立会话', async () => {
+  for (const web of [true, false]) {
+    const signIn = new FakeTransport(async () => json({ code: 1, data: { token: 'issued' } }));
+    const user = new ProtoWriter();
+    user.writeString(1, '42');
+    const identity = new FakeTransport(async () => ok(response({ items: [user.toBytes()] })));
+    const factory = new sdk.SessionFactory(new FakeProvider([signIn, identity, new FakeTransport()]));
+    const session = web ? await factory.loginWithWebToken('a+b') : await factory.loginWithVerification('123', '456', 'device');
+    const req = signIn.requests[0];
+    assert.equal(req.headers.token, undefined);
+    assert.equal(req.url, web ? 'https://chat-web-go.jwzhd.com/v1/user/get-token?token=a%2Bb' :
+      'https://chat-go.jwzhd.com/v1/user/verification-login');
+    assert.equal(identity.requests[0].headers.token, 'issued');
+    assert.equal(session.accountId, '42');
+    session.dispose();
+  }
 });

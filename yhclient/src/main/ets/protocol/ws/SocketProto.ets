@@ -13,10 +13,16 @@ interface LoginData {
   deviceId: string;
 }
 
+interface DraftData {
+  chatId: string;
+  input: string;
+  deviceId: string;
+}
+
 interface Command {
   seq: string;
   cmd: string;
-  data: LoginData | Record<string, string>;
+  data: LoginData | DraftData | Record<string, string>;
 }
 
 export function loginPacket(userId: string, token: string, deviceId: string): string {
@@ -32,7 +38,7 @@ export function heartbeatPacket(): string {
 }
 
 export function draftPacket(chatId: string, input: string, deviceId: string): string {
-  const data: Record<string, string> = { chatId: chatId, input: input, deviceId: deviceId };
+  const data: DraftData = { chatId: chatId, input: input, deviceId: deviceId };
   const command: Command = { seq: util.generateRandomUUID().replace(/-/g, ''), cmd: 'inputInfo', data: data };
   return JSON.stringify(command);
 }

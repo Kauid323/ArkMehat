@@ -2,7 +2,7 @@ import { ProtoEndpoint } from '../../../network/ProtoEndpoint';
 import { AuthPolicy, HttpMethod } from '../../../network/RequestContext';
 import { mapMessages } from './ListMessage';
 import type { ListMessageResult } from './ListMessage';
-import { ProtoWriter } from '../../../protocol/ProtoWriter';
+import { encodeBySeq } from '../../../protocol/msg/MessageListProto';
 
 export interface MsgListMessageBySeqRequest {
   size: number;
@@ -20,21 +20,8 @@ export class ListMessageBySeq extends ProtoEndpoint<MsgListMessageBySeqRequest, 
   readonly auth: AuthPolicy = AuthPolicy.Required;
 
   encodeRequest(request: MsgListMessageBySeqRequest): Uint8Array {
-    const writer = new ProtoWriter();
-    writer.writeInt32(2, request.size);
-    writer.writeInt32(3, request.sequence);
-    writer.writeInt32(4, request.chatType);
-    writer.writeString(5, request.chatId);
-    if (request.beforeSize !== undefined) {
-      writer.writeInt32(6, request.beforeSize);
-    }
-    if (request.afterSize !== undefined) {
-      writer.writeInt32(7, request.afterSize);
-    }
-    if (request.msgId !== undefined) {
-      writer.writeString(8, request.msgId);
-    }
-    return writer.toBytes();
+    return encodeBySeq(request.chatType, request.chatId, request.size, request.sequence,
+      request.beforeSize, request.afterSize, request.msgId);
   }
 
   decodeProto(bytes: Uint8Array): ListMessageResult {

@@ -71,7 +71,7 @@ export struct MessageRow {
           UploadPreview({ pending: this.pending, failed: this.failed })
         } else if (this.item.imageUrl) {
           Stack() {
-            ChatImage({ url: this.item.imageUrl, preview: true, onOpen: () => { this.onImage(this.item); } })
+            ChatImage({ url: this.item.imageUrl, preview: true, allowDrag: false, onOpen: () => { this.onImage(this.item); } })
           }.width(Math.min(170, 196 * this.aspect)).aspectRatio(this.aspect).borderRadius(Motion.field).clip(true)
           .geometryTransition('photo:' + messageKey(this.item), { follow: true }).transition(TransitionEffect.OPACITY)
         } else {

@@ -26,7 +26,7 @@ export struct DiscoverTab {
   @Local entries: LakesideListResultListItem[] = [];
   @Local category: number = 0;
   @Local more: boolean = false;
-  @Local opened: boolean = false;
+  private paths: NavPathStack = new NavPathStack();
   @Local blocks: ArticleBlock[] = [];
   @Local expandedImage: number = -1;
   @Local pressed: string = '';
@@ -109,12 +109,12 @@ export struct DiscoverTab {
     this.reply = '';
     this.comments = [];
     this.moreComments = false;
-    this.opened = true;
+    this.paths.pushPath({ name: '文章详情' });
     this.update('read');
   }
 
   private async update(action: string): Promise<void> {
-    if (this.posting || (action === 'more' && (!this.moreComments || !this.opened))) {
+    if (this.posting || (action === 'more' && (!this.moreComments || !this.paths.size()))) {
       return;
     }
     this.retryComments = action === 'more';
@@ -146,7 +146,7 @@ export struct DiscoverTab {
         this.post = post;
         if (action === 'like' || action === 'collect') {
           this.getUIContext().animateTo({ duration: 130, curve: Curve.EaseOut, onFinish: () => {
-            if (this.opened && this.postId === id) {
+            if (this.paths.size() && this.postId === id) {
               Motion.expand(this.getUIContext(), () => { this.reaction = ''; });
             }
           } }, () => { this.reaction = action; });
@@ -178,7 +178,14 @@ export struct DiscoverTab {
   }
 
   @Builder
-  article() {
+  article(name: string) {
+    NavDestination() {
+      this.articleContent()
+    }.title(name).backgroundColor($r('app.color.start_window_background'))
+  }
+
+  @Builder
+  articleContent() {
     Column({ space: 10 }) {
       List({ space: 14 }) {
         if (this.post) {
@@ -294,7 +301,7 @@ export struct DiscoverTab {
   }
 
   build() {
-    Navigation() {
+    Navigation(this.paths) {
       Column({ space: 10 }) {
         Search({ value: this.query, placeholder: this.lake ? '搜索湖畔' : '搜索社区文章' }).searchButton('搜索')
           .onChange((s: string) => { this.query = s; }).onSubmit(() => { this.load(); })
@@ -357,9 +364,9 @@ export struct DiscoverTab {
         .opacity(this.busy && !(this.lake ? this.entries.length : this.posts.length) ? 0.65 : 1)
         .animation({ duration: 200, curve: Curve.EaseOut })
       }.height('100%').padding({ left: 16, right: 16 })
-      .bindSheet($$this.opened, this.article(), { height: SheetSize.LARGE, showClose: true })
     }.title(this.lake ? '湖畔' : '社区')
     .menus([{ value: '刷新', icon: $r('sys.symbol.arrow_clockwise'), action: () => { this.load(); } }])
+    .navDestination(this.article)
     .mode(NavigationMode.Stack)
     .titleMode(NavigationTitleMode.Free)
     .backgroundColor($r('app.color.start_window_background'))

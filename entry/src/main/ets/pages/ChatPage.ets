@@ -109,11 +109,11 @@ export struct ChatPage {
 
 
   private following(): boolean {
-    return !this.preview && !this.touching && !this.scrolling && !this.awayFromEnd;
+    return !this.panel && !this.preview && !this.touching && !this.scrolling && !this.awayFromEnd;
   }
 
   private updatePosition(): void {
-    if (!this.mounted || !this.visible || this.preview) {
+    if (!this.mounted || !this.visible || this.panel || this.preview) {
       return;
     }
     if (!this.scroller.isAtEnd()) {
@@ -409,6 +409,8 @@ export struct ChatPage {
     if (this.model.working) {
       return;
     }
+    this.getUIContext().getFocusController().clearFocus();
+    this.setDrawer(false);
     this.mode = mode;
     this.chosen = item;
     this.input = mode === 'edit' ? item?.text ?? '' : '';
@@ -465,8 +467,11 @@ export struct ChatPage {
   @Builder
   actionPanel() {
     Column({ space: 12 }) {
-      Text(this.mode === 'edit' ? '编辑消息' : this.mode === 'forward' ? '转发到最近会话' : '查找聊天记录')
-        .fontSize(19).fontWeight(FontWeight.Medium)
+      Row({ space: 8 }) {
+        ActionIcon({ icon: $r('sys.symbol.arrow_left'), label: '返回' }).onClick(() => { this.closeAction(); })
+        Text(this.model.contextRows.length ? '消息上下文' : this.mode === 'edit' ? '编辑消息' :
+          this.mode === 'forward' ? '转发到最近会话' : '查找聊天记录').fontSize(19).fontWeight(FontWeight.Medium).layoutWeight(1)
+      }.width('100%')
       if (this.mode === 'edit') {
         TextArea({ text: this.input }).height(140).onChange((s: string) => { this.input = s; })
         ActionIcon({ icon: $r('sys.symbol.checkmark'), label: '保存' }).enabled(!!this.input.trim() && !this.model.working).onClick(() => { this.applyAction('edit', this.chosen); })
@@ -480,9 +485,6 @@ export struct ChatPage {
       }
       if (this.model.working) {
         LoadingProgress().width(24).height(24)
-      }
-      if (this.model.contextRows.length) {
-        ActionIcon({ icon: $r('sys.symbol.arrow_left'), label: '返回搜索结果' }).onClick(() => { this.model.contextRows = []; })
       }
       List({ space: 8 }) {
         if (this.mode === 'forward') {
@@ -522,7 +524,16 @@ export struct ChatPage {
           })
         }
       }.layoutWeight(1).width('100%').enabled(!this.model.working)
-    }.height('100%').width('100%').padding(20)
+    }.height('100%').width('100%').padding({ left: 16, right: 16, top: this.statusInset, bottom: this.bottomInset + 8 })
+    .backgroundColor($r('app.color.start_window_background'))
+  }
+
+  private closeAction(): void {
+    if (this.model.contextRows.length) {
+      this.model.contextRows = [];
+    } else {
+      this.panel = false;
+    }
   }
 
   private titleOptions(): Record<string, Object> {
@@ -604,7 +615,16 @@ export struct ChatPage {
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     }
     .hideTitleBar(this.preview)
-    .bindSheet($$this.panel, this.actionPanel(), { height: SheetSize.LARGE, showClose: true })
+    .bindContentCover($$this.panel, this.actionPanel(), {
+      onWillDismiss: (dismiss) => {
+        if (this.model.contextRows.length) {
+          this.model.contextRows = [];
+        } else {
+          dismiss.dismiss();
+        }
+      },
+      onDisappear: () => { this.updatePosition(); }
+    })
     .onBackPressed(() => {
       if (this.preview) {
         this.closeImage();

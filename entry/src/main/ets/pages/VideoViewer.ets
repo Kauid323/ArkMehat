@@ -98,6 +98,7 @@ export struct VideoViewer {
 
   aboutToAppear(): void {
     this.bounds = this.video.bounds;
+    this.video.onKey = (event: KeyEvent) => this.handleKey(event);
     this.video.back = () => {
       if (this.listing) { this.listing = false; } else { this.close(); }
     };
@@ -111,7 +112,6 @@ export struct VideoViewer {
     const ui = this.getUIContext();
     ui.postFrameCallback(new RowFrame(() => {
       if (!this.active || this.closing) { return; }
-      ui.getFocusController().requestFocus('video-player');
       ui.animateTo({ duration: 320, curve: curves.cubicBezierCurve(0.2, 0, 0.2, 1), onFinish: () => {
         if (this.active && !this.closing) {
           this.host?.setPreferredOrientation(window.Orientation.AUTO_ROTATION_RESTRICTED).catch(() => {});
@@ -386,7 +386,7 @@ export struct VideoViewer {
       .backgroundColor(Color.Black).borderRadius(this.expanded ? 0 : Motion.field).clip(true)
       if (this.listing) { this.playlist() }
     }.width('100%').height('100%').backgroundColor(this.expanded ? Color.Black : Color.Transparent)
-    .id('video-player').focusable(true).onKeyEvent((event: KeyEvent) => this.handleKey(event))
+    .focusable(true).defaultFocus(true)
     .onAreaChange((_old: Area, area: Area) => {
       const first = this.viewWidth === 0;
       this.viewWidth = Number(area.width);

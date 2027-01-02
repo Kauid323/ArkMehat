@@ -43,6 +43,7 @@ export class VideoSession {
   store?: MessageStore;
   origin: string = '';
   bounds: VideoBounds = new VideoBounds(0, 0, 180, 120);
+  onKey?: (event: KeyEvent) => boolean;
   back?: () => void;
   private finish?: (forward?: ChatMessage) => void;
 
@@ -57,6 +58,7 @@ export class VideoSession {
   dismiss(forward?: ChatMessage): void {
     const done = this.finish;
     this.finish = undefined;
+    this.onKey = undefined;
     this.back = undefined;
     this.item = undefined;
     this.store = undefined;

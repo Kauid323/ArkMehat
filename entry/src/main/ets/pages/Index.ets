@@ -365,6 +365,7 @@ struct Index {
     }
     .width('100%').height('100%')
     .backgroundColor($r('app.color.start_window_background'))
+    .onKeyEvent((event: KeyEvent) => this.video.onKey?.(event) ?? false)
     .onAreaChange((_old: Area, area: Area) => { this.windowWidth = Number(area.width); })
     .expandSafeArea([SafeAreaType.SYSTEM, SafeAreaType.CUTOUT], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }

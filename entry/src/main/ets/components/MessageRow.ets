@@ -1,4 +1,4 @@
-import { HostConfig } from 'yhclient';
+import { videoPoster, videoUrl } from '../store/VideoSession';
 import { videoTime } from '../pages/VideoViewer';
 import { common } from '@kit.AbilityKit';
 import { markdownRuns } from '../markdown/Bubble';
@@ -85,7 +85,7 @@ export struct MessageRow {
   @Param pending: PendingMessage | undefined = undefined;
   @Event onAction: (action: string, item: ChatMessage) => void = () => {};
   @Param failed: boolean = false;
-  @Event onVideo: (url: string, poster: string, item: ChatMessage, canForward: boolean) => void = () => {};
+  @Event onVideo: (item: ChatMessage) => void = () => {};
   @Event onImage: (item: ChatMessage) => void = () => {};
   @Event onSender: (item: ChatMessage) => void = () => {};
 
@@ -137,14 +137,12 @@ export struct MessageRow {
 
   @Computed
   get videoUrl(): string {
-    return this.item.contentType === 10 ? HostConfig.messageVideoUrl(this.item.content?.videoUrl ?? '') : '';
+    return videoUrl(this.item);
   }
 
   @Computed
   get poster(): string {
-    const content = this.item.content;
-    const cover = HostConfig.messageImageUrl(content?.imageUrl ?? '') || HostConfig.messageImageUrl(content?.imageName ?? '');
-    return cover || (this.videoUrl.includes('?') ? '' : this.videoUrl + '?vframe/jpg/offset/0/w/360');
+    return videoPoster(this.item);
   }
 
   @Builder
@@ -162,8 +160,8 @@ export struct MessageRow {
       }
     }.width(180).aspectRatio(this.item.imageHeight && this.item.imageWidth && this.item.imageHeight > this.item.imageWidth ? 0.75 : 1.5)
     .backgroundColor('#20242C').borderRadius(Motion.field).clip(true).accessibilityText('播放视频')
-    .geometryTransition('video:' + messageKey(this.item), { follow: true }).transition(TransitionEffect.OPACITY)
-    .onClick(() => { this.onVideo(this.videoUrl, this.poster, this.item, !!this.item.msgId && !this.pending && !this.failed); })
+    .id('video:' + messageKey(this.item))
+    .onClick(() => { this.onVideo(this.item); })
     .bindContextMenu(this.messageMenu(), ResponseType.LongPress)
   }
   @Computed

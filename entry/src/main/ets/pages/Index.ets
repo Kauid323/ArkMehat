@@ -1,3 +1,5 @@
+import { VideoViewer } from './VideoViewer';
+import { VideoSession } from '../store/VideoSession';
 import { conversation } from '../viewmodel/Actions';
 import type { common } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
@@ -23,6 +25,7 @@ import { ConversationViewModel } from '../viewmodel/ConversationViewModel';
 @Entry
 @ComponentV2
 struct Index {
+  @Provider() video: VideoSession = new VideoSession();
   @Provider() bookRevision: number = 0;
   @Provider() images: ImageStore = new ImageStore();
   private chats: Map<string, ChatViewModel> = new Map();
@@ -175,6 +178,7 @@ struct Index {
   }
 
   private detach(): void {
+    this.video.dismiss();
     fileTransfer.reset();
     notifications.bindUploader(undefined);
     notifications.bindSession(undefined);
@@ -256,6 +260,7 @@ struct Index {
     if (!target || !this.mainReady || !this.session || !this.sync || !this.session.isActive() || this.signingOut) {
       return;
     }
+    this.video.dismiss();
     this.pendingTarget = undefined;
     if (this.paths.size() > 1) {
       this.paths.popToIndex(0, false);
@@ -335,6 +340,12 @@ struct Index {
     }
   }
 
+  onBackPress(): boolean {
+    if (!this.video.item) { return false; }
+    this.video.back?.();
+    return true;
+  }
+
   build() {
     Stack() {
       Navigation(this.paths) {
@@ -342,6 +353,9 @@ struct Index {
       .mode(NavigationMode.Stack)
       .hideNavBar(true)
       .navDestination(this.destination)
+      if (this.video.item) {
+        VideoViewer({ video: this.video })
+      }
     }
     .width('100%').height('100%')
     .backgroundColor($r('app.color.start_window_background'))

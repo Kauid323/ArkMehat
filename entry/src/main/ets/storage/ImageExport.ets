@@ -73,9 +73,10 @@ export async function exportImage(context: common.UIAbilityContext, uri: string,
 }
 
 export async function exportVideo(context: common.UIAbilityContext, url: string,
-  current: () => boolean): Promise<boolean> {
+  current: () => boolean, share: boolean): Promise<boolean> {
   const extension = url.split('?')[0].match(/\.(mp4|mov|m4v|3gp|webm)$/i)?.[1].toLowerCase() ?? 'mp4';
   const path = context.cacheDir + '/video-' + Date.now() + '.' + extension;
+  let shared = false;
   const task = await request.agent.create(context, {
     action: request.agent.Action.DOWNLOAD, mode: request.agent.Mode.FOREGROUND,
     url: url, saveas: path, headers: { 'Referer': HostConfig.CDN_REFERER }
@@ -87,10 +88,20 @@ export async function exportVideo(context: common.UIAbilityContext, url: string,
       task.on('remove', () => { reject(new Error('视频下载已取消')); });
       task.start().catch((error: Error) => { reject(error); });
     });
-    return current() && await saveToAlbum(context, path, extension, photoAccessHelper.PhotoType.VIDEO, current);
+    if (!current()) { return false; }
+    if (share) {
+      const data = new systemShare.SharedData({
+        utd: utd.getUniformDataTypeByFilenameExtension('.' + extension, utd.UniformDataType.VIDEO) || utd.UniformDataType.VIDEO,
+        uri: fileUri.getUriFromPath(path), title: '聊天视频'
+      });
+      await new systemShare.ShareController(data).show(context, { selectionMode: systemShare.SelectionMode.SINGLE });
+      shared = true;
+      return true;
+    }
+    return await saveToAlbum(context, path, extension, photoAccessHelper.PhotoType.VIDEO, current);
   } finally {
     await request.agent.remove(task.tid).catch(() => {});
-    if (await fs.access(path)) { await fs.unlink(path); }
+    if (!shared && await fs.access(path)) { await fs.unlink(path); }
   }
 }
 

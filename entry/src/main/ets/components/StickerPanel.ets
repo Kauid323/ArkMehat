@@ -1,3 +1,4 @@
+import { curves } from '@kit.ArkUI';
 import { ChatImage } from './ChatImage';
 import type { Sticker, StickerPack } from '../store/Stickers';
 import type { ChatViewModel } from '../viewmodel/ChatViewModel';
@@ -152,6 +153,8 @@ export struct StickerPanel {
             }.tabBar(this.packTab(pack, index))
           }, (pack: StickerPack) => pack.id.toString())
         }.barMode(BarMode.Scrollable).barHeight(TAB_HEIGHT).width('100%').layoutWeight(1)
+        .animationDuration(190)
+        .animationCurve(curves.interpolatingSpring(0, 1, 520, 36))
         .onChange((index: number) => { this.model.stickerTab = index; })
       }
       this.tools()

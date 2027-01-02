@@ -53,6 +53,7 @@ export struct ChatPage {
   private autoFollow: boolean = false;
   private followSmooth: boolean = false;
   private initialPosition: boolean = true;
+  private initialTail: string = '';
   private mounted: boolean = false;
   private visible: boolean = false;
   @Local hasNew: boolean = false;
@@ -193,7 +194,7 @@ export struct ChatPage {
   }
 
   private canFollow(): boolean {
-    return this.active && this.visible && this.mounted && !this.panel && !this.preview &&
+    return this.active && this.visible && this.mounted && !this.pendingFocus && !this.panel && !this.preview &&
       !this.touching && !this.awayFromEnd && (this.autoFollow || !this.scrolling);
   }
 
@@ -292,6 +293,18 @@ export struct ChatPage {
     }
   }
 
+  private prepareList(): void {
+    const items = this.model.store.items;
+    this.initialTail = items.length ? messageKey(items[items.length - 1]) : '';
+    // A cached notification target overrides the default end anchor before first layout.
+    if (this.pendingFocus) {
+      const index = items.findIndex(item => item.msgId === this.pendingFocus);
+      if (index >= 0) {
+        this.scroller.scrollToIndex(index, false, ScrollAlign.CENTER);
+      }
+    }
+  }
+
   private positionInitial(): void {
     if (this.initialPosition && this.visible && this.mounted && !this.model.loading && !this.model.error) {
       this.initialPosition = false;
@@ -299,7 +312,13 @@ export struct ChatPage {
         this.locatePending();
         return;
       }
-      this.bottom();
+      const items = this.model.store.items;
+      if (items.length && messageKey(items[items.length - 1]) !== this.initialTail) {
+        // The first pull supplied new rows after the list was attached.
+        this.bottom();
+      } else {
+        this.updatePosition();
+      }
     }
   }
 
@@ -393,8 +412,9 @@ export struct ChatPage {
           })
           .key((item: ChatMessage) => messageKey(item))
           .virtualScroll()
-      }.width('100%').height('100%').maintainVisibleContentPosition(true)
+      }.width('100%').height('100%').stackFromEnd(true).maintainVisibleContentPosition(true)
       .contentEndOffset(this.composerInset + 4).contentStartOffset(this.model.error ? 4 : this.statusInset + 56)
+      .onAttach(() => { this.prepareList(); })
       .onAppear(() => { this.mounted = true; this.positionInitial(); })
       .onDisAppear(() => { this.mounted = false; })
       .onTouch((event: TouchEvent) => {

@@ -32,6 +32,7 @@ export struct DiscoverTab {
   private readonly sections: LakeSection[] = LAKE_TITLES.map((_title: string, index: number) => new LakeSection(index));
   private lakeRequest: number = 0;
   private feed: LakeSource = new LakeSource();
+  private lakeHomeScroller: Scroller = new Scroller();
   private homeScroller: ListScroller = new ListScroller();
   private articleScroller: ListScroller = new ListScroller();
   private detailScroller: Scroller = new Scroller();
@@ -464,15 +465,15 @@ export struct DiscoverTab {
 
   @Builder
   lakeHome() {
-    List({ space: 12, scroller: this.homeScroller }) {
-      ForEach(this.sections, (section: LakeSection) => {
-        ListItem() {
+    Scroll(this.lakeHomeScroller) {
+      Column({ space: 12 }) {
+        ForEach(this.sections, (section: LakeSection) => {
           this.lakeSection(section)
-        }
-      }, (section: LakeSection) => section.tab.toString())
-    }.width('100%').height('100%').contentEndOffset(this.endOffset + 12)
-    // FREE owns the leading edge; a second spring can pull the list away from the compact title.
-    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true, effectEdge: EffectEdge.END })
+        }, (section: LakeSection) => section.tab.toString())
+      }.width('100%').padding({ bottom: this.endOffset + 12 })
+    }.width('100%').height('100%').align(Alignment.TopStart)
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 
   @Builder
@@ -549,27 +550,39 @@ export struct DiscoverTab {
     }.height('100%').padding({ left: 16, right: 16 })
   }
 
-  build() {
+  @Builder
+  lakeNavigation() {
     HdsNavigation(this.paths) {
-      if (this.lake) {
-        this.lakeHome()
-      } else {
-        this.community()
-      }
-    }.titleBar(gradientTitle(this.lake ? '湖畔' : '社区', this.lake ? [
+      this.lakeHome()
+    }.titleBar(gradientTitle('湖畔', [
       titleAction('搜索湖畔', $r('sys.symbol.magnifyingglass'), () => { this.openLake(0, true); }),
       titleAction('刷新湖畔', $r('sys.symbol.arrow_clockwise'), () => { this.refresh(); })
-    ] : [titleAction('刷新社区', $r('sys.symbol.arrow_clockwise'), () => { this.refresh(); }, !this.busy)]))
-    .bindToScrollable([this.homeScroller])
+    ]))
+    .titleMode(HdsNavigationTitleMode.FREE)
+    .bindToScrollable([this.lakeHomeScroller])
     .navDestination(this.destination)
     .mode(NavigationMode.Stack)
-    .titleMode(HdsNavigationTitleMode.FREE)
-    .parallelGesture(PanGesture({ direction: PanDirection.Down, distance: 24 })
-      .onActionStart((event: GestureEvent) => {
-        if (!this.lake) {
-          pullTitle(event, this.statusInset, this.paths, this.homeScroller);
-        }
-      }))
     .backgroundColor($r('app.color.start_window_background'))
+  }
+
+  build() {
+    if (this.lake) {
+      this.lakeNavigation()
+    } else {
+      HdsNavigation(this.paths) {
+        this.community()
+      }.titleBar(gradientTitle('社区', [
+        titleAction('刷新社区', $r('sys.symbol.arrow_clockwise'), () => { this.refresh(); }, !this.busy)
+      ]))
+      .bindToScrollable([this.homeScroller])
+      .navDestination(this.destination)
+      .mode(NavigationMode.Stack)
+      .titleMode(HdsNavigationTitleMode.FREE)
+      .parallelGesture(PanGesture({ direction: PanDirection.Down, distance: 24 })
+        .onActionStart((event: GestureEvent) => {
+          pullTitle(event, this.statusInset, this.paths, this.homeScroller);
+        }))
+      .backgroundColor($r('app.color.start_window_background'))
+    }
   }
 }

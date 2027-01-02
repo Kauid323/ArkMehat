@@ -3,6 +3,7 @@ import { LiveRoom } from './LiveRoom';
 import { InstructionList } from './InstructionList';
 import { Invite } from './Invite';
 import { RemoveMember } from './RemoveMember';
+import { EditAdmin } from './EditAdmin';
 import { GagMember } from './GagMember';
 import { Category } from './Category';
 import { RecommendList } from './RecommendList';
@@ -31,6 +32,7 @@ export class GroupApi {
   readonly instructionList: InstructionList;
   readonly invite: Invite;
   readonly removeMember: RemoveMember;
+  readonly editAdmin: EditAdmin;
   readonly gagMember: GagMember;
   readonly category: Category;
   readonly recommendList: RecommendList;
@@ -59,6 +61,7 @@ export class GroupApi {
     this.instructionList = new InstructionList(client);
     this.invite = new Invite(client);
     this.removeMember = new RemoveMember(client);
+    this.editAdmin = new EditAdmin(client);
     this.gagMember = new GagMember(client);
     this.category = new Category(client);
     this.recommendList = new RecommendList(client);

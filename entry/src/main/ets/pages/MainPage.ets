@@ -1,4 +1,4 @@
-import { AnimatorResult } from '@kit.ArkUI';
+import { AnimatorResult, curves } from '@kit.ArkUI';
 import { HdsTabs, HdsTabsFloatingStyle, hdsMaterial } from '@kit.UIDesignKit';
 import { ContactsTab } from '../components/ContactsTab';
 import { DiscoverTab } from '../components/DiscoverTab';
@@ -24,6 +24,7 @@ export struct MainPage {
   @Event onChatDetail: (target: DetailTarget) => void = () => {};
   @Param wideLayout: boolean = false;
   @Param activeChat: ChatViewModel | undefined = undefined;
+  @Local selectedTab: number = 0;
   @Local splitWidth: number = 0;
   @Consumer() bottomInset: number = 0;
   @Local floating: boolean = false;
@@ -124,24 +125,36 @@ export struct MainPage {
     };
   }
 
+  private selectTab(index: number): void {
+    if (index !== this.selectedTab) {
+      this.getUIContext().animateTo({ curve: curves.springMotion(0.26, 0.72) }, () => {
+        this.selectedTab = index;
+      });
+    }
+  }
+
   build() {
     Row() {
       HdsTabs({ barPosition: BarPosition.End }) {
         TabContent() {
           ConversationTab({ session: this.session, onExpired: () => { this.onSignOut('登录已失效，请重新登录'); },
             endOffset: this.endOffset, viewModel: this.viewModel, onOpen: this.onOpen, onDetail: this.onDetail })
+          .scale({ x: this.selectedTab === 0 ? 1 : 0.97, y: this.selectedTab === 0 ? 1 : 0.97 })
         }.tabBar(new BottomTabBarStyle($r('app.media.tab_chats'), '会话'))
         TabContent() {
           ContactsTab({ endOffset: this.endOffset, session: this.session, onDetail: this.onDetail,
             onOpen: this.onOpen, onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
+          .scale({ x: this.selectedTab === 1 ? 1 : 0.97, y: this.selectedTab === 1 ? 1 : 0.97 })
         }.tabBar(new BottomTabBarStyle($r('app.media.tab_contacts'), '联系人'))
         TabContent() {
           DiscoverTab({ endOffset: this.endOffset, session: this.session, lake: false, onDetail: this.onDetail,
             onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
+          .scale({ x: this.selectedTab === 2 ? 1 : 0.97, y: this.selectedTab === 2 ? 1 : 0.97 })
         }.tabBar(new BottomTabBarStyle($r('app.media.tab_community'), '社区'))
         TabContent() {
           DiscoverTab({ endOffset: this.endOffset, session: this.session, lake: true, onDetail: this.onDetail,
             onExpired: () => { this.onSignOut('登录已失效，请重新登录'); } })
+          .scale({ x: this.selectedTab === 3 ? 1 : 0.97, y: this.selectedTab === 3 ? 1 : 0.97 })
         }.tabBar(new BottomTabBarStyle($r('app.media.tab_lake'), '湖畔'))
         TabContent() {
           ProfileTab({
@@ -152,11 +165,13 @@ export struct MainPage {
             onStyleChange: (value: boolean) => { this.setFloating(value); },
             onSignOut: this.onSignOut
           })
+          .scale({ x: this.selectedTab === 4 ? 1 : 0.97, y: this.selectedTab === 4 ? 1 : 0.97 })
         }.tabBar(new BottomTabBarStyle($r('app.media.tab_profile'), '我的'))
       }
       .vertical(false)
       .scrollable(false)
-      .animationDuration(300)
+      .animationDuration(165)
+      .onSelected((index: number) => { this.selectTab(index); })
       .barOverlap(this.useFloatingBar)
       .barBackgroundBlurStyle(BlurStyle.NONE)
       .barFloatingStyle(this.floatingStyle)

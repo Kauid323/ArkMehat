@@ -1,6 +1,5 @@
 import { HdsNavigation, HdsNavigationTitleMode, HdsNavDestination } from '@kit.UIDesignKit';
-import { gradientTitle, pullTitle, titleAction } from './GradientTitle';
-import { UIUtils } from '@kit.ArkUI';
+import { gradientTitle, titleAction } from './GradientTitle';
 import { i18n } from '@kit.LocalizationKit';
 import { addressBook, ContactEntry, ContactIndex, sortContacts } from '../viewmodel/ContactIndex';
 import { SegmentBar } from './SegmentBar';
@@ -24,10 +23,9 @@ export struct ContactsTab {
   @Event onOpen: (item: Conversation) => void = () => {};
   @Local contacts: ContactEntry[] = [];
   @Local category: number = 0;
-  @Local slideOffset: number = 0;
+  private firstVisible: number = 0;
   @Local selectedLetter: number = 0;
   private toolsScroller: ListScroller = new ListScroller();
-  @Consumer() statusInset: number = 0;
   private paths: NavPathStack = new NavPathStack();
   private scroller: ListScroller = new ListScroller();
   private reload: boolean = false;
@@ -57,8 +55,8 @@ export struct ContactsTab {
     try {
       const rows = await addressBook(this.session);
       const index = i18n.getInstance('zh-CN');
-      this.contacts = sortContacts(rows, (name: string) => name ? index.getIndex(name) : '#');
       this.resetPosition();
+      this.contacts = sortContacts(rows, (name: string) => name ? index.getIndex(name) : '#');
     } catch (error) {
       this.error = actionError(this.session, error as Error, this.onExpired);
     } finally {
@@ -71,20 +69,16 @@ export struct ContactsTab {
   }
 
   private selectCategory(index: number): void {
-    const offset = index > this.category ? 14 : -14;
-    UIUtils.applySync(() => {
-      this.category = index;
-      this.slideOffset = offset;
-    });
     this.resetPosition();
-    this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
-      UIUtils.applySync(() => { this.slideOffset = 0; });
-    });
+    this.category = index;
   }
 
   private resetPosition(): void {
+    this.firstVisible = 0;
     this.selectedLetter = 0;
-    this.scroller.scrollEdge(Edge.Top);
+    if (this.directory.rows.length) {
+      this.scroller.scrollEdge(Edge.Top);
+    }
   }
 
   @Builder
@@ -128,6 +122,7 @@ export struct ContactsTab {
       }.height('100%').layoutWeight(1).contentEndOffset(this.endOffset).scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .onScrollIndex((first: number) => {
+        this.firstVisible = first;
         const entry = this.directory.rows[first];
         if (entry) {
           this.selectedLetter = this.directory.letters.indexOf(entry.letter);
@@ -137,11 +132,11 @@ export struct ContactsTab {
         AlphabetIndexer({ arrayValue: this.directory.letters, selected: this.selectedLetter })
           .height(`calc(100% - ${this.endOffset}vp)`).alignSelf(ItemAlign.Start)
           .itemSize(18).autoCollapse(true).usingPopup(true)
-          .selected(this.selectedLetter).alignStyle(IndexerAlign.Right)
+          .alignStyle(IndexerAlign.Right)
           .onSelect((index: number) => {
-            if (index >= 0 && index < this.directory.starts.length) {
-              this.selectedLetter = index;
-              this.scroller.scrollToIndex(this.directory.starts[index], false, ScrollAlign.START);
+            if (index >= 0 && index < this.directory.starts.length && this.directory.starts[index] !== this.firstVisible) {
+              const adjacent = Math.abs(index - this.selectedLetter) === 1;
+              this.scroller.scrollToIndex(this.directory.starts[index], adjacent, ScrollAlign.START);
             }
           })
       }
@@ -152,7 +147,7 @@ export struct ContactsTab {
     HdsNavigation(this.paths) {
       Column({ space: 10 }) {
         Search({ value: this.query, placeholder: '搜索名称或云湖 ID' })
-          .onChange((value: string) => { this.query = value; this.resetPosition(); })
+          .onChange((value: string) => { this.resetPosition(); this.query = value; })
         SegmentBar({ labels: ['全部', '用户', '群聊', '机器人'], selected: this.category,
           onSelect: (index: number) => { this.selectCategory(index); } })
         if (this.error) {
@@ -171,7 +166,6 @@ export struct ContactsTab {
               .opacity(0.6).margin({ top: 40 })
           }
         }.width('100%').layoutWeight(1)
-        .translate({ x: this.slideOffset }).opacity(this.slideOffset === 0 ? 1 : 0.55)
       }.height('100%').padding({ left: 16, right: 16 })
     }.titleBar(gradientTitle('联系人', [
       titleAction('好友与入群申请', $r('sys.symbol.person_badge_plus'), () => {
@@ -182,12 +176,6 @@ export struct ContactsTab {
     .bindToScrollable([this.scroller]).navDestination(this.tools)
     .mode(NavigationMode.Stack)
     .titleMode(HdsNavigationTitleMode.FREE)
-    .parallelGesture(PanGesture({ direction: PanDirection.Down, distance: 24 })
-      .onActionStart((event: GestureEvent) => {
-        if (this.directory.rows.length > 0) {
-          pullTitle(event, this.statusInset, this.paths, this.scroller);
-        }
-      }))
     .backgroundColor($r('app.color.start_window_background'))
   }
 }

@@ -144,6 +144,7 @@ export type { GroupLiveRoomRequest, GroupLiveRoomResultRoomsItem, GroupLiveRoomR
 export type { GroupInstructionListRequest, GroupInstructionListResultInstructionsItem, GroupInstructionListResult } from './api/v1/group/InstructionList';
 export type { GroupInviteRequest } from './api/v1/group/Invite';
 export type { GroupRemoveMemberRequest } from './api/v1/group/RemoveMember';
+export type { GroupEditAdminRequest } from './api/v1/group/EditAdmin';
 export type { GroupGagMemberRequest } from './api/v1/group/GagMember';
 export type { GroupCategoryResultCategoryItemSubItemsItem, GroupCategoryResultCategoryItem, GroupCategoryResult } from './api/v1/group/Category';
 export type { GroupRecommendListRequest, GroupRecommendListResultGroupsItem, GroupRecommendListResult } from './api/v1/group/RecommendList';

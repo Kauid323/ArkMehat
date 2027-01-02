@@ -22,10 +22,6 @@ export class BotInfo extends ProtoEndpoint<string, BotDetail> {
   }
 
   decodeProto(bytes: Uint8Array): BotDetail {
-    const data = decodeDetail(bytes);
-    return {
-      id: data.text(1), name: data.text(2), avatarUrl: data.text(4), introduction: data.text(6),
-      users: data.numberAt(9), creatorId: data.text(7), stopped: data.numberAt(11) !== 0
-    };
+    return decodeDetail<BotDetail>('BotDetailResponse', bytes);
   }
 }

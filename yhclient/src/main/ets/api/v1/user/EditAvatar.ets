@@ -1,7 +1,7 @@
+import { encode } from '../../../protocol/Codec';
 import { ProtoEndpoint } from '../../../network/ProtoEndpoint';
 import { AuthPolicy, HttpMethod } from '../../../network/RequestContext';
 import { decodeThinResponse } from '../../../protocol/msg/RecallMessageProto';
-import { ProtoWriter } from '../../../protocol/ProtoWriter';
 
 export interface UserEditAvatarRequest {
   avatarUrl: string;
@@ -13,9 +13,7 @@ export class EditAvatar extends ProtoEndpoint<UserEditAvatarRequest, void> {
   readonly auth: AuthPolicy = AuthPolicy.Required;
 
   encodeRequest(request: UserEditAvatarRequest): Uint8Array {
-    const writer = new ProtoWriter();
-    writer.writeString(2, request.avatarUrl);
-    return writer.toBytes();
+    return encode('UserEditAvatarRequest', request);
   }
 
   decodeProto(bytes: Uint8Array): void {

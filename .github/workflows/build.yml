@@ -35,6 +35,8 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           python3 scripts/check_build.py
+      - name: Compile Cangjie Protobuf and ArkTS bridge
+        run: bash scripts/build_cangjie.sh
       - name: Install OHPM dependencies
         run: ohpm install --all
       - name: Compile SDK and unsigned app

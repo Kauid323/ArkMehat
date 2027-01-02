@@ -12,12 +12,18 @@ struct Call {
     size_t length = 0;
     uint8_t *output = nullptr;
     size_t capacity = 0;
+    napi_value target = nullptr;
     bool failed = false;
     ~Call() { free(output); }
 };
 
 extern "C" {
 napi_value yhObject(Call *c) {
+    if (c->target) {
+        auto target = c->target;
+        c->target = nullptr;
+        return target;
+    }
     napi_value obj;
     return napi_create_object(c->env, &obj) == napi_ok ? obj : nullptr;
 }
@@ -132,11 +138,11 @@ static napi_value Fail(napi_env env, const char *message) {
 static napi_value Invoke(napi_env env, napi_callback_info info) {
     pthread_once(&once, LoadCodec);
     if (!encode || !decode) return Fail(env, "Cangjie runtime or libyhwire.so unavailable");
-    size_t argc = 2, n;
-    napi_value args[2];
+    size_t argc = 3, n;
+    napi_value args[3];
     void *mode;
     char name[96];
-    if (napi_get_cb_info(env, info, &argc, args, nullptr, &mode) != napi_ok || argc != 2 ||
+    if (napi_get_cb_info(env, info, &argc, args, nullptr, &mode) != napi_ok || argc < 2 ||
         napi_get_value_string_utf8(env, args[0], name, sizeof(name), &n) != napi_ok) return Fail(env, "Invalid schema");
     Call call{env};
     napi_value result, buffer;
@@ -146,6 +152,10 @@ static napi_value Invoke(napi_env env, napi_callback_info info) {
         size_t offset;
         if (napi_get_typedarray_info(env, args[1], &type, &call.length, &data, &buffer, &offset) != napi_ok ||
             type != napi_uint8_array || (call.length && !data)) return Fail(env, "Expected Uint8Array");
+        napi_valuetype targetType;
+        if (argc == 3 && napi_typeof(env, args[2], &targetType) == napi_ok && targetType == napi_object) {
+            call.target = args[2];
+        }
         call.input = static_cast<uint8_t *>(data);
         result = decode(&call, name, call.input, call.length);
         return result ? result : Fail(env, "Invalid Protobuf response");

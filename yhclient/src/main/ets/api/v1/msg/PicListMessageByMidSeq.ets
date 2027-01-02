@@ -1,8 +1,8 @@
+import { encode } from '../../../protocol/Codec';
 import { ProtoEndpoint } from '../../../network/ProtoEndpoint';
 import { AuthPolicy, HttpMethod } from '../../../network/RequestContext';
 import { mapMessages } from './ListMessage';
 import type { ListMessageResult } from './ListMessage';
-import { ProtoWriter } from '../../../protocol/ProtoWriter';
 
 export interface MsgPicListMessageByMidSeqRequest {
   imageId: number;
@@ -18,13 +18,7 @@ export class PicListMessageByMidSeq extends ProtoEndpoint<MsgPicListMessageByMid
   readonly auth: AuthPolicy = AuthPolicy.Required;
 
   encodeRequest(request: MsgPicListMessageByMidSeqRequest): Uint8Array {
-    const writer = new ProtoWriter();
-    writer.writeInt64(3, request.imageId);
-    writer.writeInt32(4, request.chatType);
-    writer.writeString(5, request.chatId);
-    writer.writeInt64(6, request.earlierQuantities);
-    writer.writeInt64(7, request.latestQuantities);
-    return writer.toBytes();
+    return encode('MsgPicListMessageByMidSeqRequest', request);
   }
 
   decodeProto(bytes: Uint8Array): ListMessageResult {

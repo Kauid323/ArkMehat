@@ -1,7 +1,7 @@
+import { encode } from '../../../protocol/Codec';
 import { ProtoEndpoint } from '../../../network/ProtoEndpoint';
 import { AuthPolicy, HttpMethod } from '../../../network/RequestContext';
 import { decodeThinResponse } from '../../../protocol/msg/RecallMessageProto';
-import { ProtoWriter } from '../../../protocol/ProtoWriter';
 
 export interface MsgButtonReportRequest {
   msgId: string;
@@ -17,13 +17,7 @@ export class ButtonReport extends ProtoEndpoint<MsgButtonReportRequest, void> {
   readonly auth: AuthPolicy = AuthPolicy.Required;
 
   encodeRequest(request: MsgButtonReportRequest): Uint8Array {
-    const writer = new ProtoWriter();
-    writer.writeString(2, request.msgId);
-    writer.writeInt32(3, request.chatType);
-    writer.writeString(4, request.chatId);
-    writer.writeString(5, request.senderId);
-    writer.writeString(6, request.value);
-    return writer.toBytes();
+    return encode('MsgButtonReportRequest', request);
   }
 
   decodeProto(bytes: Uint8Array): void {

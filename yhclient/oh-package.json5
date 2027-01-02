@@ -4,5 +4,7 @@
   "version": "0.1.0",
   "description": "Yunhu API client SDK for ArkMehat",
   "main": "src/main/ets/index.ets",
-  "dependencies": {}
+  "dependencies": {
+    "libyhproto.so": "file:./src/main/native/types/libyhproto"
+  }
 }

@@ -25,6 +25,10 @@ export interface GroupDetail {
   stopMemberUploadGroupFile: number;
 }
 
+interface GroupWire extends GroupDetail {
+  creator: string;
+}
+
 export class Info extends ProtoEndpoint<string, GroupDetail> {
   readonly path: string = '/v1/group/info';
   readonly method: HttpMethod = HttpMethod.POST;
@@ -35,23 +39,8 @@ export class Info extends ProtoEndpoint<string, GroupDetail> {
   }
 
   decodeProto(bytes: Uint8Array): GroupDetail {
-    const data = decodeDetail(bytes);
-    return {
-      id: data.text(1), name: data.text(2), avatarUrl: data.text(3), introduction: data.text(5),
-      members: data.numberAt(6), ownerId: data.text(23) || data.text(7),
-      category: data.text(11), nickname: data.text(28),
-      alwaysAgree: data.numberAt(8),
-      level: data.numberAt(9),
-      readHistory: data.numberAt(10),
-      categoryId: data.numberAt(12),
-      private: data.numberAt(13),
-      msgTypeLimit: data.text(22),
-      recommended: data.numberAt(24),
-      keyword: data.text(29),
-      hideMember: data.numberAt(30),
-      blockFriends: data.numberAt(31),
-      autoDeleteMessage: data.numberAt(32),
-      stopMemberUploadGroupFile: data.numberAt(33)
-    };
+    const data = decodeDetail<GroupWire>('GroupDetailResponse', bytes);
+    data.ownerId = data.ownerId || data.creator;
+    return data;
   }
 }

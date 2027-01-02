@@ -1,24 +1,7 @@
-import { ProtoReader } from '../ProtoReader';
-
+import { decode } from '../Codec';
 export class MsgInput {
   chatId: string = '';
   input: string = '';
-}
-
-function readMsgInput(bytes: Uint8Array): MsgInput {
-  const reader = new ProtoReader(bytes);
-  const value = new MsgInput();
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.fieldNumber === 1 && tag.wireType === 2) {
-      value.chatId = reader.readString();
-    } else if (tag.fieldNumber === 2 && tag.wireType === 2) {
-      value.input = reader.readString();
-    } else {
-      reader.skipField(tag.wireType);
-    }
-  }
-  return value;
 }
 
 export class LiveMessage {
@@ -28,30 +11,6 @@ export class LiveMessage {
   chatType: number = 0;
   typ: string = '';
   data: string = '';
-}
-
-function readLiveMessage(bytes: Uint8Array): LiveMessage {
-  const reader = new ProtoReader(bytes);
-  const value = new LiveMessage();
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.fieldNumber === 1 && tag.wireType === 2) {
-      value.roomId = reader.readString();
-    } else if (tag.fieldNumber === 2 && tag.wireType === 2) {
-      value.userId = reader.readString();
-    } else if (tag.fieldNumber === 3 && tag.wireType === 2) {
-      value.chatId = reader.readString();
-    } else if (tag.fieldNumber === 4 && tag.wireType === 0) {
-      value.chatType = reader.readInt32();
-    } else if (tag.fieldNumber === 5 && tag.wireType === 2) {
-      value.typ = reader.readString();
-    } else if (tag.fieldNumber === 6 && tag.wireType === 2) {
-      value.data = reader.readString();
-    } else {
-      reader.skipField(tag.wireType);
-    }
-  }
-  return value;
 }
 
 export class BotBoardMessage {
@@ -64,32 +23,6 @@ export class BotBoardMessage {
   botNickname: string = '';
 }
 
-function readBotBoardMessage(bytes: Uint8Array): BotBoardMessage {
-  const reader = new ProtoReader(bytes);
-  const value = new BotBoardMessage();
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.fieldNumber === 1 && tag.wireType === 2) {
-      value.botId = reader.readString();
-    } else if (tag.fieldNumber === 2 && tag.wireType === 2) {
-      value.chatId = reader.readString();
-    } else if (tag.fieldNumber === 3 && tag.wireType === 0) {
-      value.chatType = reader.readInt32();
-    } else if (tag.fieldNumber === 4 && tag.wireType === 2) {
-      value.content = reader.readString();
-    } else if (tag.fieldNumber === 5 && tag.wireType === 0) {
-      value.contentType = reader.readInt32();
-    } else if (tag.fieldNumber === 6 && tag.wireType === 0) {
-      value.sendTime = reader.readInt64();
-    } else if (tag.fieldNumber === 7 && tag.wireType === 2) {
-      value.botNickname = reader.readString();
-    } else {
-      reader.skipField(tag.wireType);
-    }
-  }
-  return value;
-}
-
 export class FileSend {
   userId: string = '';
   chatId: string = '';
@@ -100,54 +33,10 @@ export class FileSend {
   sessionId: string = '';
 }
 
-function readFileSend(bytes: Uint8Array): FileSend {
-  const reader = new ProtoReader(bytes);
-  const value = new FileSend();
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.fieldNumber === 1 && tag.wireType === 2) {
-      value.userId = reader.readString();
-    } else if (tag.fieldNumber === 2 && tag.wireType === 2) {
-      value.chatId = reader.readString();
-    } else if (tag.fieldNumber === 3 && tag.wireType === 0) {
-      value.chatType = reader.readInt32();
-    } else if (tag.fieldNumber === 4 && tag.wireType === 2) {
-      value.typ = reader.readString();
-    } else if (tag.fieldNumber === 5 && tag.wireType === 2) {
-      value.data = reader.readString();
-    } else if (tag.fieldNumber === 6 && tag.wireType === 2) {
-      value.sendDid = reader.readString();
-    } else if (tag.fieldNumber === 7 && tag.wireType === 2) {
-      value.sessionId = reader.readString();
-    } else {
-      reader.skipField(tag.wireType);
-    }
-  }
-  return value;
-}
-
 export class RiskWarningMessage {
   chatId: string = '';
   chatType: number = 0;
   content: string = '';
-}
-
-function readRiskWarningMessage(bytes: Uint8Array): RiskWarningMessage {
-  const reader = new ProtoReader(bytes);
-  const value = new RiskWarningMessage();
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.fieldNumber === 1 && tag.wireType === 2) {
-      value.chatId = reader.readString();
-    } else if (tag.fieldNumber === 2 && tag.wireType === 0) {
-      value.chatType = reader.readInt32();
-    } else if (tag.fieldNumber === 3 && tag.wireType === 2) {
-      value.content = reader.readString();
-    } else {
-      reader.skipField(tag.wireType);
-    }
-  }
-  return value;
 }
 
 export class LiveInviteMessage {
@@ -161,59 +50,11 @@ export class LiveInviteMessage {
   nickname: string = '';
 }
 
-function readLiveInviteMessage(bytes: Uint8Array): LiveInviteMessage {
-  const reader = new ProtoReader(bytes);
-  const value = new LiveInviteMessage();
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.fieldNumber === 1 && tag.wireType === 2) {
-      value.roomId = reader.readString();
-    } else if (tag.fieldNumber === 2 && tag.wireType === 2) {
-      value.userId = reader.readString();
-    } else if (tag.fieldNumber === 3 && tag.wireType === 2) {
-      value.chatId = reader.readString();
-    } else if (tag.fieldNumber === 4 && tag.wireType === 0) {
-      value.chatType = reader.readInt32();
-    } else if (tag.fieldNumber === 5 && tag.wireType === 2) {
-      value.typ = reader.readString();
-    } else if (tag.fieldNumber === 6 && tag.wireType === 2) {
-      value.token = reader.readString();
-    } else if (tag.fieldNumber === 7 && tag.wireType === 2) {
-      value.avatarUrl = reader.readString();
-    } else if (tag.fieldNumber === 8 && tag.wireType === 2) {
-      value.nickname = reader.readString();
-    } else {
-      reader.skipField(tag.wireType);
-    }
-  }
-  return value;
-}
-
 export class CommonMessage {
   userId: string = '';
   otherId: string = '';
   info: string = '';
   typ: string = '';
-}
-
-function readCommonMessage(bytes: Uint8Array): CommonMessage {
-  const reader = new ProtoReader(bytes);
-  const value = new CommonMessage();
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.fieldNumber === 1 && tag.wireType === 2) {
-      value.userId = reader.readString();
-    } else if (tag.fieldNumber === 2 && tag.wireType === 2) {
-      value.otherId = reader.readString();
-    } else if (tag.fieldNumber === 3 && tag.wireType === 2) {
-      value.info = reader.readString();
-    } else if (tag.fieldNumber === 4 && tag.wireType === 2) {
-      value.typ = reader.readString();
-    } else {
-      reader.skipField(tag.wireType);
-    }
-  }
-  return value;
 }
 
 export class UpdateChatName {
@@ -222,66 +63,30 @@ export class UpdateChatName {
   name: string = '';
 }
 
-function readUpdateChatName(bytes: Uint8Array): UpdateChatName {
-  const reader = new ProtoReader(bytes);
-  const value = new UpdateChatName();
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.fieldNumber === 1 && tag.wireType === 2) {
-      value.chatId = reader.readString();
-    } else if (tag.fieldNumber === 2 && tag.wireType === 0) {
-      value.chatType = reader.readInt32();
-    } else if (tag.fieldNumber === 3 && tag.wireType === 2) {
-      value.name = reader.readString();
-    } else {
-      reader.skipField(tag.wireType);
-    }
-  }
-  return value;
-}
-
 export class UpdateChatAvatar {
   chatId: string = '';
   chatType: number = 0;
   avatarUrl: string = '';
 }
 
-function readUpdateChatAvatar(bytes: Uint8Array): UpdateChatAvatar {
-  const reader = new ProtoReader(bytes);
-  const value = new UpdateChatAvatar();
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.fieldNumber === 1 && tag.wireType === 2) {
-      value.chatId = reader.readString();
-    } else if (tag.fieldNumber === 2 && tag.wireType === 0) {
-      value.chatType = reader.readInt32();
-    } else if (tag.fieldNumber === 3 && tag.wireType === 2) {
-      value.avatarUrl = reader.readString();
-    } else {
-      reader.skipField(tag.wireType);
-    }
-  }
-  return value;
-}
-
 export type LivePayload = MsgInput | LiveMessage | BotBoardMessage | FileSend | RiskWarningMessage | LiveInviteMessage | CommonMessage | UpdateChatName | UpdateChatAvatar;
 
 export function readLivePayload(command: string, bytes: Uint8Array): LivePayload | undefined {
   if (command.startsWith('live_')) {
-    return readLiveMessage(bytes);
+    return decode<LiveMessage>('LiveMessage', bytes, new LiveMessage());
   }
   switch (command) {
     case 'draft_input':
-      return readMsgInput(bytes);
+      return decode<MsgInput>('MsgInput', bytes, new MsgInput());
     case 'bot_board_message':
     case 'bot_board_message_dismiss':
-      return readBotBoardMessage(bytes);
+      return decode<BotBoardMessage>('BotBoardMessage', bytes, new BotBoardMessage());
     case 'file_send_message':
-      return readFileSend(bytes);
+      return decode<FileSend>('FileSend', bytes, new FileSend());
     case 'risk_warning':
-      return readRiskWarningMessage(bytes);
+      return decode<RiskWarningMessage>('RiskWarningMessage', bytes, new RiskWarningMessage());
     case 'group_live_invite_add':
-      return readLiveInviteMessage(bytes);
+      return decode<LiveInviteMessage>('LiveInviteMessage', bytes, new LiveInviteMessage());
     case 'new':
     case 'bye':
     case 'offer':
@@ -289,11 +94,11 @@ export function readLivePayload(command: string, bytes: Uint8Array): LivePayload
     case 'candidate':
     case 'leave':
     case 'keepalive':
-      return readCommonMessage(bytes);
+      return decode<CommonMessage>('CommonMessage', bytes, new CommonMessage());
     case 'updateChatName':
-      return readUpdateChatName(bytes);
+      return decode<UpdateChatName>('UpdateChatName', bytes, new UpdateChatName());
     case 'updateChatAvatar':
-      return readUpdateChatAvatar(bytes);
+      return decode<UpdateChatAvatar>('UpdateChatAvatar', bytes, new UpdateChatAvatar());
     default:
       return undefined;
   }

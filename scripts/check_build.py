@@ -25,11 +25,20 @@ def check_package_member(name, data):
     check(name, data)
 
 
+def check_native(names):
+    required = {'libyhproto.so', 'libyhwire.so', 'libcangjie-runtime.so',
+                'libcangjie-std-core.so', 'libboundscheck.so'}
+    found = {name.split('/')[-1] for name in names if 'libs/arm64-v8a/' in name}
+    if required - found:
+        raise SystemExit(f'Missing ARM64 libraries: {sorted(required - found)}')
+
+
 def check_har(path):
     with tarfile.open(path) as archive:
         files = [item for item in archive if item.isfile()]
         if not any(item.name.endswith('/oh-package.json5') for item in files):
             raise SystemExit('Missing HAR package manifest')
+        check_native(item.name for item in files)
         for item in files:
             check_package_member(item.name, archive.extractfile(item).read())
     print(f'{path}: {len(files)} files')
@@ -37,6 +46,7 @@ def check_har(path):
 
 def check_hap(path):
     with zipfile.ZipFile(path) as archive:
+        check_native(archive.namelist())
         for name in archive.namelist():
             check_package_member(name, archive.read(name))
         app = json.loads(archive.read('module.json'))['app']

@@ -1,8 +1,7 @@
+import { decode } from '../Codec';
 import { CommonMessage, MsgInput, readLivePayload } from './LivePayload';
 import type { LivePayload } from './LivePayload';
 import { util } from '@kit.ArkTS';
-import { decodeUtf8 } from '../Utf8';
-import { ProtoReader } from '../ProtoReader';
 import { decodePush } from '../msg/MessageListProto';
 import type { MessageProto } from '../msg/MessageListProto';
 
@@ -54,54 +53,31 @@ export class SocketPacket {
   message?: MessageProto;
 }
 
-// Both WSHeader.cmd and google.protobuf.Any.value are length-delimited field 2.
-function secondField(bytes: Uint8Array): Uint8Array {
-  const reader = new ProtoReader(bytes);
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.fieldNumber === 2 && tag.wireType === 2) {
-      return reader.readBytes();
-    }
-    reader.skipField(tag.wireType);
-  }
-  return new Uint8Array(0);
+interface SocketMeta {
+  command: string;
 }
 
-function decodeStream(bytes: Uint8Array, packet: SocketPacket): void {
-  const reader = new ProtoReader(bytes);
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.wireType === 2 && tag.fieldNumber === 1) {
-      packet.msgId = reader.readString();
-    } else if (tag.wireType === 2 && tag.fieldNumber === 3) {
-      packet.chatId = reader.readString();
-    } else if (tag.wireType === 2 && tag.fieldNumber === 2) {
-      packet.recvId = reader.readString();
-    } else if (tag.wireType === 2 && tag.fieldNumber === 4) {
-      packet.delta = reader.readString();
-    } else {
-      reader.skipField(tag.wireType);
-    }
-  }
+interface SocketBody {
+  payload: Uint8Array;
+}
+
+interface SocketEnvelope {
+  meta?: SocketMeta;
+  body?: SocketBody;
 }
 
 export function decodeSocket(bytes: Uint8Array): SocketPacket {
   const packet = new SocketPacket();
-  const reader = new ProtoReader(bytes);
-  let payload: Uint8Array = new Uint8Array(0);
-  while (!reader.isEnd()) {
-    const tag = reader.readTag();
-    if (tag.wireType === 2 && tag.fieldNumber === 1) {
-      packet.command = decodeUtf8(secondField(reader.readBytes()));
-    } else if (tag.wireType === 2 && tag.fieldNumber === 2) {
-      payload = secondField(reader.readBytes());
-    } else {
-      reader.skipField(tag.wireType);
-    }
-  }
+  const envelope = decode<SocketEnvelope>('Envelope', bytes);
+  packet.command = envelope.meta?.command ?? '';
+  const payload = envelope.body?.payload ?? new Uint8Array(0);
   switch (packet.command) {
     case 'stream_message':
-      decodeStream(payload, packet);
+      const stream = decode<SocketPacket>('Stream', payload);
+      packet.msgId = stream.msgId;
+      packet.recvId = stream.recvId;
+      packet.chatId = stream.chatId;
+      packet.delta = stream.delta;
       break;
     case 'push_message':
     case 'edit_message':

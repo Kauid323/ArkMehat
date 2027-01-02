@@ -1,4 +1,4 @@
-import { SegmentButton, SegmentButtonOptions, SegmentButtonItemTuple, SegmentButtonTextItem } from '@kit.ArkUI';
+import { SegmentButton, SegmentButtonOptions, ItemRestriction, SegmentButtonTextItem } from '@kit.ArkUI';
 
 // SegmentButton uses V1 @ObjectLink and @Link. Keep the binding inside this adapter.
 @Component
@@ -11,7 +11,7 @@ export struct SegmentBar {
 
   aboutToAppear(): void {
     const items = this.labels.map((label: string): SegmentButtonTextItem => ({ text: label }));
-    this.options = SegmentButtonOptions.tab({ buttons: items as SegmentButtonItemTuple });
+    this.options = SegmentButtonOptions.tab({ buttons: items as ItemRestriction<SegmentButtonTextItem> });
     this.syncSelection();
   }
 

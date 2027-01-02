@@ -41,6 +41,8 @@ export struct ChatPage {
   @Require @Param model: ChatViewModel;
   @Local preview: boolean = false;
   @Local videoUrl: string = '';
+  private videoPoster: string = '';
+  private forwardVideo?: ChatMessage;
   @Local previewKey: string = '';
   @Local stickerGallery?: ViewerPhoto[];
   @Event onDetail: (target: DetailTarget) => void = () => {};
@@ -173,11 +175,16 @@ export struct ChatPage {
     }
   }
 
-  private showVideo(url: string): void {
+  private showVideo(url: string, poster: string, item: ChatMessage, canForward: boolean): void {
     this.getUIContext().getFocusController().clearFocus();
     this.setDrawer(false);
-    this.videoUrl = url;
-    this.preview = true;
+    this.previewKey = messageKey(item);
+    this.videoPoster = poster;
+    this.forwardVideo = canForward ? item : undefined;
+    Motion.expand(this.getUIContext(), () => {
+      this.videoUrl = url;
+      this.preview = true;
+    });
   }
 
   private showImage(key: string, pack?: StickerPack): void {
@@ -196,12 +203,11 @@ export struct ChatPage {
   }
 
   private closePreview(): void {
-    if (this.videoUrl) {
+    Motion.expand(this.getUIContext(), () => {
       this.preview = false;
       this.videoUrl = '';
-    } else {
-      Motion.expand(this.getUIContext(), () => { this.preview = false; });
-    }
+    });
+    this.forwardVideo = undefined;
     if (this.mounted && this.visible) {
       this.updatePosition();
     }
@@ -413,7 +419,9 @@ export struct ChatPage {
         onAction: (action: string, item: ChatMessage) => { this.messageAction(action, item); },
         pending: this.model.store.pendingMessage?.row.msgId === row.item.msgId ? this.model.store.pendingMessage : undefined,
         failed: !!this.model.store.sendError && row.item.msgId === this.model.store.outgoingId,
-        onVideo: (url: string) => { this.showVideo(url); },
+        onVideo: (url: string, poster: string, item: ChatMessage, canForward: boolean) => {
+          this.showVideo(url, poster, item, canForward);
+        },
         showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.showImage(messageKey(item)); },
         onSender: (item: ChatMessage) => {
           this.onDetail({ id: item.senderId, type: item.senderType, name: item.nickname, avatarUrl: item.avatarUrl });
@@ -930,7 +938,15 @@ export struct ChatPage {
           }.width('100%').layoutWeight(1)
         }.width('100%').height(LayoutPolicy.matchParent)
         if (this.videoUrl) {
-          VideoViewer({ url: this.videoUrl, onClose: () => { this.closePreview(); } })
+          VideoViewer({ url: this.videoUrl, videoKey: this.previewKey, poster: this.videoPoster,
+            canForward: !!this.forwardVideo, onClose: () => { this.closePreview(); },
+            onForward: () => {
+              const item = this.forwardVideo;
+              if (item && !this.model.working) {
+                this.closePreview();
+                this.showPanel('forward', item);
+              }
+            } })
         } else if (this.preview) {
           ImageViewer({ store: this.model.store, initialKey: this.previewKey, gallery: this.stickerGallery,
             canSend: this.model.canSendSticker, onSend: (item: Sticker) => {

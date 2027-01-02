@@ -85,7 +85,7 @@ export struct MessageRow {
   @Param pending: PendingMessage | undefined = undefined;
   @Event onAction: (action: string, item: ChatMessage) => void = () => {};
   @Param failed: boolean = false;
-  @Event onVideo: (url: string) => void = () => {};
+  @Event onVideo: (url: string, poster: string, item: ChatMessage, canForward: boolean) => void = () => {};
   @Event onImage: (item: ChatMessage) => void = () => {};
   @Event onSender: (item: ChatMessage) => void = () => {};
 
@@ -162,7 +162,8 @@ export struct MessageRow {
       }
     }.width(180).aspectRatio(this.item.imageHeight && this.item.imageWidth && this.item.imageHeight > this.item.imageWidth ? 0.75 : 1.5)
     .backgroundColor('#20242C').borderRadius(Motion.field).clip(true).accessibilityText('播放视频')
-    .onClick(() => { this.onVideo(this.videoUrl); })
+    .geometryTransition('video:' + messageKey(this.item), { follow: true }).transition(TransitionEffect.OPACITY)
+    .onClick(() => { this.onVideo(this.videoUrl, this.poster, this.item, !!this.item.msgId && !this.pending && !this.failed); })
     .bindContextMenu(this.messageMenu(), ResponseType.LongPress)
   }
   @Computed

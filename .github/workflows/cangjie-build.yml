@@ -44,8 +44,14 @@ jobs:
           cjpm --version
           native="$OHOS_SDK_HOME/native"
           export PATH="$native/llvm/bin:$PATH"
+          # cjc passes bare startup object names to ld.lld, which ignores -L for these inputs.
+          libdir="$native/sysroot/usr/lib/aarch64-linux-ohos"
+          for obj in crti.o crtn.o; do
+            test -f "$libdir/$obj"
+            ln -s "$libdir/$obj" "$obj"
+          done
           cjc --target=aarch64-linux-ohos --sysroot="$native/sysroot" \
-            -B "$native/llvm/bin" -L "$native/sysroot/usr/lib/aarch64-linux-ohos" \
+            -B "$native/llvm/bin" -L "$libdir" \
             -O2 --output-type=dylib scripts/cangjie/varint.cj -o libvarint.so
           llvm-readelf -h -d libvarint.so | tee elf.txt
           grep -Eq 'Machine:.*AArch64' elf.txt

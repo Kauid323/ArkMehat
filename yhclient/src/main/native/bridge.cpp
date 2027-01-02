@@ -1,5 +1,4 @@
 #include <napi/native_api.h>
-#include <napi/native_node_api.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>

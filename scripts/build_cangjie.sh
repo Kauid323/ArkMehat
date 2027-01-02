@@ -22,13 +22,14 @@ for obj in crti.o crtn.o; do
 done
 clang++ --target=aarch64-linux-ohos --sysroot="$native/sysroot" -std=c++17 -O2 -fPIC -shared \
   -fno-exceptions -fno-rtti -nostdlib++ -I"$root/yhclient/src/main/native/runtime" "$root/yhclient/src/main/native/bridge.cpp" \
-  -Wl,-soname,libyhproto.so,-z,defs -L"$runtime" -lcangjie-runtime -lace_napi.z -o libyhproto.so
+  -Wl,-soname,libyhproto.so,-z,defs -ldl -lace_napi.z -o libyhproto.so
 cjc --target=aarch64-linux-ohos --sysroot="$native/sysroot" -B "$native/llvm/bin" \
   -L "$libdir" -L "$work" -lyhproto -O2 --output-type=dylib \
   "$root"/yhclient/src/main/cangjie/*.cj -o libyhwire.so
 for lib in libcangjie-runtime.so libcangjie-std-core.so libboundscheck.so; do
   cp "$runtime/$lib" .
 done
+source "$root/scripts/build_cj_libcxx.sh"
 llvm-nm -D --defined-only libyhwire.so > symbols
 for method in yhEncode yhDecode; do grep -w "$method" symbols; done
 for lib in *.so; do

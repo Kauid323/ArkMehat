@@ -27,7 +27,7 @@ def check_package_member(name, data):
 
 def check_native(names):
     required = {'libyhproto.so', 'libyhwire.so', 'libcangjie-runtime.so',
-                'libcangjie-std-core.so', 'libboundscheck.so'}
+                'libcangjie-std-core.so', 'libboundscheck.so', 'libc++.so', 'libc++_shared.so'}
     found = {name.split('/')[-1] for name in names if 'libs/arm64-v8a/' in name}
     if required - found:
         raise SystemExit(f'Missing ARM64 libraries: {sorted(required - found)}')

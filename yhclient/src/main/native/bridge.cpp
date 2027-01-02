@@ -1,5 +1,7 @@
 #include <napi/native_api.h>
 #include <pthread.h>
+#include <dlfcn.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "Cangjie.h"
@@ -120,12 +122,39 @@ static Encode encode;
 static Decode decode;
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 
+// Register N-API before opening the CJ dependency tree. Keep the runtime
+// loaded for the process lifetime and preserve the loader's first failure.
+static char loadError[512];
 static void LoadCodec() {
+    void *runtime = dlopen("libcangjie-runtime.so", RTLD_NOW | RTLD_LOCAL);
+    if (!runtime) {
+        const char *detail = dlerror();
+        snprintf(loadError, sizeof(loadError), "libcangjie-runtime.so: %s", detail ? detail : "dlopen failed");
+        return;
+    }
+    auto init = reinterpret_cast<decltype(&InitCJRuntime)>(dlsym(runtime, "InitCJRuntime"));
+    auto load = reinterpret_cast<decltype(&LoadCJLibraryWithInit)>(dlsym(runtime, "LoadCJLibraryWithInit"));
+    auto find = reinterpret_cast<decltype(&FindCJSymbol)>(dlsym(runtime, "FindCJSymbol"));
+    if (!init || !load || !find) {
+        snprintf(loadError, sizeof(loadError), "Missing Cangjie runtime API");
+        return;
+    }
     RuntimeParam param{};
+    int status = init(&param);
+    if (status != E_OK) {
+        snprintf(loadError, sizeof(loadError), "InitCJRuntime: %d", status);
+        return;
+    }
     const char *lib = "libyhwire.so";
-    if (InitCJRuntime(&param) != E_OK || LoadCJLibraryWithInit(lib) != E_OK) return;
-    encode = reinterpret_cast<Encode>(FindCJSymbol(lib, "yhEncode"));
-    decode = reinterpret_cast<Decode>(FindCJSymbol(lib, "yhDecode"));
+    status = load(lib);
+    if (status != E_OK) {
+        const char *detail = dlerror();
+        snprintf(loadError, sizeof(loadError), "libyhwire.so: %d %s", status, detail ? detail : "");
+        return;
+    }
+    encode = reinterpret_cast<Encode>(find(lib, "yhEncode"));
+    decode = reinterpret_cast<Decode>(find(lib, "yhDecode"));
+    if (!encode || !decode) snprintf(loadError, sizeof(loadError), "Missing yhEncode/yhDecode");
 }
 
 static napi_value Fail(napi_env env, const char *message) {
@@ -137,7 +166,7 @@ static napi_value Fail(napi_env env, const char *message) {
 
 static napi_value Invoke(napi_env env, napi_callback_info info) {
     pthread_once(&once, LoadCodec);
-    if (!encode || !decode) return Fail(env, "Cangjie runtime or libyhwire.so unavailable");
+    if (!encode || !decode) return Fail(env, loadError);
     size_t argc = 3, n;
     napi_value args[3];
     void *mode;

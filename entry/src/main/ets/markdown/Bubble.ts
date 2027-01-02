@@ -98,7 +98,7 @@ class Bubble {
           break;
         }
         case 'paragraph': case 'text':
-          if (t.tokens) this.render(t.tokens, style, false, indent);
+          if ('tokens' in t && t.tokens) this.render(t.tokens, style, false, indent);
           else this.add(unescapeText(t.text), style);
           break;
         case 'escape': this.add(unescapeText(t.text), style); break;

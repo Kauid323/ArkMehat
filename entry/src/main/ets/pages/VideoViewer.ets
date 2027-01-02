@@ -317,10 +317,7 @@ export struct VideoViewer {
         Row({ space: 10 }) {
           Button({ type: ButtonType.Circle }) {
             if (this.state === 'playing') {
-              Row({ space: 5 }) {
-                Rect().width(5).height(20).radius(1.5).fill(Color.White)
-                Rect().width(5).height(20).radius(1.5).fill(Color.White)
-              }
+              SymbolGlyph($r('sys.symbol.pause_fill')).fontSize(22).fontColor([Color.White])
             } else {
               SymbolGlyph($r('sys.symbol.play_fill')).fontSize(22).fontColor([Color.White])
             }

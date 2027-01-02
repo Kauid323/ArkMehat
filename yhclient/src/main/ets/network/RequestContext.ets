@@ -54,6 +54,7 @@ export class CancelToken {
 
 export interface ResponseDecoder<T> {
   decode(bytes: Uint8Array): T;
+  decodeBatch?(bytes: Uint8Array): Promise<T>;
 }
 
 export class RequestContext {

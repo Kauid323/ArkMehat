@@ -1,7 +1,5 @@
-import { ProtoEndpoint } from '../../../network/ProtoEndpoint';
 import { AuthPolicy, HttpMethod } from '../../../network/RequestContext';
-import { mapMessages } from './ListMessage';
-import type { ListMessageResult } from './ListMessage';
+import { MessageEndpoint } from './ListMessage';
 import { encodeBySeq } from '../../../protocol/msg/MessageListProto';
 
 export interface MsgListMessageBySeqRequest {
@@ -14,7 +12,7 @@ export interface MsgListMessageBySeqRequest {
   msgId?: string;
 }
 
-export class ListMessageBySeq extends ProtoEndpoint<MsgListMessageBySeqRequest, ListMessageResult> {
+export class ListMessageBySeq extends MessageEndpoint<MsgListMessageBySeqRequest> {
   readonly path: string = '/v1/msg/list-message-by-seq';
   readonly method: HttpMethod = HttpMethod.POST;
   readonly auth: AuthPolicy = AuthPolicy.Required;
@@ -22,9 +20,5 @@ export class ListMessageBySeq extends ProtoEndpoint<MsgListMessageBySeqRequest, 
   encodeRequest(request: MsgListMessageBySeqRequest): Uint8Array {
     return encodeBySeq(request.chatType, request.chatId, request.size, request.sequence,
       request.beforeSize, request.afterSize, request.msgId);
-  }
-
-  decodeProto(bytes: Uint8Array): ListMessageResult {
-    return mapMessages(bytes);
   }
 }

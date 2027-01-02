@@ -24,71 +24,60 @@ class Writer {
         pos++
     }
 
-    func writeField(f: Field, value: Int64): Unit {
-        if (f.kind < TEXT) {
-            let number = unsafe { yhNumber(ctx, value, f.kind == FLAG) }
-            if (number == Int64.Min || (f.kind == I32 && (number < -2147483648 || number > 4294967295))) {
-                throw Exception("Invalid integer")
-            }
-            varint(UInt64(f.number * 8))
-            varint(UInt64(number))
-            return
-        }
-        varint(UInt64(f.number * 8 + 2))
-        if (let Some(child) <- f.child) {
-            // Most children fit in one byte of length. Only move a larger child once.
-            let prefix = pos
-            pos++
-            message(child, value)
-            let size = pos - prefix - 1
-            var width: Int64 = 1
-            var remaining = size
-            while (remaining >= 128) {
-                remaining = remaining >> 7
-                width++
-            }
-            if (width > 1) {
-                reserve(width - 1)
-                unsafe { yhShift(ctx, prefix + 1, size, width - 1) }
-            }
-            pos = prefix
-            varint(UInt64(size))
-            pos += size
-        } else {
-            let size = unsafe { yhText(ctx, value, 0, -1) }
-            if (size < 0) { throw Exception("Invalid text") }
-            varint(UInt64(size))
-            reserve(size + 1)
-            let written = unsafe { yhText(ctx, value, pos, size) }
-            if (written != size) { throw Exception("Invalid UTF-8") }
-            pos += size
-        }
+    func fieldI32(tag: UInt64, value: Int64): Unit {
+        let number = unsafe { yhNumber(ctx, value, false) }
+        if (number < -2147483648 || number > 4294967295) { throw Exception("Invalid int32") }
+        varint(tag)
+        varint(UInt64(number))
     }
 
-    func message(schema: Schema, obj: Int64): Unit {
-        for (f in schema.fields) {
-            let value = unsafe { yhGet(ctx, obj, f.key) }
-            if (value == 0) { continue }
-            if (f.repeated) {
-                let count = unsafe { yhCount(ctx, value) }
-                if (count < 0) { throw Exception("Invalid repeated field") }
-                for (i in 0..count) {
-                    let item = unsafe { yhAt(ctx, value, i) }
-                    if (item == 0) { throw Exception("Missing item") }
-                    writeField(f, item)
-                }
-            } else {
-                writeField(f, value)
-            }
+    func fieldI64(tag: UInt64, value: Int64): Unit {
+        let number = unsafe { yhNumber(ctx, value, false) }
+        if (number == Int64.Min) { throw Exception("Invalid integer") }
+        varint(tag)
+        varint(UInt64(number))
+    }
+
+    func fieldFLAG(tag: UInt64, value: Int64): Unit {
+        let number = unsafe { yhNumber(ctx, value, true) }
+        if (number == Int64.Min) { throw Exception("Invalid flag") }
+        varint(tag)
+        varint(UInt64(number))
+    }
+
+    func fieldTEXT(tag: UInt64, value: Int64): Unit {
+        varint(tag)
+        let size = unsafe { yhText(ctx, value, 0, -1) }
+        if (size < 0) { throw Exception("Invalid text") }
+        varint(UInt64(size))
+        reserve(size + 1)
+        let written = unsafe { yhText(ctx, value, pos, size) }
+        if (written != size) { throw Exception("Invalid UTF-8") }
+        pos += size
+    }
+
+    func finishChild(prefix: Int64): Unit {
+        let size = pos - prefix - 1
+        var width: Int64 = 1
+        var remaining = size
+        while (remaining >= 128) {
+            remaining = remaining >> 7
+            width++
         }
+        if (width > 1) {
+            reserve(width - 1)
+            unsafe { yhShift(ctx, prefix + 1, size, width - 1) }
+        }
+        pos = prefix
+        varint(UInt64(size))
+        pos += size
     }
 }
-
 @C
 public func yhEncode(ctx: Int64, name: CString, obj: Int64): Int64 {
     try {
         let writer = Writer(ctx)
-        writer.message(lookup(name.toString()), obj)
+        writeRoot(writer, name.toString(), obj)
         return writer.pos
     } catch (_: Exception) {
         return -1

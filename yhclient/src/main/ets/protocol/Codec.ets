@@ -3,6 +3,12 @@ import { ApiError, ApiErrorKind } from '../network/ApiError';
 import { checkResponseHeader } from './ResponseHeader';
 import type { ResponseHeaderData } from './ResponseHeader';
 
+import { HostConfig } from '../network/HostConfig';
+
+function resolveImage(url: string, name: string): string {
+  return HostConfig.messageImageUrl(url) || HostConfig.messageImageUrl(name);
+}
+
 interface Envelope {
   header?: ResponseHeaderData;
 }
@@ -21,7 +27,7 @@ export function encode(name: string, value: Object): Uint8Array {
 export function decode<T>(name: string, bytes: Uint8Array, target?: Object): T {
   requireCodec(ApiErrorKind.Decode);
   try {
-    return nativeProto.decode(name, bytes, target) as T;
+    return nativeProto.decode(name, bytes, target, resolveImage) as T;
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     throw new ApiError(ApiErrorKind.Decode, `响应解码失败（${name}）：${detail}`);

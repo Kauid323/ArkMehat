@@ -1,0 +1,713 @@
+Stream
+  1 msgId TEXT
+  2 recvId TEXT
+  3 chatId TEXT
+  4 delta TEXT
+
+MsgInput
+  1 chatId TEXT
+  2 input TEXT
+
+LiveMessage
+  1 roomId TEXT
+  2 userId TEXT
+  3 chatId TEXT
+  4 chatType I32
+  5 typ TEXT
+  6 data TEXT
+
+BotBoardMessage
+  1 botId TEXT
+  2 chatId TEXT
+  3 chatType I32
+  4 content TEXT
+  5 contentType I32
+  6 sendTime I64
+  7 botNickname TEXT
+
+FileSend
+  1 userId TEXT
+  2 chatId TEXT
+  3 chatType I32
+  4 typ TEXT
+  5 data TEXT
+  6 sendDid TEXT
+  7 sessionId TEXT
+
+RiskWarningMessage
+  1 chatId TEXT
+  2 chatType I32
+  3 content TEXT
+
+LiveInviteMessage
+  1 roomId TEXT
+  2 userId TEXT
+  3 chatId TEXT
+  4 chatType I32
+  5 typ TEXT
+  6 token TEXT
+  7 avatarUrl TEXT
+  8 nickname TEXT
+
+CommonMessage
+  1 userId TEXT
+  2 otherId TEXT
+  3 info TEXT
+  4 typ TEXT
+
+UpdateChatName
+  1 chatId TEXT
+  2 chatType I32
+  3 name TEXT
+
+UpdateChatAvatar
+  1 chatId TEXT
+  2 chatType I32
+  3 avatarUrl TEXT
+
+Header
+  2 code I32
+  3 message TEXT
+
+Profile
+  1 userId TEXT
+  2 nickname TEXT
+  4 avatarUrl TEXT
+  6 phone TEXT
+  7 email TEXT
+  9 vip I32
+
+ProfileResponse
+  1 header Header
+  2 user Profile
+
+Conversation
+  1 chatId TEXT
+  2 chatType I32
+  3 conversationName TEXT
+  4 content TEXT
+  6 unreadCount I64
+  7 isAt FLAG
+  9 avatarUrl TEXT
+  10 updateTime I64
+  11 noNotify FLAG
+  12 msgTime I64
+  13 isVip FLAG
+  15 chatName TEXT
+  16 certificationLevel I64
+
+Conversations
+  1 header Header
+  2 conversations Conversation*
+  3 total I64
+  4 hash TEXT
+
+Sequence
+  1 header Header
+  2 sequence I64
+
+Content
+  1 text TEXT?
+  2 buttons TEXT?
+  3 imageUrl TEXT?
+  4 fileName TEXT?
+  5 fileUrl TEXT?
+  6 at TEXT*?
+  7 formJson TEXT?
+  8 parent TEXT?
+  9 imageName TEXT?
+  10 postId TEXT?
+  11 postTitle TEXT?
+  12 postContent TEXT?
+  13 postContentType TEXT?
+  14 postImageUrl TEXT*?
+  15 expressionId TEXT?
+  16 parentImgUrl TEXT?
+  17 parentImgName TEXT?
+  18 fileSize I64?
+  19 videoUrl TEXT?
+  20 videoDuration I64?
+  21 audioUrl TEXT?
+  22 audioDuration I64?
+  23 parentVideoUrl TEXT?
+  24 parentVideoDuration I64?
+  25 stickerId I64?
+  26 stickerPackId I64?
+  27 liveJoinToken TEXT?
+  28 liveInviteUserIds TEXT*?
+  29 liveType TEXT?
+  30 liveDuration I64?
+  31 liveStatus I64?
+  32 liveStatusText TEXT?
+  33 imageWidth I64?
+  34 imageHeight I64?
+  35 menu TEXT?
+  36 llmParams TEXT?
+  37 tip TEXT?
+
+Thin
+  1 header Header
+
+MessageTagGroup
+  1 id I64
+  2 groupId TEXT
+  3 tag TEXT
+  4 color TEXT
+
+MessageSender
+  1 senderId TEXT
+  2 senderType I32
+  3 senderNickname TEXT
+  4 senderAvatarUrl TEXT
+  5 isVip I64
+  6 tags TEXT*
+  7 tagGroups MessageTagGroup*
+
+MessageInstruction
+  1 id I64
+  2 name TEXT
+  3 desc TEXT
+  4 instructionType I32
+
+MessageFileDownloadRecord
+  1 deviceId TEXT
+  2 downloadPath TEXT
+  3 createTime I64
+
+Message
+  1 msgId TEXT
+  2 sender MessageSender
+  3 position TEXT
+  4 contentType I32
+  5 content Content
+  6 sendTime I64
+  7 instructionInfo MessageInstruction
+  8 recallTime I64
+  9 parentId TEXT?
+  10 sequence I64
+  11 updateTime I64
+  12 editTime I64
+  13 fileDownloadRecord MessageFileDownloadRecord
+
+Messages
+  1 header Header
+  2 items Message*
+  3 total I32?
+
+Push
+  1 msgId TEXT
+  2 sender MessageSender
+  3 recvId TEXT
+  4 chatId TEXT
+  5 chatType I32
+  6 content Content
+  7 contentType I32
+  8 sendTime I64
+  9 instructionInfo MessageInstruction
+  10 recallTime I64
+  11 parentId TEXT?
+  12 sequence I64
+  13 updateTime I64
+  14 editTime I64
+
+GroupListMemberUser1
+  1 userId TEXT
+  2 nickname TEXT
+  3 nicknameId I64
+  4 avatarUrl TEXT
+  5 avatarId I64
+  6 isVip I64
+
+GroupListMemberGroupMember
+  1 groupId TEXT
+  2 user GroupListMemberUser1
+  3 userLevel I32
+  4 gag I64
+  5 isGagging I64
+
+GroupListMemberResult
+  1 header Header
+  2 members GroupListMemberGroupMember*
+  3 membersTotal I64
+
+GroupInfoAddFriendTagGroup
+  1 id I64
+  2 groupId TEXT
+  3 tag TEXT
+  4 color TEXT
+
+GroupInfoAddFriendGroup
+  1 groupId TEXT
+  2 name TEXT
+  3 avatarUrl TEXT
+  4 avatarId I64
+  5 introduction TEXT
+  6 headcount I64
+  7 createBy TEXT
+  8 alwaysAgree I64
+  9 myLevel I64
+  10 readHistory I64
+  11 category TEXT
+  12 categoryId I64
+  13 private I32
+  14 noNotify I32
+  15 baId I64
+  16 baName TEXT
+  17 banId I64
+  18 banEndTime I64
+  19 isSticky I64
+  20 admins TEXT*
+  21 gag I64
+  22 msgTypeLimit TEXT
+  23 masterId TEXT
+  24 isRecommend I64
+  25 isGagging I64
+  26 tags TEXT*
+  27 tagGroups GroupInfoAddFriendTagGroup*
+  28 myGroupNickname TEXT
+  29 keyword TEXT
+  30 hideMember I64
+  31 blockFriends I64
+  32 autoDeleteMessage I64
+  33 stopMemberUploadGroupFile I64
+  34 banReason TEXT
+
+GroupInfoAddFriendResult
+  1 header Header
+  2 data GroupInfoAddFriendGroup
+
+GroupCreateGroupResult
+  1 header Header
+  2 groupId TEXT
+
+GroupBotListBot
+  1 botId TEXT
+  2 botName TEXT
+  3 botNameId I64
+  4 botAvatar TEXT
+  5 botAvatarId I64
+  6 botDescription TEXT
+  7 createBy TEXT
+  8 createTime I64
+  9 headcount I64
+  10 private I32
+  11 isStop I64
+  12 settingJson TEXT
+  13 alwaysAgree I64
+  14 type I32
+  15 noNotify I32
+  16 banId I64
+  17 banEndTime I64
+  18 isSticky I64
+  19 delFlag I64
+  20 groupLimit I64
+  21 isBigModel I64
+  22 banReason TEXT
+
+GroupBotListInstruction
+  1 id I64
+  2 botId TEXT
+  3 name TEXT
+  4 desc TEXT
+  5 instructionType I32
+  6 hintText TEXT
+  7 defaultText TEXT
+  8 createTime I64
+  9 sort I64
+  10 customJson TEXT
+  11 botName TEXT
+
+GroupBotListMenu
+  1 id I64
+  2 botId TEXT
+  3 menuId TEXT
+  4 name TEXT
+  5 param TEXT
+  6 menuType I32
+  7 createTime I64
+  8 sort I64
+  9 hidden I64
+  10 menuAction I32
+  99 status TEXT
+
+GroupBotListResult
+  1 header Header
+  2 bot GroupBotListBot*
+  3 instruction GroupBotListInstruction*
+  4 menu GroupBotListMenu*
+
+FriendRequestListFriendRequestItem
+  1 recvNickname TEXT
+  2 recvAvatarUrl TEXT
+  3 senderNickname TEXT
+  4 senderAvatarUrl TEXT
+  5 groupName TEXT
+  6 groupAvatarUrl TEXT
+  7 senderId TEXT
+  8 userId TEXT
+  9 chatType I32
+  10 typ I64
+  11 chatId TEXT
+  12 recvId TEXT
+  13 agree I64
+  14 agreeTime I64
+  15 agreeReason TEXT
+  16 createTime I64
+  17 createTimeText TEXT
+  18 requestId I64
+  19 botName TEXT
+  20 botAvatarUrl TEXT
+  21 ignore I64
+  22 operatorNickname TEXT
+  23 remark TEXT
+  24 isVip I64
+
+FriendRequestListResult
+  1 header Header
+  2 friendRequests FriendRequestListFriendRequestItem*
+  3 total I64
+  4 nothandleTotal I64
+
+FriendAddressBookListAddressBookInfo
+  1 id TEXT
+  2 name TEXT
+  3 avatarUrl TEXT
+  4 isMine I64
+  5 noNotify I64
+  6 typ I64
+  7 isVip I64
+  8 nickname TEXT
+
+FriendAddressBookListAddressBookItem
+  1 title TEXT
+  2 list FriendAddressBookListAddressBookInfo*
+  3 chatType I32
+
+FriendAddressBookListResult
+  1 header Header
+  2 list FriendAddressBookListAddressBookItem*
+  3 hash TEXT
+
+UserMedalMedal
+  1 id I64
+  2 name TEXT
+  3 desc TEXT
+  4 imageUrl TEXT
+  5 sort I64
+
+UserMedalResult
+  1 header Header
+  2 medal UserMedalMedal*
+
+InstructionListData
+  1 commandId I64
+  2 botId TEXT
+  3 commandName TEXT
+  5 instructionType I32
+  7 commandDefaultText TEXT
+  10 commandSettingsJson TEXT
+
+InstructionListResult
+  1 header Header
+  2 data InstructionListData
+
+UserClientsClientsInfo
+  1 userId TEXT
+  3 platform TEXT
+  4 deviceId TEXT
+  5 loginTimestamp I64
+
+UserClientsResult
+  1 header Header
+  2 devices UserClientsClientsInfo*
+
+GroupTagMembersUser1
+  1 userId TEXT
+  2 nickname TEXT
+  3 nicknameId I64
+  4 avatarUrl TEXT
+  5 avatarId I64
+  6 isVip I64
+
+GroupTagMembersGroupMember
+  1 groupId TEXT
+  2 user GroupTagMembersUser1
+  3 userLevel I32
+  4 gag I64
+  5 isGagging I64
+
+GroupTagMembersResult
+  1 header Header
+  2 members GroupTagMembersGroupMember*
+  3 membersTotal I64
+
+BotJoinGroupListGroup
+  1 id TEXT
+  2 name TEXT
+  3 avatarUrl TEXT
+
+BotJoinGroupListResult
+  1 header Header
+  2 group BotJoinGroupListGroup*
+  3 total I32
+
+BotFollowerListUser
+  1 userId TEXT
+  2 name TEXT
+  4 avatarUrl TEXT
+  6 isVip FLAG
+
+BotFollowerListResult
+  1 header Header
+  2 user BotFollowerListUser*
+  3 total I32
+
+BotCreateBotBot
+  1 botId TEXT
+  2 botName TEXT
+  3 botNameId I64
+  4 botAvatar TEXT
+  5 botAvatarId I64
+  6 botDescription TEXT
+  7 createBy TEXT
+  8 createTime I64
+  9 headcount I64
+  10 private I32
+  11 isStop I64
+  12 settingJson TEXT
+  13 alwaysAgree I64
+  14 type I32
+  15 noNotify I32
+  16 banId I64
+  17 banEndTime I64
+  18 isSticky I64
+  19 delFlag I64
+  20 groupLimit I64
+  21 isBigModel I64
+  22 banReason TEXT
+
+BotCreateBotResult
+  1 header Header
+  2 data BotCreateBotBot
+
+BotBoardBotBoardMessage
+  1 botId TEXT
+  2 chatId TEXT
+  3 chatType I32
+  4 content TEXT
+  5 contentType I32
+  6 sendTime I64
+  7 botNickname TEXT
+
+BotBoardResult
+  1 header Header
+  2 data BotBoardBotBoardMessage
+
+MsgPicListMessageByMidSeqRequest
+  3 imageId I64
+  4 chatType I32
+  5 chatId TEXT
+  6 earlierQuantities I64
+  7 latestQuantities I64
+
+MsgButtonReportRequest
+  2 msgId TEXT
+  3 chatType I32
+  4 chatId TEXT
+  5 senderId TEXT
+  6 value TEXT
+
+Pagination
+  1 size I32
+  2 page I32
+
+GroupListMemberRequest
+  2 pagination Pagination
+  3 groupId TEXT
+  4 memberName TEXT
+
+GroupInfoAddFriendRequest
+  2 keyword TEXT
+
+GroupEditGroupRequest
+  2 chatId TEXT
+  3 name TEXT
+  4 introduction TEXT
+  5 avatarUrl TEXT
+  6 alwaysAgree I64
+  7 readHistory I64
+  8 category TEXT
+  9 categoryId I64
+  10 private I32
+  11 hideMember I64
+  12 blockFriends I64
+
+GroupDismissGroupRequest
+  2 groupId TEXT
+
+GroupCreateGroupRequest
+  2 name TEXT
+  3 introduction TEXT
+  4 avatarUrl TEXT
+
+GroupBotListRequest
+  2 groupId TEXT
+
+FriendRequestListRequest
+  1 pagination Pagination
+
+FriendAddressBookListRequest
+  2 hash TEXT
+
+InstructionListRequest
+  3 botId TEXT
+
+UserEditNicknameRequest
+  3 nickname TEXT
+
+UserEditAvatarRequest
+  2 avatarUrl TEXT
+
+GroupTagMembersRequest
+  2 pagination Pagination
+  3 groupId TEXT
+  4 tagId I64
+
+BotJoinGroupListRequest
+  2 pagination Pagination
+  3 botId TEXT
+  4 keywords TEXT
+
+BotFollowerListRequest
+  2 pagination Pagination
+  3 botId TEXT
+  4 keywords TEXT
+
+BotCreateBotRequest
+  2 name TEXT
+  3 introduction TEXT
+  4 avatarUrl TEXT
+  5 private FLAG
+
+BotBoardRequest
+  3 id TEXT
+  4 chatType I32
+
+ConversationRequest
+  2 pagination Pagination
+  3 hash TEXT
+
+Media
+  1 key TEXT
+  2 hash TEXT
+  3 mime TEXT
+  5 height I64
+  6 width I64
+  7 size I64
+  8 key TEXT
+  9 extension TEXT
+
+Send
+  2 msgId TEXT
+  3 chatId TEXT
+  4 chatType I32
+  5 content Content
+  6 contentType I32
+  7 instructionId I64
+  8 parentId TEXT
+  9 attachment Media
+
+Recall
+  2 ids TEXT*
+  3 chatId TEXT
+  4 chatType I32
+
+DetailRequest
+  2 id TEXT
+
+ListRequest
+  2 size I32
+  3 previous TEXT
+  4 chatType I32
+  5 chatId TEXT
+
+BySeq
+  2 size I32
+  3 sequence I32
+  4 chatType I32
+  5 chatId TEXT
+  6 beforeSize I32
+  7 afterSize I32
+  8 msgId TEXT
+
+Meta
+  2 command TEXT
+
+AnyPayload
+  2 payload BYTES
+
+Envelope
+  1 meta Meta
+  2 body AnyPayload
+
+UserAttribute
+  1 lastActive TEXT
+  2 introduction TEXT
+
+Remark
+  1 text TEXT
+
+UserDetail
+  1 id TEXT
+  2 name TEXT
+  4 avatarUrl TEXT
+  6 medals UserMedalMedal*
+  7 registered TEXT
+  11 onlineDays I64
+  12 streak I64
+  18 note Remark
+  19 attr UserAttribute
+
+GroupDetail
+  1 id TEXT
+  2 name TEXT
+  3 avatarUrl TEXT
+  5 introduction TEXT
+  6 members I64
+  7 creator TEXT
+  8 alwaysAgree I64
+  9 level I64
+  10 readHistory I64
+  11 category TEXT
+  12 categoryId I64
+  13 private I64
+  22 msgTypeLimit TEXT
+  23 ownerId TEXT
+  24 recommended I64
+  28 nickname TEXT
+  29 keyword TEXT
+  30 hideMember I64
+  31 blockFriends I64
+  32 autoDeleteMessage I64
+  33 stopMemberUploadGroupFile I64
+
+BotDetail
+  1 id TEXT
+  2 name TEXT
+  4 avatarUrl TEXT
+  6 introduction TEXT
+  7 creatorId TEXT
+  9 users I64
+  11 stopped FLAG
+
+UserDetailResponse
+  1 header Header
+  2 data UserDetail
+
+GroupDetailResponse
+  1 header Header
+  2 data GroupDetail
+
+BotDetailResponse
+  1 header Header
+  2 data BotDetail

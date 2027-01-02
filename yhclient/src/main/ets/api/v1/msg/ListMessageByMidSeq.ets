@@ -1,8 +1,6 @@
-import { ProtoEndpoint } from '../../../network/ProtoEndpoint';
 import { AuthPolicy, HttpMethod } from '../../../network/RequestContext';
 import { encodeBySeq } from '../../../protocol/msg/MessageListProto';
-import { mapMessages } from './ListMessage';
-import type { ListMessageResult } from './ListMessage';
+import { MessageEndpoint } from './ListMessage';
 
 export interface MessageLookupRequest {
   chatType: number;
@@ -15,7 +13,7 @@ export interface MessageLookupRequest {
 }
 
 // Unlike list-message, this endpoint includes the requested message itself.
-export class ListMessageByMidSeq extends ProtoEndpoint<MessageLookupRequest, ListMessageResult> {
+export class ListMessageByMidSeq extends MessageEndpoint<MessageLookupRequest> {
   readonly path: string = '/v1/msg/list-message-by-mid-seq';
   readonly method: HttpMethod = HttpMethod.POST;
   readonly auth: AuthPolicy = AuthPolicy.Required;
@@ -23,9 +21,5 @@ export class ListMessageByMidSeq extends ProtoEndpoint<MessageLookupRequest, Lis
   encodeRequest(request: MessageLookupRequest): Uint8Array {
     return encodeBySeq(request.chatType, request.chatId, request.size ?? 1, request.sequence,
       request.beforeSize ?? 1, request.afterSize, request.msgId);
-  }
-
-  decodeProto(bytes: Uint8Array): ListMessageResult {
-    return mapMessages(bytes);
   }
 }

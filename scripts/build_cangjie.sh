@@ -23,9 +23,10 @@ done
 clang++ --target=aarch64-linux-ohos --sysroot="$native/sysroot" -std=c++17 -O2 -fPIC -shared \
   -fno-exceptions -fno-rtti -nostdlib++ -I"$root/yhclient/src/main/native/runtime" "$root/yhclient/src/main/native/bridge.cpp" \
   -Wl,-soname,libyhproto.so,-z,defs -ldl -lace_napi.z -o libyhproto.so
+python3 "$root/scripts/generate_codec.py" "$root/yhclient/src/main/cangjie/schema.wire" > generated.cj
 cjc --target=aarch64-linux-ohos --sysroot="$native/sysroot" -B "$native/llvm/bin" \
   -L "$libdir" -L "$work" -lyhproto -O2 --output-type=dylib \
-  "$root"/yhclient/src/main/cangjie/*.cj -o libyhwire.so
+  "$root"/yhclient/src/main/cangjie/*.cj generated.cj -o libyhwire.so
 for lib in libcangjie-runtime.so libcangjie-std-core.so libboundscheck.so; do
   cp "$runtime/$lib" .
 done

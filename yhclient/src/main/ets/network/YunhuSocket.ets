@@ -4,7 +4,6 @@ import { HostConfig } from './HostConfig';
 import { ApiError, ApiErrorKind } from './ApiError';
 import { decodeSocket, draftPacket, heartbeatPacket, loginPacket } from '../protocol/ws/SocketProto';
 import type { SocketPacket } from '../protocol/ws/SocketProto';
-import { mapMessage } from '../api/v1/msg/ListMessage';
 import type { ChatMessage } from '../api/v1/msg/ListMessage';
 
 export interface LiveEvent {
@@ -164,7 +163,7 @@ export class YunhuSocket {
     }
     if (!ack) {
       this.listener?.receive({ command: cmd, payload: packet.payload, chatId: packet.chatId, chatType: packet.chatType,
-        recvId: packet.recvId, msgId: packet.msgId, delta: packet.delta, message: packet.message ? mapMessage(packet.message) : undefined });
+        recvId: packet.recvId, msgId: packet.msgId, delta: packet.delta, message: packet.message });
     }
   }
 

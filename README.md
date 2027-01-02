@@ -24,7 +24,7 @@ hvigorw assembleHap --mode module -p module=entry@default -p product=default -p 
 
 ## yhclient 协议层
 
-HTTP Protobuf 和 WebSocket 二进制消息由 [仓颉模块](yhclient/src/main/cangjie) 编解码。`schema.cj` 定义字段编号、类型、嵌套和重复规则。ArkTS 通过 [Codec.ets](yhclient/src/main/ets/protocol/Codec.ets) 整包调用，N-API 负责对象和缓冲区转换。JSON 接口仍由 ArkTS 处理。
+HTTP Protobuf 和 WebSocket 二进制消息由 [仓颉模块](yhclient/src/main/cangjie) 编解码。`schema.wire` 每行依次定义字段号、属性和类型，`*` 表示重复，`?` 表示可缺省。构建时由 Python 3 生成仓颉静态编解码函数，消息页和推送共享 `projection.cj` 的模型转换。ArkTS 通过 [Codec.ets](yhclient/src/main/ets/protocol/Codec.ets) 整包调用，N-API 负责对象和缓冲区转换。JSON 接口仍由 ArkTS 处理。
 
 构建脚本将桥接库、编解码库和运行库写入 `yhclient/libs/arm64-v8a/`。切换 SDK 时请同步更新 [GitCode 运行时头文件](yhclient/src/main/native/runtime) 和下载校验值。
 

@@ -16,6 +16,10 @@ struct Call {
     size_t capacity = 0;
     napi_value target = nullptr;
     bool failed = false;
+    napi_value empty = nullptr;
+    napi_value image = nullptr;
+    struct Label { const char *key; napi_value value; } labels[16];
+    size_t labelCount = 0;
     ~Call() { free(output); }
 };
 
@@ -60,6 +64,10 @@ napi_value yhScalar(Call *c, int64_t kind, int64_t value, int64_t length) {
     if (kind < 3) return napi_create_int64(env, value, &v) == napi_ok ? v : nullptr;
     if (value < 0 || length < 0 || size_t(value) > c->length || size_t(length) > c->length - value) return nullptr;
     if (kind == 4) {
+        if (!length) {
+            if (!c->empty && napi_create_string_utf8(env, "", 0, &c->empty) != napi_ok) return nullptr;
+            return c->empty;
+        }
         const char *p = length ? reinterpret_cast<char *>(c->input + value) : "";
         return napi_create_string_utf8(env, p, length, &v) == napi_ok ? v : nullptr;
     }
@@ -71,6 +79,47 @@ napi_value yhScalar(Call *c, int64_t kind, int64_t value, int64_t length) {
     return napi_create_typedarray(env, napi_uint8_array, length, buffer, 0, &v) == napi_ok ? v : nullptr;
 }
 
+napi_value yhField(Call *c, napi_value obj, const char *key, int64_t kind, int64_t value, int64_t length, bool many) {
+    napi_value v = yhScalar(c, kind, value, length);
+    return v && yhPut(c, obj, key, v, many) ? v : nullptr;
+}
+
+// Static display labels and empty strings are shared only within one handle scope.
+napi_value yhJoin(Call *c, const char *prefix, napi_value first, const char *separator, napi_value second) {
+    auto env = c->env;
+    napi_value result;
+    size_t head = strlen(prefix), mid = strlen(separator), a = 0, b = 0;
+    if (!first && !second) {
+        while (head && prefix[head - 1] == ' ') --head;
+        for (size_t i = 0; i < c->labelCount; ++i) {
+            if (c->labels[i].key == prefix) return c->labels[i].value;
+        }
+        if (napi_create_string_utf8(env, prefix, head, &result) != napi_ok) return nullptr;
+        if (c->labelCount < 16) c->labels[c->labelCount++] = {prefix, result};
+        return result;
+    }
+    if (first && (napi_coerce_to_string(env, first, &first) != napi_ok ||
+        napi_get_value_string_utf8(env, first, nullptr, 0, &a) != napi_ok)) return nullptr;
+    if (second && napi_get_value_string_utf8(env, second, nullptr, 0, &b) != napi_ok) return nullptr;
+    size_t size = head + a + mid + b;
+    char *s = static_cast<char *>(malloc(size + 1));
+    if (!s) return nullptr;
+    memcpy(s, prefix, head);
+    bool ok = !first || napi_get_value_string_utf8(env, first, s + head, a + 1, &a) == napi_ok;
+    memcpy(s + head + a, separator, mid);
+    ok = ok && (!second || napi_get_value_string_utf8(env, second, s + head + a + mid, b + 1, &b) == napi_ok);
+    if (!mid) while (size && strchr(" \t\r\n", s[size - 1])) --size;
+    ok = ok && napi_create_string_utf8(env, s, size, &result) == napi_ok;
+    free(s);
+    return ok ? result : nullptr;
+}
+
+napi_value yhImage(Call *c, napi_value url, napi_value name) {
+    napi_value empty = yhScalar(c, 4, 0, 0), receiver, result;
+    napi_value args[] = {url ? url : empty, name ? name : empty};
+    if (!c->image || napi_get_undefined(c->env, &receiver) != napi_ok) return nullptr;
+    return napi_call_function(c->env, receiver, c->image, 2, args, &result) == napi_ok ? result : nullptr;
+}
 int64_t yhCount(Call *c, napi_value list) {
     uint32_t n;
     return napi_get_array_length(c->env, list, &n) == napi_ok ? int64_t(n) : -1;
@@ -167,8 +216,8 @@ static napi_value Fail(napi_env env, const char *message) {
 static napi_value Invoke(napi_env env, napi_callback_info info) {
     pthread_once(&once, LoadCodec);
     if (!encode || !decode) return Fail(env, loadError);
-    size_t argc = 3, n;
-    napi_value args[3];
+    size_t argc = 4, n;
+    napi_value args[4];
     void *mode;
     char name[96];
     if (napi_get_cb_info(env, info, &argc, args, nullptr, &mode) != napi_ok || argc < 2 ||
@@ -182,9 +231,10 @@ static napi_value Invoke(napi_env env, napi_callback_info info) {
         if (napi_get_typedarray_info(env, args[1], &type, &call.length, &data, &buffer, &offset) != napi_ok ||
             type != napi_uint8_array || (call.length && !data)) return Fail(env, "Expected Uint8Array");
         napi_valuetype targetType;
-        if (argc == 3 && napi_typeof(env, args[2], &targetType) == napi_ok && targetType == napi_object) {
+        if (argc >= 3 && napi_typeof(env, args[2], &targetType) == napi_ok && targetType == napi_object) {
             call.target = args[2];
         }
+        if (argc == 4) call.image = args[3];
         call.input = static_cast<uint8_t *>(data);
         result = decode(&call, name, call.input, call.length);
         return result ? result : Fail(env, "Invalid Protobuf response");

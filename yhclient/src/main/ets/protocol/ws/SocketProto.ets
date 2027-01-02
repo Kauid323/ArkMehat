@@ -3,7 +3,7 @@ import { CommonMessage, MsgInput, readLivePayload } from './LivePayload';
 import type { LivePayload } from './LivePayload';
 import { util } from '@kit.ArkTS';
 import { decodePush } from '../msg/MessageListProto';
-import type { MessageProto } from '../msg/MessageListProto';
+import type { ChatMessage } from '../../api/v1/msg/ListMessage';
 
 interface LoginData {
   userId: string;
@@ -50,7 +50,7 @@ export class SocketPacket {
   chatType: number = 0;
   msgId: string = '';
   delta: string = '';
-  message?: MessageProto;
+  message?: ChatMessage;
 }
 
 interface SocketMeta {
@@ -87,8 +87,8 @@ export function decodeSocket(bytes: Uint8Array): SocketPacket {
       packet.chatId = push.chatId;
       packet.recvId = push.recvId;
       packet.chatType = push.chatType;
-      packet.msgId = push.item.msgId;
-      packet.message = push.item;
+      packet.msgId = push.msgId;
+      packet.message = push;
       break;
     default:
       packet.payload = readLivePayload(packet.command, payload);

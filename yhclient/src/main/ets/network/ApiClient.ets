@@ -70,6 +70,14 @@ export class ApiClient {
         throw new ApiError(ApiErrorKind.Http, `HTTP ${response.statusCode}`, response.statusCode);
       }
       try {
+        // Single-message lookups and JSON gateway errors avoid a worker hop.
+        if (decoder.decodeBatch && response.body.length >= 1024 && response.body[0] !== 0x7B) {
+          const result = await decoder.decodeBatch(response.body);
+          if (this.disposed || cancelToken.isCancelled()) {
+            throw new ApiError(ApiErrorKind.Cancelled, '请求已取消');
+          }
+          return result;
+        }
         return decoder.decode(response.body);
       } catch (error) {
         if (error instanceof ApiError) {

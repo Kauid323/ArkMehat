@@ -18,7 +18,7 @@ export struct VideoViewer {
   private seeking: boolean = false;
   @Local state: string = 'loading';
   @Local duration: number = 0;
-  @Local position: number = 0;
+  @Local elapsedMs: number = 0;
 
   aboutToDisappear(): void {
     this.release();
@@ -35,8 +35,9 @@ export struct VideoViewer {
     this.release();
     const version = this.generation;
     this.state = 'loading';
-    this.position = 0;
+    this.elapsedMs = 0;
     this.duration = 0;
+    this.seeking = false;
     try {
       const player = await media.createAVPlayer();
       if (version !== this.generation) {
@@ -53,7 +54,7 @@ export struct VideoViewer {
         if (this.player === player) { this.state = 'error'; }
       });
       player.on('timeUpdate', (ms: number) => {
-        if (this.player === player && !this.seeking) { this.position = ms; }
+        if (this.player === player && !this.seeking) { this.elapsedMs = ms; }
       });
       player.on('stateChange', async (state: string) => {
         if (this.player !== player) { return; }
@@ -100,10 +101,10 @@ export struct VideoViewer {
         Row({ space: 8 }) {
           Button(this.state === 'playing' ? '暂停' : this.state === 'completed' ? '重播' : '播放')
             .fontSize(14).backgroundColor(Color.Transparent).onClick(() => { this.toggle(); })
-          Text(videoTime(this.position / 1000)).fontColor(Color.White).fontSize(12)
-          Slider({ value: this.position, min: 0, max: Math.max(1, this.duration) }).layoutWeight(1)
+          Text(videoTime(this.elapsedMs / 1000)).fontColor(Color.White).fontSize(12)
+          Slider({ value: this.elapsedMs, min: 0, max: Math.max(1, this.duration) }).layoutWeight(1)
             .onChange((value: number, mode: SliderChangeMode) => {
-              this.position = value;
+              this.elapsedMs = value;
               this.seeking = mode === SliderChangeMode.Begin || mode === SliderChangeMode.Moving;
               if (!this.seeking) { this.player?.seek(Math.floor(value), media.SeekMode.SEEK_CLOSEST); }
             })

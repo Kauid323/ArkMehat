@@ -72,6 +72,11 @@ export struct ChatPage {
     return Math.max(150, Math.min(STICKER_PANEL_HEIGHT,
       this.chatHeight - this.statusInset - this.bottomInset - 164));
   }
+  @Computed
+  get stickerInset(): number {
+    return this.stickersOpen ? this.stickerHeight : 0;
+  }
+
   @Local composerHeight: number = 48;
 
   @Computed
@@ -419,7 +424,8 @@ export struct ChatPage {
           .key((item: ChatMessage) => messageKey(item))
           .virtualScroll()
       }.width('100%').height('100%').cachedCount(4).stackFromEnd(true).maintainVisibleContentPosition(true)
-      .contentEndOffset(this.composerInset + 4).contentStartOffset(this.model.error ? 4 : this.statusInset + 56)
+      .contentEndOffset(this.composerInset + 4)
+      .contentStartOffset(this.stickerInset + (this.model.error ? 4 : this.statusInset + 56))
       .onAttach(() => { this.prepareList(); })
       .onAppear(() => { this.mounted = true; this.positionInitial(); })
       .onDisAppear(() => { this.mounted = false; })
@@ -476,6 +482,8 @@ export struct ChatPage {
           .combine(TransitionEffect.scale({ x: 0.85, y: 0.85 })).animation({ duration: 180, curve: Curve.EaseOut }))
       }
     }.width('100%').height('100%')
+    // Move the visible rows and jump button together, without changing the scroll anchor.
+    .translate({ y: -this.stickerInset })
   }
 
   private touchComposer(event: TouchEvent): void {
@@ -577,7 +585,7 @@ export struct ChatPage {
     if (stickers) {
       this.model.loadStickers();
     }
-    const follow = this.following();
+    const follow = this.drawerOpen !== open && this.following();
     this.getUIContext().animateTo({ duration: open || stickers ? 300 : 230, curve: Curve.EaseInOut }, () => {
       this.drawerOpen = open;
       this.stickersOpen = stickers;
@@ -712,7 +720,7 @@ export struct ChatPage {
               this.showImage(item.previewKey, pack);
             } }).width('100%').height(this.stickerHeight).transition(TransitionEffect.OPACITY)
           }
-        }.width('100%').height(this.stickersOpen ? this.stickerHeight : 0).clip(true)
+        }.width('100%').height(this.stickerInset).clip(true)
       }.width('100%').padding(4).borderRadius(22)
       .attributeModifier(this.material)
       .visualEffect(new hdsEffect.HdsEffectBuilder().pointLight({
@@ -899,7 +907,8 @@ export struct ChatPage {
                 }
                 this.composer()
               }.width('100%').onAreaChange((_old: Area, area: Area) => {
-                this.composerHeight = Number(area.height);
+                // The panel already lifts the list during the drawer animation.
+                this.composerHeight = Number(area.height) - this.stickerInset;
               })
               this.attachments()
             }.margin({ left: 12, right: 12, bottom: this.keyboardVisible ? 4 : this.bottomInset + 2 })

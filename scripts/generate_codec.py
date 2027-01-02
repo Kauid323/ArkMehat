@@ -11,7 +11,7 @@ for block in source.strip().split('\n\n'):
 scalars = {'I32', 'I64', 'FLAG', 'TEXT', 'BYTES'}
 writers = {n for n in schemas if n.endswith('Request')} | {'BySeq', 'Send', 'Recall'}
 for name in list(writers):
-    writers.update(t for _, _, t in schemas[name] if t not in scalars)
+    writers.update(t.rstrip('*?') for _, _, t in schemas[name] if t.rstrip('*?') not in scalars)
 readers = (schemas.keys() - writers) | {'Content'}
 # These fields feed the flattened ChatMessage directly, without reading JS properties.
 tracked = {

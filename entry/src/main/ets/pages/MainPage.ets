@@ -160,11 +160,15 @@ export struct MainPage {
         .padding({ left: 8 + this.floatProgress * 12, right: 8 + this.floatProgress * 12 })
         .margin({ bottom: this.barGap })
       }
+      .visibility(this.wideLayout && this.activeChat && this.splitWidth > 0 && this.splitWidth < 600 ?
+        Visibility.None : Visibility.Visible)
       .width(this.wideLayout ? (this.splitWidth >= 900 ? 380 : 320) : '100%').height(LayoutPolicy.matchParent)
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
       .backgroundColor($r('app.color.start_window_background'))
       if (this.wideLayout) {
-        Divider().vertical(true).strokeWidth(1).color($r('sys.color.ohos_id_color_list_separator'))
+        if (this.splitWidth >= 600) {
+          Divider().vertical(true).strokeWidth(1).color($r('sys.color.ohos_id_color_list_separator'))
+        }
         Stack() {
           if (this.activeChat) {
             ForEach([this.activeChat], (model: ChatViewModel) => {

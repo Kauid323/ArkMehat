@@ -15,7 +15,17 @@ export function videoPoster(item: ChatMessage): string {
 }
 
 export class VideoBounds {
-  constructor(public x: number, public y: number, public width: number, public height: number) {}
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+
+  constructor(x: number, y: number, width: number, height: number) {
+    this.x = x;
+    this.y = y;
+    this.width = width;
+    this.height = height;
+  }
 }
 
 // The source row may move while the keyboard closes or the window rotates.

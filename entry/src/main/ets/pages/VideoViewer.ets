@@ -30,6 +30,8 @@ export struct VideoViewer {
   @Local clips: ChatMessage[] = [];
   private closing: boolean = false;
   private foldable: boolean = false;
+  private host?: window.Window;
+  private previousOrientation?: window.Orientation;
   private readonly foldChanged = (): void => { this.measureFold(); };
 
   @Computed
@@ -62,7 +64,7 @@ export struct VideoViewer {
   private measureFold(): void {
     let top = 0;
     let bottom = 0;
-    if (this.foldable && this.viewWidth > this.viewHeight) {
+    if (this.host && this.foldable && this.viewWidth > this.viewHeight) {
       const state = display.getFoldStatus();
       const half = state === display.FoldStatus.FOLD_STATUS_HALF_FOLDED ||
         state === display.FoldStatus.FOLD_STATUS_HALF_FOLDED_WITH_SECOND_EXPANDED ||
@@ -71,7 +73,7 @@ export struct VideoViewer {
         state === display.FoldStatus.FOLD_STATUS_FOLDED_WITH_SECOND_HALF_FOLDED;
       if (half) {
         const ui = this.getUIContext();
-        const win = window.findWindow(ui.getWindowName() ?? '').getWindowProperties().windowRect;
+        const win = this.host.getWindowProperties().windowRect;
         const creases = display.getCurrentFoldCreaseRegion().creaseRects;
         const second = state === display.FoldStatus.FOLD_STATUS_EXPANDED_WITH_SECOND_HALF_FOLDED ||
           state === display.FoldStatus.FOLD_STATUS_FOLDED_WITH_SECOND_HALF_FOLDED;
@@ -99,6 +101,8 @@ export struct VideoViewer {
     this.video.back = () => {
       if (this.listing) { this.listing = false; } else { this.close(); }
     };
+    this.host = window.findWindow(this.getUIContext().getWindowName() ?? '');
+    this.previousOrientation = this.host.getPreferredOrientation();
     this.foldable = display.isFoldable();
     if (this.foldable) { display.on('foldStatusChange', this.foldChanged); }
   }
@@ -110,6 +114,7 @@ export struct VideoViewer {
       ui.getFocusController().requestFocus('video-player');
       ui.animateTo({ duration: 320, curve: curves.cubicBezierCurve(0.2, 0, 0.2, 1), onFinish: () => {
         if (this.active && !this.closing) {
+          this.host?.setPreferredOrientation(window.Orientation.AUTO_ROTATION_RESTRICTED).catch(() => {});
           ui.animateTo({ duration: 140 }, () => { this.settled = true; });
         }
       } }, () => { UIUtils.applySync(() => { this.expanded = true; }); });
@@ -144,11 +149,11 @@ export struct VideoViewer {
     const row = this.video.store?.find(item.msgId);
     if (row && videoUrl(row) && row.msgId !== this.video.item?.msgId) {
       this.video.item = row;
-      this.open();
+      this.open(videoUrl(row));
     }
   }
 
-  private key(event: KeyEvent): boolean {
+  private handleKey(event: KeyEvent): boolean {
     if (event.keyCode !== KeyCode.KEYCODE_SPACE) { return false; }
     if (event.type === KeyType.Up && (this.state === 'playing' || this.state === 'paused' || this.state === 'completed')) {
       this.toggle();
@@ -170,6 +175,9 @@ export struct VideoViewer {
 
   aboutToDisappear(): void {
     this.active = false;
+    if (this.previousOrientation !== undefined) {
+      this.host?.setPreferredOrientation(this.previousOrientation).catch(() => {});
+    }
     if (this.foldable) { display.off('foldStatusChange', this.foldChanged); }
     this.release();
   }
@@ -181,7 +189,7 @@ export struct VideoViewer {
     player?.release();
   }
 
-  private async open(): Promise<void> {
+  private async open(url: string = this.url): Promise<void> {
     this.release();
     const version = this.generation;
     this.state = 'loading';
@@ -195,7 +203,7 @@ export struct VideoViewer {
         await player?.release();
         return;
       }
-      const source = media.createMediaSourceWithUrl(this.url, { 'Referer': HostConfig.CDN_REFERER });
+      const source = media.createMediaSourceWithUrl(url, { 'Referer': HostConfig.CDN_REFERER });
       this.player = player;
       if (!player || !source) {
         this.state = 'error';
@@ -378,7 +386,7 @@ export struct VideoViewer {
       .backgroundColor(Color.Black).borderRadius(this.expanded ? 0 : Motion.field).clip(true)
       if (this.listing) { this.playlist() }
     }.width('100%').height('100%').backgroundColor(this.expanded ? Color.Black : Color.Transparent)
-    .id('video-player').focusable(true).onKeyEvent((event: KeyEvent) => this.key(event))
+    .id('video-player').focusable(true).onKeyEvent((event: KeyEvent) => this.handleKey(event))
     .onAreaChange((_old: Area, area: Area) => {
       const first = this.viewWidth === 0;
       this.viewWidth = Number(area.width);

@@ -324,7 +324,7 @@ struct Index {
           MainPage({
             viewModel: this.conversations,
             session: this.session,
-            wideLayout: this.windowWidth >= 600,
+            wideLayout: this.windowWidth >= 600 || !!this.activeChatKey,
             activeChat: this.activeChatKey ? this.chats.get(this.activeChatKey) : undefined,
             onOpen: (chat: Conversation) => { this.openChat(chat); },
             onDetail: (chat: Conversation) => {
@@ -341,9 +341,15 @@ struct Index {
   }
 
   onBackPress(): boolean {
-    if (!this.video.item) { return false; }
-    this.video.back?.();
-    return true;
+    if (this.video.item) {
+      this.video.back?.();
+      return true;
+    }
+    if (this.windowWidth < 600 && this.activeChatKey && this.paths.size() === 1) {
+      this.activeChatKey = '';
+      return true;
+    }
+    return false;
   }
 
   build() {

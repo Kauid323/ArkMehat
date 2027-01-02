@@ -15,4 +15,5 @@ local.properties
 *.key
 .env*
 .tmp_*
+/yhclient/libs/arm64-v8a/*.so
 build/

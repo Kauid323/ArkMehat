@@ -23,36 +23,5 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Install Cangjie 1.2.1 OHOS SDK
-        run: |
-          set -eo pipefail
-          cd "$RUNNER_TEMP"
-          curl -fL --retry 3 --connect-timeout 30 -o sdk.tar.gz 'https://cangjie-lang.cn/v1/files/auth/downLoad?nsId=142267&fileName=cangjie-sdk-linux-x64-ohos-1.2.1.tar.gz&objectKey=6af2ee08e4bd101f57762f7f'
-          echo '434bcb7787e14fdb52a59fef342a5c474a7a2443a871cc606980b9795c55baa1  sdk.tar.gz' | sha256sum -c -
-          mkdir cj-sdk
-          tar -xzf sdk.tar.gz -C cj-sdk
-          home=$(dirname "$(dirname "$(find "$PWD/cj-sdk" -path '*/bin/cjc' -print -quit)")")
-          test -x "$home/bin/cjc"
-          echo "CANGJIE_HOME=$home" >> "$GITHUB_ENV"
-          ls "$home/lib" "$home/runtime/lib"
-      - name: Cross-compile Protobuf varint library
-        run: |
-          set -eo pipefail
-          export PATH="$CANGJIE_HOME/bin:$CANGJIE_HOME/tools/bin:$PATH"
-          export LD_LIBRARY_PATH="$CANGJIE_HOME/runtime/lib/linux_x86_64_cjnative:$CANGJIE_HOME/tools/lib:$LD_LIBRARY_PATH"
-          cjc --version
-          cjpm --version
-          native="$OHOS_SDK_HOME/native"
-          export PATH="$native/llvm/bin:$PATH"
-          # cjc passes bare startup object names to ld.lld, which ignores -L for these inputs.
-          libdir="$native/sysroot/usr/lib/aarch64-linux-ohos"
-          for obj in crti.o crtn.o; do
-            test -f "$libdir/$obj"
-            ln -s "$libdir/$obj" "$obj"
-          done
-          cjc --target=aarch64-linux-ohos --sysroot="$native/sysroot" \
-            -B "$native/llvm/bin" -L "$libdir" \
-            -O2 --output-type=dylib scripts/cangjie/varint.cj -o libvarint.so
-          llvm-readelf -h -d libvarint.so | tee elf.txt
-          grep -Eq 'Machine:.*AArch64' elf.txt
-          grep -Eq 'Type:.*DYN' elf.txt
+      - name: Compile Cangjie Protobuf and ArkTS bridge
+        run: bash scripts/build_cangjie.sh

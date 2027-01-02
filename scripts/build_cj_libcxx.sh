@@ -24,7 +24,7 @@ test -n "$shared" || { echo 'Missing arm64 NDK libc++_shared.so'; exit 1; }
 cp -L "$shared" .
 clang++ --target=aarch64-linux-ohos --sysroot="$native/sysroot" -std=c++20 -O2 -fPIC -shared \
   -nostdinc++ -nostdlib++ -isystem "$src/include" -I"$src/src" -D_LIBCPP_BUILDING_LIBRARY \
-  "$src"/src/{algorithm,atomic,charconv,chrono,condition_variable,condition_variable_destructor,future,hash,memory,mutex,mutex_destructor,stdexcept,string,system_error,thread,vector,verbose_abort}.cpp \
+  "$src"/src/{algorithm,atomic,charconv,ryu/d2fixed,ryu/d2s,ryu/f2s,chrono,condition_variable,condition_variable_destructor,future,hash,memory,mutex,mutex_destructor,stdexcept,string,system_error,thread,vector,verbose_abort}.cpp \
   -Wl,-soname,libc++.so,-z,defs -L. -lc++_shared -o libc++.so
 # Check all C++ imports rather than trusting a matching file name.
 llvm-nm -D --undefined-only libcangjie-runtime.so | awk '$1=="U" && $2 ~ /^(_Z|__cxa_)/ {print $2}' | sort -u > imports

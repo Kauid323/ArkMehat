@@ -222,6 +222,11 @@ export class ChatSync {
         }
       }
       if (batch.length) {
+        // Reconnect fetches newest pages first. Insert the catch-up batch in
+        // chronological order so it extends the tail instead of shifting it.
+        if (visited.size) {
+          batch.sort(compareMessages);
+        }
         // Do not overwrite a delta or partial edit that arrived after this HTTP snapshot.
         this.store.merge(batch.filter(row => row.recalled || !this.arrivedDuringPull.has(row.msgId)), false, live);
         if (newest && (!anchor || compareMessages(newest, anchor) > 0)) {

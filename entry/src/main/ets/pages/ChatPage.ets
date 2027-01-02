@@ -298,7 +298,7 @@ export struct ChatPage {
     this.initialTail = items.length ? messageKey(items[items.length - 1]) : '';
     // A cached notification target overrides the default end anchor before first layout.
     if (this.pendingFocus) {
-      const index = items.findIndex(item => item.msgId === this.pendingFocus);
+      const index = this.model.store.indexOfId(this.pendingFocus);
       if (index >= 0) {
         this.scroller.scrollToIndex(index, false, ScrollAlign.CENTER);
       }
@@ -328,11 +328,11 @@ export struct ChatPage {
       return;
     }
     this.locating = true;
-    let index = this.model.store.items.findIndex(item => item.msgId === target);
+    let index = this.model.store.indexOfId(target);
     if (index < 0) {
       const hit = await this.model.locate(target);
       if (this.active && hit) {
-        index = this.model.store.items.findIndex(item => item.msgId === target);
+        index = this.model.store.indexOfId(target);
       }
     }
     if (!this.active || this.pendingFocus !== target) {
@@ -358,7 +358,7 @@ export struct ChatPage {
         if (!this.active || !this.visible || !this.mounted) {
           return;
         }
-        const at = this.model.store.items.findIndex(item => item.msgId === target);
+        const at = this.model.store.indexOfId(target);
         if (at >= 0) {
           this.scroller.scrollToIndex(at, false, ScrollAlign.CENTER);
         }
@@ -409,10 +409,10 @@ export struct ChatPage {
                 .combine(TransitionEffect.translate({ y: 5 })).combine(TransitionEffect.opacity(0.65))
                 .animation({ curve: curves.springMotion(0.32, 0.86) }),
               TransitionEffect.IDENTITY))
-          })
+          }, { cachedCount: 8 })
           .key((item: ChatMessage) => messageKey(item))
           .virtualScroll()
-      }.width('100%').height('100%').stackFromEnd(true).maintainVisibleContentPosition(true)
+      }.width('100%').height('100%').cachedCount(4).stackFromEnd(true).maintainVisibleContentPosition(true)
       .contentEndOffset(this.composerInset + 4).contentStartOffset(this.model.error ? 4 : this.statusInset + 56)
       .onAttach(() => { this.prepareList(); })
       .onAppear(() => { this.mounted = true; this.positionInitial(); })
@@ -762,7 +762,7 @@ export struct ChatPage {
   }
 
   private locate(hit: ChatSearchItem): void {
-    const index = this.model.store.items.findIndex(item => item.msgId === hit.id);
+    const index = this.model.store.indexOfId(hit.id);
     this.focusId = hit.id;
     if (index >= 0) {
       this.panel = false;

@@ -107,10 +107,50 @@ export class MessageStore {
   onRecall?: (apply: () => void) => void;
   private blocked: Set<string> = new Set();
 
-  find(id: string): ChatMessage | undefined {
-    return id ? this.items.find(item => item.msgId !== this.pendingMessage?.row.msgId && item.msgId === id) : undefined;
+  // Logical positions remain stable across a history prepend.
+  private origin: number = 0;
+  private byId: Map<string, number> = new Map();
+  private bySeq: Map<number, number> = new Map();
+
+  indexOfId(id: string): number {
+    const pos = this.byId.get(id);
+    return pos === undefined ? -1 : pos - this.origin;
   }
 
+  private locate(item: ChatMessage): number {
+    const pos = this.byId.get(item.msgId) ?? (item.sequence ? this.bySeq.get(item.sequence) : undefined);
+    return pos === undefined ? -1 : pos - this.origin;
+  }
+
+  private indexRow(item: ChatMessage, index: number): void {
+    const pos = this.origin + index;
+    if (item.msgId) {
+      this.byId.set(item.msgId, pos);
+    }
+    if (item.sequence) {
+      this.bySeq.set(item.sequence, pos);
+    }
+  }
+
+  private unindex(item: ChatMessage): void {
+    this.byId.delete(item.msgId);
+    this.bySeq.delete(item.sequence);
+  }
+
+  private refreshFrom(index: number): void {
+    for (let i = index; i < this.items.length; i++) {
+      this.indexRow(this.items[i], i);
+    }
+  }
+
+  private append(row: ChatMessage): void {
+    this.indexRow(row, this.items.length);
+    this.items.push(row);
+  }
+
+  find(id: string): ChatMessage | undefined {
+    return id && id !== this.pendingMessage?.row.msgId ? this.items[this.indexOfId(id)] : undefined;
+  }
   patchText(id: string, text: string, recall: boolean): void {
     const old = this.find(id);
     if (!old || old.recalled) {
@@ -136,7 +176,7 @@ export class MessageStore {
     // Replace the row object so Repeat rebinds its text without changing the key.
     const copy = cloneMessage(item);
     copy.text = (item.text === '[暂不支持的消息]' ? '' : item.text) + delta;
-    const index = this.items.indexOf(item);
+    const index = this.indexOfId(id);
     this.items[index] = copy;
     if (index === this.items.length - 1) {
       this.onLive?.(false);
@@ -144,7 +184,7 @@ export class MessageStore {
   }
 
   push(item: ChatMessage, command: string): void {
-    const old = this.find(item.msgId) ?? (item.sequence ? this.items.find(row => row.sequence === item.sequence) : undefined);
+    const old = this.find(item.msgId) ?? (item.sequence ? this.items[this.locate(item)] : undefined);
     const blocked = command === 'blocked_message';
     if (blocked && item.msgId) {
       this.blocked.add(item.msgId);
@@ -179,7 +219,7 @@ export class MessageStore {
   beginMessage(selfId: string): void {
     const row = this.localRow(selfId, this.outgoingId, 0);
     this.pendingMessage = new PendingMessage('', row);
-    this.items.push(row);
+    this.append(row);
     this.onLocalSend?.();
   }
 
@@ -189,7 +229,7 @@ export class MessageStore {
     row.text = name;
     const pending = new PendingMessage(uri, row);
     this.pendingMessage = pending;
-    this.items.push(row);
+    this.append(row);
     this.onLocalSend?.();
     return pending;
   }
@@ -197,9 +237,11 @@ export class MessageStore {
   removePending(): void {
     const pending = this.pendingMessage;
     if (pending) {
-      const index = this.items.findIndex(item => item.msgId === pending.row.msgId);
+      const index = this.indexOfId(pending.row.msgId);
       if (index >= 0) {
+        this.unindex(pending.row);
         this.items.splice(index, 1);
+        this.refreshFrom(index);
       }
       this.pendingMessage = undefined;
     }
@@ -208,7 +250,7 @@ export class MessageStore {
   acceptSent(selfId: string, sequence: number): void {
     // A socket echo or a successful timeout lookup may already have published this ID.
     if (!this.outgoingId || this.find(this.outgoingId) ||
-      (sequence > 0 && this.items.some(item => item.sequence === sequence))) {
+      (sequence > 0 && this.bySeq.has(sequence))) {
       return;
     }
     this.merge([this.localRow(selfId, this.outgoingId, sequence)], false);
@@ -257,114 +299,117 @@ export class MessageStore {
     return this.items.find((item: ChatMessage) => item.msgId !== this.pendingMessage?.row.msgId && !!item.msgId)?.msgId ?? '';
   }
 
-  // The server can return either order, overlap a previous page, or repeat it entirely.
-  merge(page: ChatMessage[], earlier: boolean, live: boolean = false): void {
-    const previous = this.items[this.items.length - 1];
-    const cursor = this.cursor();
-    const byId = new Map<string, ChatMessage>();
-    const bySeq = new Map<number, ChatMessage>();
-    const add = (item: ChatMessage): void => {
-      if (item.sequence) {
-        bySeq.set(item.sequence, item);
-      }
-      byId.set(messageKey(item), item);
-    };
-    for (const item of this.items) {
-      add(item);
-    }
-    for (const item of page) {
-      const old = byId.get(messageKey(item)) ?? (item.sequence ? bySeq.get(item.sequence) : undefined);
-      if (this.blocked.has(item.msgId)) {
-        item.imageUrl = '';
-        item.text = '该消息已被屏蔽';
-        item.quote = '';
-        item.position = 'center';
-      }
-      if (old && old.msgId === this.pendingMessage?.row.msgId) {
-        this.pendingMessage = undefined;
-      } else if (old) {
-        if (old.recalled || (!item.recalled && !this.blocked.has(item.msgId) &&
-          (old.updateTime > item.updateTime || (old.edited && !item.edited)))) {
-          continue;
-        }
-        byId.delete(messageKey(old));
-        if (old.sequence) {
-          bySeq.delete(old.sequence);
-        }
-        item.msgId = item.msgId || old.msgId;
-        item.sequence = item.sequence || old.sequence;
-        item.sendTime = item.sendTime || old.sendTime;
-        if (item.senderId === old.senderId) {
-          item.avatarUrl = item.avatarUrl || old.avatarUrl;
-          item.nickname = item.nickname || old.nickname;
-        }
-        preserveMetadata(item, old);
-      }
-      add(item);
-    }
-    if (this.delivery !== Delivery.Sending && this.outgoingId && !this.pendingMessage && byId.has(`id:${this.outgoingId}`)) {
-      this.confirm();
-    }
-    // A disjoint older page only needs a page-sized sort and one observable mutation.
-    if (earlier && this.items.length && byId.size === this.items.length + page.length &&
-      page.every((item: ChatMessage) => compareMessages(item, this.items[0]) < 0)) {
-      const prefix = page.slice().sort(compareMessages);
-      const firstOlder = prefix.find((item: ChatMessage) => !!item.msgId);
-      this.hasEarlier = !!firstOlder && firstOlder.msgId !== cursor;
-      if (prefix.length) {
-        this.items.splice(0, 0, ...prefix);
-      }
+  private insert(item: ChatMessage): void {
+    const size = this.items.length;
+    if (!size || compareMessages(this.items[size - 1], item) <= 0) {
+      this.append(item);
       return;
     }
-    const merged = Array.from(byId.values()).sort(compareMessages);
-    const first = merged.find((item: ChatMessage) => !!item.msgId);
-    if (earlier || !this.items.length) {
-      this.hasEarlier = !!first && (!earlier || first.msgId !== cursor);
-    }
-    // Preserve Repeat's visible anchor for socket appends and their subsequent HTTP reconciliation.
-    const offset = earlier && this.items.length ?
-      merged.findIndex((item: ChatMessage) => messageKey(item) === messageKey(this.items[0])) : 0;
-    if (offset > 0) {
-      this.items.splice(0, 0, ...merged.slice(0, offset));
-    }
-    const common = Math.min(this.items.length, merged.length);
-    const recalls: number[] = [];
-    for (let i = Math.max(0, offset); i < common; i++) {
-      const old = this.items[i];
-      if (old === merged[i]) {
-        continue;
-      }
-      // Animate only a change to an existing row, never a newly loaded recall notice.
-      if (!old.recalled && merged[i].recalled && messageKey(old) === messageKey(merged[i])) {
-        recalls.push(i);
+    let low = 0;
+    let high = size;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (compareMessages(this.items[mid], item) <= 0) {
+        low = mid + 1;
       } else {
-        this.items[i] = merged[i];
+        high = mid;
       }
     }
-    if (recalls.length) {
-      const apply = (): void => {
-        for (const index of recalls) {
-          this.items[index] = merged[index];
+    this.items.splice(low, 0, item);
+    this.refreshFrom(low);
+  }
+
+  private applyRow(item: ChatMessage): void {
+    const index = this.locate(item);
+    const blocked = this.blocked.has(item.msgId);
+    if (blocked) {
+      item.imageUrl = '';
+      item.text = '该消息已被屏蔽';
+      item.quote = '';
+      item.position = 'center';
+    }
+    if (index < 0) {
+      this.insert(item);
+      return;
+    }
+    const old = this.items[index];
+    if (old.msgId === this.pendingMessage?.row.msgId) {
+      this.pendingMessage = undefined;
+    } else {
+      if (old.recalled || (!item.recalled && !blocked &&
+        (old.updateTime > item.updateTime || (old.edited && !item.edited)))) {
+        return;
+      }
+      item.msgId = item.msgId || old.msgId;
+      item.sequence = item.sequence || old.sequence;
+      item.sendTime = item.sendTime || old.sendTime;
+      if (item.senderId === old.senderId) {
+        item.avatarUrl = item.avatarUrl || old.avatarUrl;
+        item.nickname = item.nickname || old.nickname;
+      }
+      preserveMetadata(item, old);
+    }
+    if (old.sequence !== item.sequence || old.msgId !== item.msgId || old.sendTime !== item.sendTime) {
+      this.unindex(old);
+      if ((index > 0 && compareMessages(this.items[index - 1], item) > 0) ||
+        (index + 1 < this.items.length && compareMessages(this.items[index + 1], item) < 0)) {
+        this.items.splice(index, 1);
+        this.refreshFrom(index);
+        this.insert(item);
+        return;
+      }
+      this.indexRow(item, index);
+    }
+    if (item.recalled && this.onRecall && messageKey(old) === messageKey(item)) {
+      this.onRecall(() => { this.items[index] = item; });
+    } else {
+      this.items[index] = item;
+    }
+  }
+
+  // History pages arrive sorted. Insert their new prefix in one Repeat update;
+  // overlapping records and socket events only touch the affected positions.
+  merge(page: ChatMessage[], earlier: boolean, live: boolean = false): void {
+    const previous = this.items[this.items.length - 1];
+    const cursor = earlier ? this.cursor() : '';
+    let start = 0;
+    if (earlier && previous && page.length) {
+      const ids = new Set<string>();
+      const seqs = new Set<number>();
+      const first = this.items[0];
+      for (const item of page) {
+        if (compareMessages(item, first) >= 0 || this.locate(item) >= 0 || this.blocked.has(item.msgId) ||
+          ids.has(item.msgId) || seqs.has(item.sequence)) {
+          break;
         }
-      };
-      if (this.onRecall) {
-        this.onRecall(apply);
-      } else {
-        apply();
+        if (item.msgId) { ids.add(item.msgId); }
+        if (item.sequence) { seqs.add(item.sequence); }
+        start++;
+      }
+      if (start) {
+        this.origin -= start;
+        for (let i = 0; i < start; i++) {
+          this.indexRow(page[i], i);
+        }
+        this.items.splice(0, 0, ...page.slice(0, start));
       }
     }
-    if (common < merged.length) {
-      this.items.push(...merged.slice(common));
-    } else if (common < this.items.length) {
-      this.items.splice(common);
+    for (let i = start; i < page.length; i++) {
+      this.applyRow(page[i]);
     }
-    const latest = merged[merged.length - 1];
+    if (this.delivery !== Delivery.Sending && this.outgoingId && !this.pendingMessage && this.byId.has(this.outgoingId)) {
+      this.confirm();
+    }
+    if (earlier || !previous) {
+      const firstId = this.cursor();
+      this.hasEarlier = !!firstId && (!earlier || firstId !== cursor);
+    }
+    const latest = this.items[this.items.length - 1];
     if (live && latest && (!previous || (messageKey(previous) !== messageKey(latest) &&
       compareMessages(previous, latest) < 0))) {
       this.onLive?.(true);
     }
   }
-
   fail(status: Delivery, reason: string): void {
     if (!this.outgoingAttachment || this.outgoingAttachment instanceof Sticker) {
       this.removePending();

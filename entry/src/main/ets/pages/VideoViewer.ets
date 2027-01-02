@@ -108,6 +108,25 @@ export struct VideoViewer {
     if (this.foldable) { display.on('foldStatusChange', this.foldChanged); }
   }
 
+  @Local pull: number = 0;
+
+  @Computed
+  get pullProgress(): number {
+    return Math.min(1, this.pull / Math.max(1, this.viewHeight * 0.45));
+  }
+
+  private finishPull(velocity: number, cancelled: boolean): void {
+    if (!this.pull || this.closing) { return; }
+    if (!cancelled && (this.pull >= Math.min(112, this.viewHeight * 0.18) ||
+      (this.pull >= 24 && velocity > 900))) {
+      this.close();
+      return;
+    }
+    this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+      UIUtils.applySync(() => { this.pull = 0; });
+    });
+  }
+
   private expand(): void {
     const ui = this.getUIContext();
     ui.postFrameCallback(new RowFrame(() => {
@@ -130,6 +149,7 @@ export struct VideoViewer {
       if (this.active) { this.video.dismiss(forward); }
     } }, () => {
       UIUtils.applySync(() => {
+        this.pull = 0;
         this.settled = false;
         this.listing = false;
         this.expanded = false;
@@ -295,8 +315,18 @@ export struct VideoViewer {
         Text(videoTime(this.elapsedMs / 1000) + ' / ' + videoTime(this.duration / 1000))
           .fontColor(Color.White).fontSize(13).fontWeight(FontWeight.Medium).margin({ left: 64 })
         Row({ space: 10 }) {
-          this.control(this.state === 'playing' ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'),
-            this.state === 'playing' ? '暂停' : this.state === 'completed' ? '重播' : '播放', () => { this.toggle(); })
+          Button({ type: ButtonType.Circle }) {
+            if (this.state === 'playing') {
+              Row({ space: 5 }) {
+                Rect().width(5).height(20).radius(1.5).fill(Color.White)
+                Rect().width(5).height(20).radius(1.5).fill(Color.White)
+              }
+            } else {
+              SymbolGlyph($r('sys.symbol.play_fill')).fontSize(22).fontColor([Color.White])
+            }
+          }.width(44).height(44).backgroundColor('#55000000')
+          .accessibilityText(this.state === 'playing' ? '暂停' : this.state === 'completed' ? '重播' : '播放')
+          .onClick(() => { this.toggle(); })
           Slider({ style: SliderStyle.OutSet, value: this.elapsedMs, min: 0, max: Math.max(1, this.duration) })
             .layoutWeight(1).height(44).trackColor('#55FFFFFF').selectedColor(Color.White).blockColor(Color.White)
             .accessibilityText('播放进度')
@@ -325,7 +355,7 @@ export struct VideoViewer {
     }.width('100%').alignItems(HorizontalAlign.Start)
     .padding({ left: 16, right: 16, top: 16, bottom: this.bottomInset + 8 })
     .linearGradient({ angle: 180, colors: [['#00000000', 0], ['#99000000', 0.45], ['#CC000000', 1]] })
-    .position({ left: 0, bottom: 0 })
+    .opacity(1 - this.pullProgress).zIndex(2).transition(TransitionEffect.OPACITY)
   }
 
   @Builder
@@ -358,8 +388,10 @@ export struct VideoViewer {
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
+      Stack().width('100%').height('100%').backgroundColor(Color.Black)
+        .opacity(this.expanded ? 1 - this.pullProgress : 0)
       // Keep the texture, poster and controls in one clipped container throughout the morph.
-      Stack() {
+      Stack({ alignContent: Alignment.BottomStart }) {
         Stack() {
           XComponent({ id: 'chat-video', type: XComponentType.TEXTURE, controller: this.surface })
             .width('100%').height('100%').onLoad(() => { this.open(); })
@@ -374,18 +406,23 @@ export struct VideoViewer {
           }
         }.width('100%').height(this.creaseTop && this.expanded ? this.creaseTop : '100%')
         .position({ left: 0, top: 0 })
-        .onClick(() => {
-          if (this.state === 'playing' || this.state === 'paused' || this.state === 'completed') { this.toggle(); }
-        })
-        if (this.settled) {
+        .gesture(PanGesture({ direction: PanDirection.Vertical, distance: 10 })
+          .onActionUpdate((event: GestureEvent) => {
+            if (this.expanded && !this.closing) { this.pull = Math.max(0, event.offsetY); }
+          })
+          .onActionEnd((event: GestureEvent) => { this.finishPull(event.velocityY, false); })
+          .onActionCancel(() => { this.finishPull(0, true); }))
+        if (this.expanded) {
           this.controls()
         }
       }.width(this.expanded ? this.viewWidth - this.listWidth : this.bounds.width)
       .height(this.expanded ? this.viewHeight - this.listHeight : this.bounds.height)
       .position({ x: this.expanded ? 0 : this.bounds.x, y: this.expanded ? 0 : this.bounds.y })
-      .backgroundColor(Color.Black).borderRadius(this.expanded ? 0 : Motion.field).clip(true)
+      .backgroundColor(Color.Black).borderRadius(this.expanded ? this.pullProgress * Motion.field : Motion.field).clip(true)
+      .scale({ x: 1 - 0.28 * this.pullProgress, y: 1 - 0.28 * this.pullProgress })
+      .translate({ y: this.pull })
       if (this.listing) { this.playlist() }
-    }.width('100%').height('100%').backgroundColor(this.expanded ? Color.Black : Color.Transparent)
+    }.width('100%').height('100%')
     .focusable(true).defaultFocus(true)
     .onAreaChange((_old: Area, area: Area) => {
       const first = this.viewWidth === 0;

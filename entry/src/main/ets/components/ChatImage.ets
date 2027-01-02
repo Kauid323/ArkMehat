@@ -9,6 +9,7 @@ export struct ChatImage {
   @Require @Param url: string;
   @BuilderParam menu?: () => void;
   @Param preview: boolean = false;
+  @Param thumbnailFit: ImageFit = ImageFit.Contain;
   @Param thumbnail: boolean = false;
   @Event onOpen: () => void = () => {};
   @Local uri: string = '';
@@ -83,7 +84,7 @@ export struct ChatImage {
     Stack() {
       if (this.uri && !this.failed) {
         if (this.thumbnail) {
-          Image(this.uri).objectFit(ImageFit.Contain).autoResize(true).draggable(false).width('100%').height('100%')
+          Image(this.uri).objectFit(this.thumbnailFit).autoResize(true).draggable(false).width('100%').height('100%')
             .onComplete((event) => { if (event?.loadingStatus === 1) { this.ready = true; } })
             .onError(() => { this.failed = true; })
         } else if (this.menu) {

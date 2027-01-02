@@ -149,7 +149,7 @@ export struct MessageRow {
   videoCard() {
     Stack() {
       if (this.poster) {
-        ChatImage({ url: this.poster, thumbnail: true }).hitTestBehavior(HitTestMode.None)
+        ChatImage({ url: this.poster, thumbnail: true, thumbnailFit: ImageFit.Cover }).hitTestBehavior(HitTestMode.None)
       }
       SymbolGlyph($r('sys.symbol.play_fill')).fontColor([Color.White]).fontSize(22)
         .padding(11).borderRadius(24).backgroundColor('#88000000')
@@ -159,7 +159,7 @@ export struct MessageRow {
           .position({ right: 6, bottom: 6 })
       }
     }.width(180).aspectRatio(this.item.imageHeight && this.item.imageWidth && this.item.imageHeight > this.item.imageWidth ? 0.75 : 1.5)
-    .backgroundColor('#20242C').borderRadius(Motion.field).clip(true).accessibilityText('播放视频')
+    .borderRadius(Motion.field).clip(true).accessibilityText('播放视频')
     .id('video:' + messageKey(this.item))
     .onClick(() => { this.onVideo(this.item); })
     .bindContextMenu(this.messageMenu(), ResponseType.LongPress)

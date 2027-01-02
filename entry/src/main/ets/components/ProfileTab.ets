@@ -87,6 +87,7 @@ export struct ProfileTab {
   }
 
   private homeScroller: Scroller = new Scroller();
+  private settingsScroller: Scroller = new Scroller();
   private accountScroller: Scroller = new Scroller();
   @Consumer() statusInset: number = 0;
   private paths: NavPathStack = new NavPathStack();
@@ -94,7 +95,7 @@ export struct ProfileTab {
   @Builder
   account(name: string) {
     HdsNavDestination() {
-      Scroll(this.accountScroller) {
+      Scroll(name === '设置' ? this.settingsScroller : this.accountScroller) {
         Column({ space: 12 }) {
           if (name === '编辑个人资料' && this.info) {
             ProfileEditor({ session: this.session, user: this.info,
@@ -105,17 +106,21 @@ export struct ProfileTab {
                 this.refresh();
                 this.getUIContext().getPromptAction().showToast({ message: '个人资料已保存' });
               } })
-          } else if (name === '外观') {
-            Row() {
-              Text('底部导航栏').fontSize(Motion.body).layoutWeight(1)
-              Select([{ value: '默认' }, { value: '悬浮' }])
-                .selected(this.floating ? 1 : 0)
-                .value(this.floating ? '悬浮' : '默认')
-                .onSelect((index: number) => { this.onStyleChange(index === 1); })
-            }.width('100%').backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card)
-            .padding({ left: 16, right: 8, top: 8, bottom: 8 })
+          } else if (name === '外观' || name === '设置') {
+            Column() {
+              this.preferences()
+              if (name === '设置') {
+                this.separator()
+                this.deviceLink()
+              }
+            }.width('100%').backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card).clip(true)
             if (this.saveError) {
               Text('样式仅本次生效，偏好设置保存失败').fontSize(Motion.caption).fontColor($r('sys.color.ohos_id_color_warning'))
+            }
+            if (name === '设置') {
+              Button('退出登录', { type: ButtonType.Normal }).role(ButtonRole.ERROR).buttonStyle(ButtonStyleMode.TEXTUAL)
+                .fontSize(Motion.body).width('100%').height(54).borderRadius(Motion.card)
+                .backgroundColor($r('app.color.profile_card')).onClick(() => { this.onSignOut(''); })
             }
           } else {
             if (!this.devices.length && !this.saving && !this.message) {
@@ -146,10 +151,56 @@ export struct ProfileTab {
       }.height('100%').width('100%').align(Alignment.Top)
     }.titleBar(gradientTitle(name))
     .onBackPressed(() => this.editing)
-    .bindToScrollable([this.accountScroller])
+    .bindToScrollable([name === '设置' ? this.settingsScroller : this.accountScroller])
     .backgroundColor($r('app.color.start_window_background'))
   }
 
+  @Builder
+  separator() {
+    Divider().strokeWidth(0.5).color($r('sys.color.ohos_id_color_list_separator'))
+      .margin({ left: 49, right: 16 })
+  }
+
+  @Builder
+  deviceLink() {
+    PageLink({ grouped: true, title: '在线设备', icon: $r('sys.symbol.desktop'), onOpen: () => {
+      this.hideContacts();
+      this.paths.pushPath({ name: '在线设备' });
+      this.loadDevices();
+    } }).enabled(!this.saving)
+  }
+
+  @Builder
+  preferences() {
+    Row({ space: 12 }) {
+      SymbolGlyph($r('sys.symbol.paintpalette')).fontSize(21).fontColor([$r('sys.color.ohos_id_color_activated')])
+      Text('底部导航栏').fontSize(Motion.body).layoutWeight(1)
+      Select([{ value: '默认' }, { value: '悬浮' }])
+        .selected(this.floating ? 1 : 0)
+        .value(this.floating ? '悬浮' : '默认')
+        .onSelect((index: number) => { this.onStyleChange(index === 1); })
+    }.width('100%').constraintSize({ minHeight: 54 }).padding({ left: 16, right: 8 })
+  }
+
+  @Builder
+  features() {
+    Column() {
+      if (this.info) {
+        PageLink({ grouped: true, title: '编辑个人资料', icon: $r('sys.symbol.square_and_pencil'), onOpen: () => {
+          this.message = '';
+          this.hideContacts();
+          this.paths.pushPath({ name: '编辑个人资料' });
+        } }).enabled(!this.saving && !this.loading)
+        this.separator()
+        this.deviceLink()
+        this.separator()
+      }
+      PageLink({ grouped: true, title: '外观', icon: $r('sys.symbol.paintpalette'), onOpen: () => {
+        this.hideContacts();
+        this.paths.pushPath({ name: '外观' });
+      } })
+    }.width('100%').backgroundColor($r('app.color.profile_card')).borderRadius(Motion.card).clip(true)
+  }
   @Builder
   contact(label: string, value: string, masked: string, visible: boolean, toggle: () => void) {
     Row({ space: 10 }) {
@@ -187,7 +238,7 @@ export struct ProfileTab {
       this.contact('手机号', user.phone, maskPhone(user.phone), this.phoneVisible, () => {
         this.phoneVisible = !this.phoneVisible;
       })
-      Divider().opacity(0.6)
+      Divider().strokeWidth(0.5).color($r('sys.color.ohos_id_color_list_separator')).margin({ right: 8 })
       this.contact('邮箱', user.email, maskEmail(user.email), this.emailVisible, () => {
         this.emailVisible = !this.emailVisible;
       })
@@ -201,27 +252,13 @@ export struct ProfileTab {
         Column({ space: 16 }) {
           if (this.info) {
             this.details(this.info)
-            PageLink({ title: '编辑个人资料', icon: $r('sys.symbol.square_and_pencil'), onOpen: () => {
-              this.message = '';
-              this.hideContacts();
-              this.paths.pushPath({ name: '编辑个人资料' });
-            } }).enabled(!this.saving && !this.loading)
-            PageLink({ title: '在线设备', icon: $r('sys.symbol.desktop'), onOpen: () => {
-              this.paths.pushPath({ name: '在线设备' });
-              this.loadDevices();
-            } }).enabled(!this.saving)
           } else if (this.loading) {
             LoadingRows({ label: '正在读取个人信息' })
           }
           if (this.message) {
             Text(this.message).fontColor($r('sys.color.ohos_id_color_warning')).fontSize(14)
           }
-          PageLink({ title: '外观', icon: $r('sys.symbol.gearshape'), onOpen: () => { this.paths.pushPath({ name: '外观' }); } })
-          Button('退出登录').buttonStyle(ButtonStyleMode.TEXTUAL).role(ButtonRole.ERROR)
-            .width('100%').onClick(() => {
-              this.hideContacts();
-              this.onSignOut('');
-            })
+          this.features()
         }.width('100%').padding({ left: 16, right: 16, top: 12, bottom: 16 + this.endOffset })
       }.width('100%').height('100%').align(Alignment.Top)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
@@ -229,7 +266,12 @@ export struct ProfileTab {
     .navDestination(this.account)
     .mode(NavigationMode.Stack)
     .titleBar(gradientTitle('我的', [
-      titleAction('更新个人资料', $r('sys.symbol.arrow_clockwise'), () => { this.refresh(); }, !this.loading)
+      titleAction('更新个人资料', $r('sys.symbol.arrow_clockwise'), () => { this.refresh(); }, !this.loading),
+      titleAction('设置', $r('sys.symbol.gearshape'), () => {
+        this.hideContacts();
+        this.message = '';
+        this.paths.pushPath({ name: '设置' });
+      })
     ]))
     .bindToScrollable([this.homeScroller])
     .titleMode(HdsNavigationTitleMode.FREE)

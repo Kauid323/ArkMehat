@@ -2,6 +2,7 @@
 export struct PageLink {
   @Require @Param icon: Resource;
   @Require @Param title: string;
+  @Param grouped: boolean = false;
   @Param count: number = -1;
   @Event onOpen: () => void = () => {};
 
@@ -14,7 +15,7 @@ export struct PageLink {
       }
       SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).opacity(0.5)
     }.width('100%').constraintSize({ minHeight: 54 }).padding({ left: 16, right: 16 })
-    .backgroundColor($r('app.color.profile_card')).borderRadius(14)
+    .backgroundColor(this.grouped ? Color.Transparent : $r('app.color.profile_card')).borderRadius(this.grouped ? 0 : 14)
     .accessibilityGroup(true).onClick(() => { this.onOpen(); })
   }
 }

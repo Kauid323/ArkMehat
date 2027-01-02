@@ -1,3 +1,6 @@
+import { common } from '@kit.AbilityKit';
+import { markdownRuns } from '../markdown/Bubble';
+import type { MarkdownRun } from '../markdown/Bubble';
 import { Motion } from './Motion';
 import type { ChatMessage } from 'yhclient';
 import type { Mention, MessagePart } from '../store/Mentions';
@@ -171,6 +174,50 @@ export struct MessageRow {
     .borderColor($r('app.color.accent_solid'))
   }
 
+  @Computed
+  get formatted(): MarkdownRun[] {
+    return this.item.contentType === 3 ? markdownRuns(this.item.text, this.parts.map(part => part.target ? part.text : '')) : [];
+  }
+
+  private async openMarkdownLink(url: string): Promise<void> {
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      await context.openLink(url);
+    } catch (_) {
+      this.getUIContext().getPromptAction().showToast({ message: '无法打开链接' });
+    }
+  }
+
+  @Builder
+  markdownBody() {
+    ForEach(this.formatted, (run: MarkdownRun) => {
+      if (run.image) {
+        ImageSpan(run.href).width(156).height(112).objectFit(ImageFit.Contain)
+          .onClick(() => { this.openMarkdownLink(run.href); })
+      } else if (run.href || run.mention >= 0) {
+        Span(run.text).fontWeight(run.bold ? FontWeight.Bold : FontWeight.Medium)
+          .fontStyle(run.italic ? FontStyle.Italic : FontStyle.Normal)
+          .fontColor(this.rightSide ? Color.White : $r('app.color.accent_solid'))
+          .decoration({ type: TextDecorationType.Underline })
+          .onClick(() => {
+            if (run.href) {
+              this.openMarkdownLink(run.href);
+            } else {
+              const target = this.parts[run.mention]?.target;
+              if (target) { this.onMention(target); }
+            }
+          })
+      } else if (run.code) {
+        Span(run.text).fontFamily('monospace').fontSize(14)
+          .textBackgroundStyle({ color: this.rightSide ? '#26000000' : $r('app.color.accent_soft'), radius: 3 })
+      } else {
+        Span(run.text).fontSize(run.heading ? Math.max(Motion.body, 24 - 2 * run.heading) : Motion.body)
+          .fontWeight(run.bold ? FontWeight.Bold : FontWeight.Normal)
+          .fontStyle(run.italic ? FontStyle.Italic : FontStyle.Normal)
+          .decoration({ type: run.strike ? TextDecorationType.LineThrough : TextDecorationType.None })
+      }
+    })
+  }
   @Builder
   bubble() {
     Column({ space: 2 }) {
@@ -197,7 +244,9 @@ export struct MessageRow {
               .bindContextMenu(this.messageMenu(), ResponseType.LongPress)
           } else {
             Text(undefined, { controller: this.textController }) {
-              if (this.parts.length) {
+              if (this.item.contentType === 3 && this.formatted.length) {
+                this.markdownBody()
+              } else if (this.parts.length) {
                 ForEach(this.parts, (part: MessagePart) => {
                   if (part.target) {
                     Span(part.text).fontWeight(FontWeight.Medium)

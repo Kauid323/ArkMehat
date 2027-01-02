@@ -1,3 +1,4 @@
+import { VideoViewer } from './VideoViewer';
 import { gradientTitle, titleAction } from '../components/GradientTitle';
 import { ActionIcon } from '../components/ActionIcon';
 import { Avatar } from '../components/Avatar';
@@ -39,6 +40,7 @@ class ComposerMaterial implements AttributeModifier<ColumnAttribute> {
 export struct ChatPage {
   @Require @Param model: ChatViewModel;
   @Local preview: boolean = false;
+  @Local videoUrl: string = '';
   @Local previewKey: string = '';
   @Local stickerGallery?: ViewerPhoto[];
   @Event onDetail: (target: DetailTarget) => void = () => {};
@@ -171,6 +173,13 @@ export struct ChatPage {
     }
   }
 
+  private showVideo(url: string): void {
+    this.getUIContext().getFocusController().clearFocus();
+    this.setDrawer(false);
+    this.videoUrl = url;
+    this.preview = true;
+  }
+
   private showImage(key: string, pack?: StickerPack): void {
     if (this.preview) {
       return;
@@ -186,8 +195,13 @@ export struct ChatPage {
     Motion.expand(this.getUIContext(), () => { this.preview = true; });
   }
 
-  private closeImage(): void {
-    Motion.expand(this.getUIContext(), () => { this.preview = false; });
+  private closePreview(): void {
+    if (this.videoUrl) {
+      this.preview = false;
+      this.videoUrl = '';
+    } else {
+      Motion.expand(this.getUIContext(), () => { this.preview = false; });
+    }
     if (this.mounted && this.visible) {
       this.updatePosition();
     }
@@ -399,6 +413,7 @@ export struct ChatPage {
         onAction: (action: string, item: ChatMessage) => { this.messageAction(action, item); },
         pending: this.model.store.pendingMessage?.row.msgId === row.item.msgId ? this.model.store.pendingMessage : undefined,
         failed: !!this.model.store.sendError && row.item.msgId === this.model.store.outgoingId,
+        onVideo: (url: string) => { this.showVideo(url); },
         showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.showImage(messageKey(item)); },
         onSender: (item: ChatMessage) => {
           this.onDetail({ id: item.senderId, type: item.senderType, name: item.nickname, avatarUrl: item.avatarUrl });
@@ -914,15 +929,17 @@ export struct ChatPage {
             }.margin({ left: 12, right: 12, bottom: this.keyboardVisible ? 4 : this.bottomInset + 2 })
           }.width('100%').layoutWeight(1)
         }.width('100%').height(LayoutPolicy.matchParent)
-        if (this.preview) {
+        if (this.videoUrl) {
+          VideoViewer({ url: this.videoUrl, onClose: () => { this.closePreview(); } })
+        } else if (this.preview) {
           ImageViewer({ store: this.model.store, initialKey: this.previewKey, gallery: this.stickerGallery,
             canSend: this.model.canSendSticker, onSend: (item: Sticker) => {
               if (this.preview && this.visible && this.model.canSendSticker) {
-                this.closeImage();
+                this.closePreview();
                 this.model.send(item);
               }
             },
-            onClose: () => { this.closeImage(); } })
+            onClose: () => { this.closePreview(); } })
         }
       }.width('100%').height(LayoutPolicy.matchParent)
       .onAreaChange((_before: Area, area: Area) => { this.chatHeight = Number(area.height); })
@@ -941,7 +958,7 @@ export struct ChatPage {
     })
     .onBackPressed(() => {
       if (this.preview) {
-        this.closeImage();
+        this.closePreview();
         return true;
       }
       if (!this.drawerOpen && !this.stickersOpen) {
@@ -964,6 +981,7 @@ export struct ChatPage {
     })
     .onHidden(() => {
       this.visible = false;
+      if (this.videoUrl) { this.closePreview(); }
       notifications.clearActiveChat(this.model.chat.chatType, this.model.chat.chatId);
       this.drawerOpen = false;
       this.stickersOpen = false;

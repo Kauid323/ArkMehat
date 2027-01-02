@@ -15,6 +15,9 @@ export class HostConfig {
     if (/^https?:\/\/chat-img[123]?\.jwznb\.com\/[^\s\\]+$/i.test(url)) {
       return url.replace(/^http:/i, 'https:');
     }
+    if (/^https:\/\/chat-video[123]?\.jwznb\.com\/[^?\s\\]+\?vframe\/jpg\/offset\/0\/w\/360$/i.test(url)) {
+      return url;
+    }
     // Some messages only include an object key (image_name).
     if (!url || /[:\\\s]/.test(url) || url.startsWith('//') || url.split('/').includes('..')) {
       return '';
@@ -22,6 +25,16 @@ export class HostConfig {
     return 'https://chat-img.jwznb.com/' + url.replace(/^\//, '');
   }
 
+  static messageVideoUrl(value: string): string {
+    const url = value.trim();
+    if (/^https?:\/\/chat-video[123]?\.jwznb\.com\/[^\s\\]+$/i.test(url)) {
+      return url.replace(/^http:/i, 'https:');
+    }
+    if (!url || /[:\\\s]/.test(url) || url.startsWith('//') || url.split('/').includes('..')) {
+      return '';
+    }
+    return 'https://chat-video1.jwznb.com/' + url.replace(/^\//, '');
+  }
   static fileUrl(value: string): string {
     const url = value.trim();
     if (/^https?:\/\/chat-file\.jwznb\.com\/[^\s\\]+$/i.test(url)) {

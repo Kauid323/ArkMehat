@@ -1,3 +1,5 @@
+import { HostConfig } from 'yhclient';
+import { videoTime } from '../pages/VideoViewer';
 import { common } from '@kit.AbilityKit';
 import { markdownRuns } from '../markdown/Bubble';
 import type { MarkdownRun } from '../markdown/Bubble';
@@ -83,6 +85,7 @@ export struct MessageRow {
   @Param pending: PendingMessage | undefined = undefined;
   @Event onAction: (action: string, item: ChatMessage) => void = () => {};
   @Param failed: boolean = false;
+  @Event onVideo: (url: string) => void = () => {};
   @Event onImage: (item: ChatMessage) => void = () => {};
   @Event onSender: (item: ChatMessage) => void = () => {};
 
@@ -129,9 +132,39 @@ export struct MessageRow {
 
   @Computed
   get hasVisual(): boolean {
-    return !!(this.pending?.uri || this.item.imageUrl);
+    return !!(this.pending?.uri || this.videoUrl || this.item.imageUrl);
   }
 
+  @Computed
+  get videoUrl(): string {
+    return this.item.contentType === 10 ? HostConfig.messageVideoUrl(this.item.content?.videoUrl ?? '') : '';
+  }
+
+  @Computed
+  get poster(): string {
+    const content = this.item.content;
+    const cover = HostConfig.messageImageUrl(content?.imageUrl ?? '') || HostConfig.messageImageUrl(content?.imageName ?? '');
+    return cover || (this.videoUrl.includes('?') ? '' : this.videoUrl + '?vframe/jpg/offset/0/w/360');
+  }
+
+  @Builder
+  videoCard() {
+    Stack() {
+      if (this.poster) {
+        ChatImage({ url: this.poster, thumbnail: true }).hitTestBehavior(HitTestMode.None)
+      }
+      SymbolGlyph($r('sys.symbol.play_fill')).fontColor([Color.White]).fontSize(22)
+        .padding(11).borderRadius(24).backgroundColor('#88000000')
+      if (this.item.content?.videoDuration) {
+        Text(videoTime(this.item.content.videoDuration)).fontSize(12).fontColor(Color.White)
+          .padding({ left: 5, right: 5, top: 2, bottom: 2 }).borderRadius(5).backgroundColor('#99000000')
+          .position({ right: 6, bottom: 6 })
+      }
+    }.width(180).aspectRatio(this.item.imageHeight && this.item.imageWidth && this.item.imageHeight > this.item.imageWidth ? 0.75 : 1.5)
+    .backgroundColor('#20242C').borderRadius(Motion.field).clip(true).accessibilityText('播放视频')
+    .onClick(() => { this.onVideo(this.videoUrl); })
+    .bindContextMenu(this.messageMenu(), ResponseType.LongPress)
+  }
   @Computed
   get fileInfo(): FileInfo | undefined {
     return parseFileInfo(this.item);
@@ -232,6 +265,8 @@ export struct MessageRow {
           if (this.pending && this.pending.uri) {
             UploadPreview({ pending: this.pending, failed: this.failed })
               .bindContextMenu(this.messageMenu(), ResponseType.LongPress)
+          } else if (this.videoUrl) {
+            this.videoCard()
           } else if (this.item.imageUrl) {
             Stack() {
               ChatImage({ url: this.item.imageUrl, preview: true, menu: () => { this.messageMenu(); },

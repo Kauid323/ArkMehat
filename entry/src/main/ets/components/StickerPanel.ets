@@ -1,4 +1,5 @@
 import { curves } from '@kit.ArkUI';
+import { SegmentBar } from './SegmentBar';
 import { ChatImage } from './ChatImage';
 import type { Sticker, StickerPack } from '../store/Stickers';
 import type { ChatViewModel } from '../viewmodel/ChatViewModel';
@@ -76,15 +77,47 @@ export struct StickerPanel {
     }.width('100%').height(TOOL_HEIGHT)
   }
 
+  @Computed
+  get pageStart(): number {
+    // Leave two packs for the final page when the count is 5n + 1.
+    const count = this.model.packs.length;
+    const start = Math.floor(this.model.stickerTab / 5) * 5;
+    return count % 5 === 1 && this.model.stickerTab >= count - 2 ? count - 2 : start;
+  }
+
+  @Computed
+  get pageEnd(): number {
+    const count = this.model.packs.length;
+    return this.pageStart + 6 === count ? count - 2 : Math.min(count, this.pageStart + 5);
+  }
+
   @Builder
-  packTab(pack: StickerPack, index: number) {
-    Stack() {
-      Stack() {
-        ChatImage({ url: pack.items[0].imageUrl, thumbnail: true })
-      }.width(28).height(28).hitTestBehavior(HitTestMode.None)
-    }.width(46).height(36).borderRadius(12)
-    .backgroundColor(this.model.stickerTab === index ? $r('sys.color.comp_background_tertiary') : Color.Transparent)
-    .accessibilityText(pack.name)
+  packTabs() {
+    Row() {
+      if (this.model.packs.length === 1) {
+        Text(this.model.packs[0].name).maxLines(1).fontSize(14).textAlign(TextAlign.Center).layoutWeight(1)
+      } else {
+        if (this.model.packs.length > 5) {
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(16)
+          }.width(32).height(32).backgroundColor(Color.Transparent).accessibilityText('上一组表情包')
+          .enabled(this.pageStart > 0).onClick(() => { this.model.stickerTab = this.pageStart - 1; })
+        }
+        Stack() {
+          ForEach([this.pageStart], (start: number) => {
+            SegmentBar({ labels: this.model.packs.slice(start, this.pageEnd).map((pack: StickerPack) => pack.name),
+              selected: this.model.stickerTab - start,
+              onSelect: (index: number) => { this.model.stickerTab = start + index; } })
+          }, (start: number) => start.toString())
+        }.layoutWeight(1)
+        if (this.model.packs.length > 5) {
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(16)
+          }.width(32).height(32).backgroundColor(Color.Transparent).accessibilityText('下一组表情包')
+          .enabled(this.pageEnd < this.model.packs.length).onClick(() => { this.model.stickerTab = this.pageEnd; })
+        }
+      }
+    }.height(TAB_HEIGHT).width('100%')
   }
 
   @Builder
@@ -146,15 +179,16 @@ export struct StickerPanel {
           }
         }.width('100%').layoutWeight(1)
       } else {
-        Tabs({ barPosition: BarPosition.Start, index: this.model.stickerTab }) {
-          ForEach(this.model.packs, (pack: StickerPack, index: number) => {
-            TabContent() {
+        this.packTabs()
+        Swiper() {
+          ForEach(this.model.packs, (pack: StickerPack) => {
+            Stack() {
               this.stickerGrid(pack)
-            }.tabBar(this.packTab(pack, index))
+            }.width('100%').height('100%')
           }, (pack: StickerPack) => pack.id.toString())
-        }.barMode(BarMode.Scrollable).barHeight(TAB_HEIGHT).width('100%').layoutWeight(1)
-        .animationDuration(190)
-        .animationCurve(curves.interpolatingSpring(0, 1, 520, 36))
+        }.index(this.model.stickerTab).loop(false).indicator(false).width('100%').layoutWeight(1)
+        .duration(190)
+        .curve(curves.interpolatingSpring(0, 1, 520, 36))
         .onChange((index: number) => { this.model.stickerTab = index; })
       }
       this.tools()

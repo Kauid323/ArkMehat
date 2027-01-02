@@ -14,8 +14,8 @@ export function decode<T>(name: string, bytes: Uint8Array, target?: Object): T {
   return nativeProto.decode(name, bytes, target) as T;
 }
 
-export function response<T>(name: string, bytes: Uint8Array): T {
-  const value = nativeProto.decode(name, bytes);
+export function response<T>(name: string, bytes: Uint8Array, target?: Object): T {
+  const value = nativeProto.decode(name, bytes, target);
   checkResponseHeader((value as Envelope).header);
   return value as T;
 }

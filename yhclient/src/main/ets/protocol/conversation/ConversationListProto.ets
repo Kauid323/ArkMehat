@@ -27,8 +27,13 @@ export interface ConversationListProtoResult {
   hash: string;
 }
 
+interface ConversationWire {
+  pagination?: ConversationListProtoRequest;
+  hash?: string;
+}
+
 export function encodeConversationListRequest(request: ConversationListProtoRequest): Uint8Array {
-  const fields: Record<string, Object | undefined> = {
+  const fields: ConversationWire = {
     pagination: request.size !== undefined || request.page !== undefined ? request : undefined,
     hash: request.hash || undefined
   };

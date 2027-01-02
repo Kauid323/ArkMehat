@@ -9,6 +9,12 @@ export interface GroupTagMembersRequest {
   tagId: number;
 }
 
+interface WireRequest {
+  pagination: GroupTagMembersRequest;
+  groupId: string;
+  tagId: number;
+}
+
 export class GroupTagMembersUser1 {
   userId: string = '';
   nickname: string = '';
@@ -37,7 +43,7 @@ export class Members extends ProtoEndpoint<GroupTagMembersRequest, GroupTagMembe
   readonly auth: AuthPolicy = AuthPolicy.Required;
 
   encodeRequest(request: GroupTagMembersRequest): Uint8Array {
-    const body: Record<string, Object | undefined> = {
+    const body: WireRequest = {
       pagination: request,
       groupId: request.groupId,
       tagId: request.tagId
@@ -46,6 +52,6 @@ export class Members extends ProtoEndpoint<GroupTagMembersRequest, GroupTagMembe
   }
 
   decodeProto(bytes: Uint8Array): GroupTagMembersResult {
-    return response<GroupTagMembersResult>('GroupTagMembersResult', bytes);
+    return response<GroupTagMembersResult>('GroupTagMembersResult', bytes, new GroupTagMembersResult());
   }
 }

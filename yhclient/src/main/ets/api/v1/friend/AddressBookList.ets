@@ -6,6 +6,10 @@ export interface FriendAddressBookListRequest {
   hash?: string;
 }
 
+interface WireRequest {
+  hash?: string;
+}
+
 export class FriendAddressBookListAddressBookInfo {
   id: string = '';
   name: string = '';
@@ -34,13 +38,13 @@ export class AddressBookList extends ProtoEndpoint<FriendAddressBookListRequest,
   readonly auth: AuthPolicy = AuthPolicy.Required;
 
   encodeRequest(request: FriendAddressBookListRequest): Uint8Array {
-    const body: Record<string, Object | undefined> = {
+    const body: WireRequest = {
       hash: request.hash ?? ''
     };
     return encode('FriendAddressBookListRequest', body);
   }
 
   decodeProto(bytes: Uint8Array): FriendAddressBookListResult {
-    return response<FriendAddressBookListResult>('FriendAddressBookListResult', bytes);
+    return response<FriendAddressBookListResult>('FriendAddressBookListResult', bytes, new FriendAddressBookListResult());
   }
 }

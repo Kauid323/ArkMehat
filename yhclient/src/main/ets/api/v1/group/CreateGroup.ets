@@ -22,6 +22,6 @@ export class CreateGroup extends ProtoEndpoint<GroupCreateGroupRequest, GroupCre
   }
 
   decodeProto(bytes: Uint8Array): GroupCreateGroupResult {
-    return response<GroupCreateGroupResult>('GroupCreateGroupResult', bytes);
+    return response<GroupCreateGroupResult>('GroupCreateGroupResult', bytes, new GroupCreateGroupResult());
   }
 }

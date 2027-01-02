@@ -1,12 +1,16 @@
 import { ApiError, ApiErrorKind } from '../network/ApiError';
 import { encode, response } from './Codec';
 
+interface DetailRequest {
+  id: string;
+}
+
 interface DetailResponse<T> {
   data?: T;
 }
 
 export function encodeDetail(id: string): Uint8Array {
-  const request: Record<string, string> = { id: id };
+  const request: DetailRequest = { id: id };
   return encode('DetailRequest', request);
 }
 

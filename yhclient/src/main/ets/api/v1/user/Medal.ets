@@ -24,6 +24,6 @@ export class Medal extends ProtoEndpoint<void, UserMedalResult> {
   }
 
   decodeProto(bytes: Uint8Array): UserMedalResult {
-    return response<UserMedalResult>('UserMedalResult', bytes);
+    return response<UserMedalResult>('UserMedalResult', bytes, new UserMedalResult());
   }
 }

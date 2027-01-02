@@ -29,6 +29,6 @@ export class List extends ProtoEndpoint<InstructionListRequest, InstructionListR
   }
 
   decodeProto(bytes: Uint8Array): InstructionListResult {
-    return response<InstructionListResult>('InstructionListResult', bytes);
+    return response<InstructionListResult>('InstructionListResult', bytes, new InstructionListResult());
   }
 }

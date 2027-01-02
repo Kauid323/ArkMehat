@@ -48,6 +48,6 @@ export class CreateBot extends ProtoEndpoint<BotCreateBotRequest, BotCreateBotRe
   }
 
   decodeProto(bytes: Uint8Array): BotCreateBotResult {
-    return response<BotCreateBotResult>('BotCreateBotResult', bytes);
+    return response<BotCreateBotResult>('BotCreateBotResult', bytes, new BotCreateBotResult());
   }
 }

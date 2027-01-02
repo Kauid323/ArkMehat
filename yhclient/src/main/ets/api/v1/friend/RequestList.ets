@@ -7,6 +7,10 @@ export interface FriendRequestListRequest {
   page: number;
 }
 
+interface WireRequest {
+  pagination: FriendRequestListRequest;
+}
+
 export class FriendRequestListFriendRequestItem {
   recvNickname: string = '';
   recvAvatarUrl: string = '';
@@ -46,13 +50,13 @@ export class RequestList extends ProtoEndpoint<FriendRequestListRequest, FriendR
   readonly auth: AuthPolicy = AuthPolicy.Required;
 
   encodeRequest(request: FriendRequestListRequest): Uint8Array {
-    const body: Record<string, Object | undefined> = {
+    const body: WireRequest = {
       pagination: request
     };
     return encode('FriendRequestListRequest', body);
   }
 
   decodeProto(bytes: Uint8Array): FriendRequestListResult {
-    return response<FriendRequestListResult>('FriendRequestListResult', bytes);
+    return response<FriendRequestListResult>('FriendRequestListResult', bytes, new FriendRequestListResult());
   }
 }

@@ -31,6 +31,6 @@ export class Board extends ProtoEndpoint<BotBoardRequest, BotBoardResult> {
   }
 
   decodeProto(bytes: Uint8Array): BotBoardResult {
-    return response<BotBoardResult>('BotBoardResult', bytes);
+    return response<BotBoardResult>('BotBoardResult', bytes, new BotBoardResult());
   }
 }

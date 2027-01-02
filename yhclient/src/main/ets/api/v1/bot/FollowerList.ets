@@ -9,6 +9,12 @@ export interface BotFollowerListRequest {
   keywords?: string;
 }
 
+interface WireRequest {
+  pagination: BotFollowerListRequest;
+  botId: string;
+  keywords?: string;
+}
+
 export class BotFollowerListUser {
   userId: string = '';
   name: string = '';
@@ -27,7 +33,7 @@ export class FollowerList extends ProtoEndpoint<BotFollowerListRequest, BotFollo
   readonly auth: AuthPolicy = AuthPolicy.Required;
 
   encodeRequest(request: BotFollowerListRequest): Uint8Array {
-    const body: Record<string, Object | undefined> = {
+    const body: WireRequest = {
       pagination: request,
       botId: request.botId,
       keywords: request.keywords
@@ -36,6 +42,6 @@ export class FollowerList extends ProtoEndpoint<BotFollowerListRequest, BotFollo
   }
 
   decodeProto(bytes: Uint8Array): BotFollowerListResult {
-    return response<BotFollowerListResult>('BotFollowerListResult', bytes);
+    return response<BotFollowerListResult>('BotFollowerListResult', bytes, new BotFollowerListResult());
   }
 }

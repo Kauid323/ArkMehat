@@ -10,16 +10,23 @@ SDK：[路由清单](scripts/yhclient.routes.txt)（域、方法、路径、调�
 
 ## 构建
 
-目标 HarmonyOS API 26，最低 HarmonyOS 6.1.1（API 24）。使用与工作流一致的 `ghcr.io/honjow/harmonyos-build-env:26.0-api26` 或带 API 26 SDK、OHPM 和 Hvigor 的本地工具链。在仓库根目录执行：
+目标 HarmonyOS API 26，最低 HarmonyOS 6.1.1（API 24）。当前原生库目标为 ARM64。使用与工作流一致的 `ghcr.io/honjow/harmonyos-build-env:26.0-api26`，或带 API 26 SDK、OHPM 和 Hvigor 的 Linux x64 环境。`OHOS_SDK_HOME` 应指向包含 `native` 的 OpenHarmony SDK 目录。在仓库根目录执行：
 
 ```sh
-# HarmonyOS 工具链
+# 下载并校验仓颉 OHOS SDK 1.2.1，或使用 CANGJIE_HOME 指定的同版本 SDK
+bash scripts/build_cangjie.sh
 ohpm install --all
-hvigorw assembleHar --mode module -p module=yhclient@default -p product=default -p buildMode=debug --no-daemon
-hvigorw assembleHap --mode module -p module=entry@default -p product=default -p buildMode=debug --no-daemon
+hvigorw assembleHar --mode module -p module=yhclient@default -p product=default -p buildMode=release --no-daemon
+hvigorw assembleHap --mode module -p module=entry@default -p product=default -p buildMode=release --no-daemon
 ```
 
 推送到 `main`、对 `main` 发起 PR 或手动运行 [Build ArkMehat](https://github.com/Kauid323/ArkMehat/actions/workflows/build.yml) 会编译 HAR 和 HAP，并检查公开源码和产物。在成功运行的 **Artifacts** 中下载 `yhclient-har` 和 `ArkMehat-unsigned`。HAP 未签名，真机安装前需用自己的开发证书和匹配的签名配置签名。
+
+## yhclient 协议层
+
+HTTP Protobuf 和 WebSocket 二进制消息由 [仓颉模块](yhclient/src/main/cangjie) 编解码。`schema.cj` 定义字段编号、类型、嵌套和重复规则。ArkTS 通过 [Codec.ets](yhclient/src/main/ets/protocol/Codec.ets) 整包调用，N-API 负责对象和缓冲区转换。JSON 接口仍由 ArkTS 处理。
+
+构建脚本将桥接库、编解码库和运行库写入 `yhclient/libs/arm64-v8a/`。切换 SDK 时请同步更新 [GitCode 运行时头文件](yhclient/src/main/native/runtime) 和下载校验值。
 
 ## 协议与致谢
 

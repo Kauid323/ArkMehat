@@ -1,7 +1,13 @@
 import { encode, response } from '../Codec';
 
+interface RecallWire {
+  ids: string[];
+  chatId: string;
+  chatType: number;
+}
+
 export function encodeRecall(ids: string[], chatId: string, chatType: number): Uint8Array {
-  const fields: Record<string, Object> = { ids: ids, chatId: chatId, chatType: chatType };
+  const fields: RecallWire = { ids: ids, chatId: chatId, chatType: chatType };
   return encode('Recall', fields);
 }
 

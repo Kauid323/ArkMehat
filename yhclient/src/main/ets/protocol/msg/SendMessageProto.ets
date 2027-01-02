@@ -14,9 +14,54 @@ export interface OutgoingMessage {
   content?: MessageContent;
 }
 
+function copyContent(source: MessageContent): MessageContent {
+  return {
+    text: source.text,
+    buttons: source.buttons,
+    imageUrl: source.imageUrl,
+    fileName: source.fileName,
+    fileUrl: source.fileUrl,
+    at: source.at,
+    formJson: source.formJson,
+    parent: source.parent,
+    imageName: source.imageName,
+    postId: source.postId,
+    postTitle: source.postTitle,
+    postContent: source.postContent,
+    postContentType: source.postContentType,
+    postImageUrl: source.postImageUrl,
+    expressionId: source.expressionId,
+    parentImgUrl: source.parentImgUrl,
+    parentImgName: source.parentImgName,
+    fileSize: source.fileSize,
+    videoUrl: source.videoUrl,
+    videoDuration: source.videoDuration,
+    audioUrl: source.audioUrl,
+    audioDuration: source.audioDuration,
+    parentVideoUrl: source.parentVideoUrl,
+    parentVideoDuration: source.parentVideoDuration,
+    stickerId: source.stickerId,
+    stickerPackId: source.stickerPackId,
+    liveJoinToken: source.liveJoinToken,
+    liveInviteUserIds: source.liveInviteUserIds,
+    liveType: source.liveType,
+    liveDuration: source.liveDuration,
+    liveStatus: source.liveStatus,
+    liveStatusText: source.liveStatusText,
+    imageWidth: source.imageWidth,
+    imageHeight: source.imageHeight,
+    menu: source.menu,
+    llmParams: source.llmParams,
+    tip: source.tip
+  };
+}
+
 export function encodeMessage(request: OutgoingMessage): Uint8Array {
   const attachment = request.attachment;
-  const content: MessageContent = { ...request.content };
+  let content: MessageContent = request.content ?? {};
+  if (request.content && (attachment || (request.content.text === undefined && request.text))) {
+    content = copyContent(request.content);
+  }
   if (!attachment) {
     if (request.content?.text === undefined && (request.text || !request.content)) {
       content.text = request.text;

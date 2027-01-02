@@ -9,6 +9,12 @@ export interface GroupListMemberRequest {
   memberName?: string;
 }
 
+interface WireRequest {
+  pagination: GroupListMemberRequest;
+  groupId: string;
+  memberName?: string;
+}
+
 export class GroupListMemberUser1 {
   userId: string = '';
   nickname: string = '';
@@ -37,7 +43,7 @@ export class ListMember extends ProtoEndpoint<GroupListMemberRequest, GroupListM
   readonly auth: AuthPolicy = AuthPolicy.Required;
 
   encodeRequest(request: GroupListMemberRequest): Uint8Array {
-    const body: Record<string, Object | undefined> = {
+    const body: WireRequest = {
       pagination: request,
       groupId: request.groupId,
       memberName: request.memberName
@@ -46,6 +52,6 @@ export class ListMember extends ProtoEndpoint<GroupListMemberRequest, GroupListM
   }
 
   decodeProto(bytes: Uint8Array): GroupListMemberResult {
-    return response<GroupListMemberResult>('GroupListMemberResult', bytes);
+    return response<GroupListMemberResult>('GroupListMemberResult', bytes, new GroupListMemberResult());
   }
 }

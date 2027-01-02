@@ -9,6 +9,12 @@ export interface BotJoinGroupListRequest {
   keywords?: string;
 }
 
+interface WireRequest {
+  pagination: BotJoinGroupListRequest;
+  botId: string;
+  keywords?: string;
+}
+
 export class BotJoinGroupListGroup {
   id: string = '';
   name: string = '';
@@ -26,7 +32,7 @@ export class JoinGroupList extends ProtoEndpoint<BotJoinGroupListRequest, BotJoi
   readonly auth: AuthPolicy = AuthPolicy.Required;
 
   encodeRequest(request: BotJoinGroupListRequest): Uint8Array {
-    const body: Record<string, Object | undefined> = {
+    const body: WireRequest = {
       pagination: request,
       botId: request.botId,
       keywords: request.keywords
@@ -35,6 +41,6 @@ export class JoinGroupList extends ProtoEndpoint<BotJoinGroupListRequest, BotJoi
   }
 
   decodeProto(bytes: Uint8Array): BotJoinGroupListResult {
-    return response<BotJoinGroupListResult>('BotJoinGroupListResult', bytes);
+    return response<BotJoinGroupListResult>('BotJoinGroupListResult', bytes, new BotJoinGroupListResult());
   }
 }

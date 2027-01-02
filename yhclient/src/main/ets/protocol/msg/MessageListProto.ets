@@ -84,8 +84,19 @@ interface PushWire extends MessageProto {
   recvId: string;
 }
 
+interface ListWire {
+  size: number;
+  chatType: number;
+  chatId: string;
+  previous?: string;
+  sequence?: number;
+  beforeSize?: number;
+  afterSize?: number;
+  msgId?: string;
+}
+
 export function encodeList(size: number, previous: string, chatType: number, chatId: string): Uint8Array {
-  const fields: Record<string, Object | undefined> = {
+  const fields: ListWire = {
     size: size, previous: previous || undefined, chatType: chatType, chatId: chatId
   };
   return encode('ListRequest', fields);
@@ -93,7 +104,7 @@ export function encodeList(size: number, previous: string, chatType: number, cha
 
 export function encodeBySeq(chatType: number, chatId: string, size: number, sequence?: number,
   beforeSize?: number, afterSize?: number, msgId?: string): Uint8Array {
-  const fields: Record<string, Object | undefined> = {
+  const fields: ListWire = {
     chatType: chatType, chatId: chatId, size: size, sequence: sequence,
     beforeSize: beforeSize, afterSize: afterSize, msgId: msgId
   };

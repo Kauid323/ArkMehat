@@ -64,6 +64,6 @@ export class InfoAddFriend extends ProtoEndpoint<GroupInfoAddFriendRequest, Grou
   }
 
   decodeProto(bytes: Uint8Array): GroupInfoAddFriendResult {
-    return response<GroupInfoAddFriendResult>('GroupInfoAddFriendResult', bytes);
+    return response<GroupInfoAddFriendResult>('GroupInfoAddFriendResult', bytes, new GroupInfoAddFriendResult());
   }
 }

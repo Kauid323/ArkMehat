@@ -23,6 +23,6 @@ export class Clients extends ProtoEndpoint<void, UserClientsResult> {
   }
 
   decodeProto(bytes: Uint8Array): UserClientsResult {
-    return response<UserClientsResult>('UserClientsResult', bytes);
+    return response<UserClientsResult>('UserClientsResult', bytes, new UserClientsResult());
   }
 }

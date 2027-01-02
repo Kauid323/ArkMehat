@@ -75,6 +75,6 @@ export class BotList extends ProtoEndpoint<GroupBotListRequest, GroupBotListResu
   }
 
   decodeProto(bytes: Uint8Array): GroupBotListResult {
-    return response<GroupBotListResult>('GroupBotListResult', bytes);
+    return response<GroupBotListResult>('GroupBotListResult', bytes, new GroupBotListResult());
   }
 }

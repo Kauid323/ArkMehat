@@ -386,30 +386,36 @@ export struct ChatPage {
   }
 
   @Builder
+  messageCell(row: RepeatItem<ChatMessage>) {
+    ListItem() {
+      MessageRow({ item: row.item, model: this.model, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
+        onMention: (target: Mention) => { this.mentionMenu(target); },
+        peerAvatar: this.model.chat.avatarUrl,
+        onAction: (action: string, item: ChatMessage) => { this.messageAction(action, item); },
+        pending: this.model.store.pendingMessage?.row.msgId === row.item.msgId ? this.model.store.pendingMessage : undefined,
+        failed: !!this.model.store.sendError && row.item.msgId === this.model.store.outgoingId,
+        showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.showImage(messageKey(item)); },
+        onSender: (item: ChatMessage) => {
+          this.onDetail({ id: item.senderId, type: item.senderType, name: item.nickname, avatarUrl: item.avatarUrl });
+        } })
+    }
+    .backgroundColor(this.focusId && row.item.msgId === this.focusId ? $r('app.color.accent_soft') : Color.Transparent)
+    .transition(TransitionEffect.asymmetric(
+      TransitionEffect.scale({ x: 0.94, y: 0.94, centerX: '50%', centerY: '100%' })
+        .combine(TransitionEffect.translate({ y: 5 })).combine(TransitionEffect.opacity(0.65))
+        .animation({ curve: curves.springMotion(0.32, 0.86) }),
+      TransitionEffect.IDENTITY))
+  }
+
+  @Builder
   messageListView() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       List({ scroller: this.scroller }) {
         Repeat<ChatMessage>(this.model.store.items)
-          .each((row: RepeatItem<ChatMessage>) => {
-            ListItem() {
-              MessageRow({ item: row.item, model: this.model, selfId: this.model.selfId, groupChat: this.model.chat.chatType === 2,
-                onMention: (target: Mention) => { this.mentionMenu(target); },
-                peerAvatar: this.model.chat.avatarUrl,
-                onAction: (action: string, item: ChatMessage) => { this.messageAction(action, item); },
-                pending: this.model.store.pendingMessage?.row.msgId === row.item.msgId ? this.model.store.pendingMessage : undefined,
-                failed: !!this.model.store.sendError && row.item.msgId === this.model.store.outgoingId,
-                showTime: this.timeBreak(row.index), onImage: (item: ChatMessage) => { this.showImage(messageKey(item)); },
-                onSender: (item: ChatMessage) => {
-                  this.onDetail({ id: item.senderId, type: item.senderType, name: item.nickname, avatarUrl: item.avatarUrl });
-                } })
-            }
-            .backgroundColor(this.focusId && row.item.msgId === this.focusId ? $r('app.color.accent_soft') : Color.Transparent)
-            .transition(TransitionEffect.asymmetric(
-              TransitionEffect.scale({ x: 0.94, y: 0.94, centerX: '50%', centerY: '100%' })
-                .combine(TransitionEffect.translate({ y: 5 })).combine(TransitionEffect.opacity(0.65))
-                .animation({ curve: curves.springMotion(0.32, 0.86) }),
-              TransitionEffect.IDENTITY))
-          }, { cachedCount: 8 })
+          .each((row: RepeatItem<ChatMessage>) => { this.messageCell(row); })
+          .templateId((item: ChatMessage): string => item.contentType === 2 || item.contentType === 7 ? 'image' : 'message')
+          .template('message', (row: RepeatItem<ChatMessage>) => { this.messageCell(row); }, { cachedCount: 8 })
+          .template('image', (row: RepeatItem<ChatMessage>) => { this.messageCell(row); }, { cachedCount: 4 })
           .key((item: ChatMessage) => messageKey(item))
           .virtualScroll()
       }.width('100%').height('100%').cachedCount(4).stackFromEnd(true).maintainVisibleContentPosition(true)

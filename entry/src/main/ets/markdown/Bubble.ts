@@ -34,7 +34,8 @@ class Bubble {
   add(text: string, style: Style): void {
     if (!style.code && !style.href && this.mentions.length) {
       let start = 0;
-      for (let at = text.indexOf('@'); at >= 0; at = text.indexOf('@', at + 1)) {
+      for (let at = 0; at < text.length; at++) {
+        if (text[at] !== '@' && text[at] !== '＠') continue;
         const mention = this.mentions.findIndex(name => name && text.startsWith(name, at));
         if (mention < 0) continue;
         if (start < at) this.runs.push({ ...style, text: text.slice(start, at) });

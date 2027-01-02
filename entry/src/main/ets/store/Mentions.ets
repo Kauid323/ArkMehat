@@ -43,6 +43,31 @@ export function updateMentions(before: string, after: string, marks: DraftMentio
   return kept;
 }
 
+// Per conversation: a plain @name is usable only when it identifies one sender.
+export class MentionIndex {
+  private byId: Map<string, Mention> = new Map();
+  private byName: Map<string, string> = new Map();
+
+  add(row: ChatMessage): void {
+    const id = row.senderId;
+    const name = row.nickname;
+    if (!id || !name || name === '我' || this.byId.get(id)?.name === name) {
+      return;
+    }
+    const owner = this.byName.get(name);
+    this.byName.set(name, owner === undefined || owner === id ? id : '');
+    this.byId.set(id, { id: id, name: name, type: row.senderType === 3 ? 3 : 1, avatarUrl: row.avatarUrl });
+  }
+
+  sender(id: string): Mention | undefined {
+    return this.byId.get(id);
+  }
+
+  named(name: string): Mention | undefined {
+    const id = this.byName.get(name);
+    return id ? this.byId.get(id) : undefined;
+  }
+}
 export class MentionResolver {
   private readonly session: SessionScope;
   private readonly names: Map<string, Mention> = new Map();
@@ -89,29 +114,27 @@ export class MentionResolver {
     return undefined;
   }
 
-  async resolve(row: ChatMessage, history: ChatMessage[]): Promise<MessagePart[]> {
-    const ids = Array.from(new Set<string>(row.content?.at ?? []));
+  resolve(row: ChatMessage, index: MentionIndex, update: (parts: MessagePart[]) => void): void {
+    const ids = Array.from(new Set<string>((row.content?.at ?? []).filter(id => !!id && id !== 'all' && id !== '0')));
     const candidates: Mention[] = [];
     const missing: string[] = [];
     for (const id of ids) {
-      if (!id || id === 'all' || id === '0') {
-        continue;
-      }
-      let target = this.names.get(id);
-      if (!target || !row.text.includes('@' + target.name)) {
-        const sender = history.find(item => item.senderId === id && !!item.nickname &&
-          item.nickname !== '我' && row.text.includes('@' + item.nickname));
-        if (sender) {
-          target = { id: id, name: sender.nickname, type: sender.senderType === 3 ? 3 : 1, avatarUrl: sender.avatarUrl };
-          this.remember(target);
-        }
-      }
-      if (target && row.text.includes('@' + target.name)) {
+      const target = this.names.get(id) ?? index.sender(id);
+      if (target) {
         candidates.push(target);
-      } else if (!target) {
+      } else {
         missing.push(id);
+        candidates.push({ id: id, type: 1, name: id, avatarUrl: '' });
       }
     }
+    update(this.split(row.text, candidates, index, !row.content?.at?.length));
+    if (missing.length) {
+      this.loadNames(missing, candidates, row.text, index, update);
+    }
+  }
+
+  private async loadNames(missing: string[], candidates: Mention[], text: string, index: MentionIndex,
+    update: (parts: MessagePart[]) => void): Promise<void> {
     for (let i = 0; i < missing.length && this.session.isActive(); i += 4) {
       const batch = missing.slice(i, i + 4).map((id: string) => {
         const request = this.pending.get(id) ?? this.lookup(id);
@@ -121,29 +144,59 @@ export class MentionResolver {
       const resolved = await Promise.all(batch);
       for (const target of resolved) {
         if (target) {
-          candidates.push(target);
+          candidates[candidates.findIndex(item => item.id === target.id)] = target;
         }
       }
+      update(this.split(text, candidates, index, false));
     }
-    candidates.sort((a: Mention, b: Mention) => b.name.length - a.name.length);
+  }
+
+  private split(text: string, candidates: Mention[], index: MentionIndex, plain: boolean): MessagePart[] {
     const parts: MessagePart[] = [];
+    const markers = /[@＠]/g;
+    const single = candidates.length === 1 && (text.match(markers)?.length === 1);
     let start = 0;
-    let at = row.text.indexOf('@');
-    while (at >= 0) {
-      const match = candidates.find(target => row.text.startsWith(target.name, at + 1));
-      if (!match || candidates.some(other => other.name === match.name && other.id !== match.id)) {
-        at = row.text.indexOf('@', at + 1);
-        continue;
+    let marker: RegExpExecArray | null = markers.exec(text);
+    while (marker) {
+      const at = marker.index;
+      const body = text.slice(at + 1);
+      const label = body.match(/^[^\s@＠,，。！!？?、:：;；*~`\[\]()（）<>]+/)?.[0] ?? '';
+      let target: Mention | undefined = undefined;
+      let length = 0;
+      if (plain) {
+        if (!at || !/[a-zA-Z0-9._%+-]/.test(text[at - 1])) {
+          target = index.named(label) ?? index.sender(label);
+          length = label.length;
+        }
+      } else {
+        for (const person of candidates) {
+          const size = label === person.id ? label.length : (person.name !== person.id && body.startsWith(person.name) ? person.name.length : 0);
+          if (size > length) {
+            target = person;
+            length = size;
+          } else if (size === length) {
+            target = undefined;
+          }
+        }
+        // One explicit ID and one marker still identify a renamed member or group alias.
+        if (single && !length && label) {
+          const person = candidates[0];
+          target = { id: person.id, name: label, type: person.type, avatarUrl: person.avatarUrl };
+          length = label.length;
+        }
       }
-      if (at > start) {
-        parts.push({ text: row.text.slice(start, at) });
+      if (target && length) {
+        if (at > start) {
+          parts.push({ text: text.slice(start, at) });
+        }
+        start = at + length + 1;
+        parts.push({ text: text.slice(at, start), target: target });
+        markers.lastIndex = start;
       }
-      start = at + match.name.length + 1;
-      parts.push({ text: row.text.slice(at, start), target: match });
-      at = row.text.indexOf('@', start);
+      marker = markers.exec(text);
     }
-    if (start < row.text.length) {
-      parts.push({ text: row.text.slice(start) });
+    if (start && start < text.length) {
+      parts.push({ text: text.slice(start) });
     }
     return parts;
   }

@@ -68,9 +68,9 @@ export struct MessageRow {
     if (this.parts.length) {
       this.parts = [];
     }
-    if (!row.recalled && row.content?.at?.length && row.text.includes('@')) {
-      this.model.mentions.resolve(row, this.model.store.items).then((parts: MessagePart[]) => {
-        if (version === this.mentionVersion && this.item === row) {
+    if (!row.recalled && (row.text.includes('@') || row.text.includes('＠'))) {
+      this.model.mentions.resolve(row, this.model.store.mentionIndex, (parts: MessagePart[]) => {
+        if (version === this.mentionVersion) {
           this.parts = parts;
         }
       });
@@ -260,7 +260,7 @@ export struct MessageRow {
                   } else {
                     Span(part.text)
                   }
-                }, (part: MessagePart, index: number) => index + ':' + (part.target?.id ?? '') + ':' + part.text)
+                }, (part: MessagePart, index: number) => index + ':' + (part.target?.id ?? '') + ':' + (part.target?.type ?? 0) + ':' + (part.target?.name ?? '') + ':' + part.text)
               } else {
                 Span(this.item.text)
               }

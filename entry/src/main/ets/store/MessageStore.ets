@@ -1,6 +1,7 @@
 import type { ChatMessage, MessageContent } from 'yhclient';
 import { Sticker } from './Stickers';
 import type { ChatAttachment } from './Stickers';
+import { MentionIndex } from './Mentions';
 import type { DraftMention } from './Mentions';
 
 @ObservedV2
@@ -108,6 +109,7 @@ export class MessageStore {
   private blocked: Set<string> = new Set();
 
   // Logical positions remain stable across a history prepend.
+  readonly mentionIndex: MentionIndex = new MentionIndex();
   private origin: number = 0;
   private byId: Map<string, number> = new Map();
   private bySeq: Map<number, number> = new Map();
@@ -123,6 +125,7 @@ export class MessageStore {
   }
 
   private indexRow(item: ChatMessage, index: number): void {
+    this.mentionIndex.add(item);
     const pos = this.origin + index;
     if (item.msgId) {
       this.byId.set(item.msgId, pos);

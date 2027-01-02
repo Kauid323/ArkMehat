@@ -1,0 +1,1 @@
+Embedding header from [Cangjie runtime v1.2.1](https://gitcode.com/Cangjie/cangjie_runtime/blob/v1.2.1/runtime/src/Cangjie.h), with trailing whitespace removed. The OHOS SDK ships the runtime binary without this header. Keep the versions in sync.
